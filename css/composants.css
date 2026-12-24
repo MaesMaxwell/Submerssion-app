@@ -19,7 +19,8 @@
 #route i.ici { width: var(--p14); height: var(--p14); background: var(--cire); border-color: var(--encre); }
 #route i:last-child { border-radius: var(--p2); transform: rotate(45deg); }
 button#cap, #plus { position: absolute; z-index: 4; top: calc(var(--haut-reperes) + env(safe-area-inset-top)); border: 0; background: var(--fond-jauge); color: var(--clair); }
-button#cap { left: var(--p8); max-width: 48%; min-height: var(--p48); padding: var(--p4) var(--p10); border-radius: var(--p18); border-left: var(--p5) solid var(--cire); font-size: var(--t13); line-height: 1.15; font-weight: 700; text-align: left; }
+/* Fond plein : la règle graduée de la scène passe derrière, sans se voir à travers. */
+button#cap { background: var(--encre); left: var(--p8); max-width: 48%; min-height: var(--p48); padding: var(--p4) var(--p10); border-radius: var(--p18); border-left: var(--p5) solid var(--cire); font-size: var(--t13); line-height: 1.15; font-weight: 700; text-align: left; }
 button#cap:empty { display: none; }
 #plus { right: var(--p8); width: var(--p48); height: var(--p48); border-radius: 50%; font: 700 var(--t24) / 1 var(--texte); }
 #radeau { position: absolute; z-index: 1; left: 12%; width: 76%; top: var(--radeau-haut, 35%); height: var(--radeau-taille, 15%); padding: 0; border: 0; background: transparent; }
@@ -63,12 +64,31 @@ button#cap:empty { display: none; }
 .liens { display: flex; justify-content: center; flex-wrap: wrap; column-gap: var(--p16); }
 .lien { min-height: var(--p44); padding: 0 var(--p8); border: 0; background: none; text-decoration: underline; font-size: var(--t13); }
 
+/* Carte de résultat : tout est dit ; une longue nuit se fait défiler du doigt. */
+.carte.resultat { touch-action: pan-y; }
+.carte.resultat .interieur { overflow-y: auto; }
+/* Le bouton reste sous le pouce, même quand le bilan défile. */
+.carte.resultat .bords { position: sticky; bottom: 0; background: var(--carte); }
+.bilan { text-align: left; font-size: var(--t13); line-height: 1.25; }
+.bilan ul { list-style: none; margin: 0 0 var(--p4); padding: 0; }
+.bilan p { margin: 0 0 var(--p4); }
+.valeurs { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--p8); }
+.valeurs li { display: flex; justify-content: space-between; gap: var(--p4); border-bottom: var(--p1) dashed var(--neutre); padding: var(--p2) 0; }
+.valeurs li > span { color: var(--encre); font-weight: 400; }
+.valeurs b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.causes li { padding: var(--p2) 0; }
+
 /* Les deux bords */
 .bords { display: flex; gap: var(--p6); margin-top: auto; padding-top: var(--p6); position: relative; z-index: 1; }
 .interieur > .art ~ .bords { margin-top: var(--p4); }
 .bord { flex: 1; min-width: 0; min-height: var(--p56); display: flex; flex-direction: column; justify-content: center; gap: var(--p2); padding: var(--p4); border: var(--p2) solid var(--encre); border-radius: var(--p10); background: var(--carte-claire); line-height: 1.15; }
 .bord .verbe { font-weight: 700; font-size: var(--t14); }
 .bord .fx { font-size: var(--t12); line-height: 1.2; }
+/* Choix impossible : grisé, en pointillés, avec sa raison. */
+.bloque { flex: 1; min-width: 0; min-height: var(--p56); display: flex; flex-direction: column; justify-content: center; gap: var(--p2); padding: var(--p4); border: var(--p2) dashed var(--encre-douce); border-radius: var(--p10); color: var(--encre-douce); line-height: 1.15; }
+.bloque .verbe { font-weight: 700; font-size: var(--t14); text-decoration: line-through; }
+.bloque .fx { font-size: var(--t12); }
+.rubrique { font-weight: 700; color: var(--encre-douce); }
 /* Neutre au repos : la couleur n'apparaît que pendant le glisser. */
 .bord { border-bottom-width: var(--p5); }
 .bord.seul { background: var(--encre); color: var(--clair); }
@@ -151,6 +171,7 @@ button#cap:empty { display: none; }
 .recto { display: flex; flex-direction: column; padding: var(--p8); transform: rotateY(180deg); background: var(--carte); color: var(--encre); border: var(--p6) solid var(--rang); }
 .recto > * { flex: none; }
 .recto > .art { flex: 1 1 0; min-height: 0; margin-bottom: var(--p6); border-radius: var(--p8); background: var(--fond-art); }
+.recto .traits { margin: 0 0 var(--p4); font-size: var(--t12); line-height: 1.2; }
 .recto h2 { margin: var(--p2) 0 var(--p4); }
 .rang { display: flex; justify-content: center; gap: var(--p6); margin-bottom: var(--p4); }
 .rang i { width: var(--p8); height: var(--p8); rotate: 45deg; border: var(--p2) solid var(--encre); }

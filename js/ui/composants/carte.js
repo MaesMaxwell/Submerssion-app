@@ -17,6 +17,11 @@ const puces = (liste) => liste.map((p) => el('span', { class: p.ton ?? 'neutre' 
 
 /** Un bord : le verbe et le prix, lisibles avant tout geste. */
 function bouton(b, clic) {
+  // Choix impossible : montré avec sa raison, mais ce n'est plus un bouton.
+  if (b.bloque) {
+    return el('div', { class: `bloque ${b.cote}`, 'aria-disabled': 'true' },
+      el('span', { class: 'verbe' }, b.verbe), el('span', { class: 'fx' }, b.bloque));
+  }
   const fleche = { g: ['←\u00a0', ''], d: ['', '\u00a0→'], seul: ['', ''] }[b.cote];
   return el('button', { type: 'button', class: `bord ${b.cote}`, 'aria-disabled': 'true', clic },
     el('span', { class: 'verbe' }, `${fleche[0]}${b.verbe}${fleche[1]}`),
@@ -42,6 +47,7 @@ export function poserCarte(zone, desc, { voile, viser, ajustee }) {
     aGlisse = false;
   }));
   const rangee = el('div', { class: 'actions bords' }, boutons);
+  const jouables = boutons.filter((x) => x.tagName === 'BUTTON');
   const interieur = el('div', { class: 'interieur' },
     desc.type ? el('p', { class: 'type' }, desc.type) : null,
     art,
@@ -52,7 +58,7 @@ export function poserCarte(zone, desc, { voile, viser, ajustee }) {
     desc.extra ?? null,
     rangee);
   const carte = el('article', {
-    class: `carte${desc.grave ? ' grave' : ''}${desc.fete ? ' fete' : ''}`, tabindex: '0',
+    class: `carte${desc.resultat ? ' resultat' : ''}${desc.grave ? ' grave' : ''}${desc.fete ? ' fete' : ''}`, tabindex: '0',
     'aria-label': [desc.titre, ...(desc.recit ?? [])].filter(Boolean).join('. '),
   }, interieur, tampon);
 
@@ -66,7 +72,7 @@ export function poserCarte(zone, desc, { voile, viser, ajustee }) {
     voile.dataset.cote = cote;
     voile.style.opacity = String(dx ? force * (ton === 'gris' ? 0.28 : 0.5) : 0);
     tampon.className = `tampon ${ton} vers-${cote}`;
-    tampon.textContent = dx ? b.verbe : '';
+    tampon.textContent = dx ? b.bloque || b.verbe : '';
     tampon.style.opacity = String(dx ? force : 0);
     rangee.className = `actions bords${dx && !seul ? ` vise-${cote}` : ''}`;
     viser(Math.abs(dx) > 24 ? b.prevu ?? {} : {});
@@ -74,9 +80,9 @@ export function poserCarte(zone, desc, { voile, viser, ajustee }) {
 
   /** Jette la carte du côté choisi, puis joue l'action. */
   async function choisir(b) {
-    if (!libre) return;
+    if (!libre || b.bloque) { if (b.bloque) reposer(); return; }
     libre = false;
-    for (const x of boutons) x.setAttribute('aria-disabled', 'true');
+    for (const x of jouables) x.setAttribute('aria-disabled', 'true');
     try {
       const sens = b.cote === 'g' ? -1 : 1;
       poserVoile(110 * sens);
@@ -153,7 +159,7 @@ export function poserCarte(zone, desc, { voile, viser, ajustee }) {
   carte.focus({ preventScroll: true });
   setTimeout(() => {
     libre = true;
-    for (const b of boutons) b.removeAttribute('aria-disabled');
+    for (const b of jouables) b.removeAttribute('aria-disabled');
   }, VERROU_MS);
 }
 

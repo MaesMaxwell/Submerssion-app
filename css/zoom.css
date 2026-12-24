@@ -8,5 +8,5 @@
 #route, #cap { display: none; }
 #plus { top: auto; bottom: 0; right: 0; width: var(--p34); height: var(--p34); }
 .bords { flex-direction: column; }
-.bord { flex: none; }
+.bord, .bloque { flex: none; }
 #zone { left: var(--p8); right: var(--p8); top: 40%; }

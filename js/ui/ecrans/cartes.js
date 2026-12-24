@@ -67,6 +67,30 @@ const puces = (changements, pertes = 0) => [
   ...(pertes ? [{ texte: `dont ${pertes} vivre${pertes > 1 ? 's' : ''} perdu${pertes > 1 ? 's' : ''}`, ton: 'mauvais' }] : []),
 ];
 
+/** Contenu d'une carte de résultat : valeurs avant → après, causes, morts, recrues. */
+const valeurs = (liste) => (liste.length ? el('ul', { class: 'valeurs' }, liste.map((c) => el('li', { class: c.bon ? 'bon' : 'mauvais' },
+  el('span', {}, c.nom), el('b', {}, `${c.avant} → ${c.apres}`)))) : null);
+const rubrique = (titre) => el('p', { class: 'rubrique' }, titre);
+const bilanDeChoix = (r) => el('div', { class: 'bilan' },
+  // Deux rubriques quand la mer a aussi changé quelque chose après le choix.
+  r.ensuite?.length ? [rubrique('Votre choix'), valeurs(r.changements) ?? el('p', {}, 'Aucune valeur ne bouge.'),
+    rubrique('Ensuite, la mer et la route'), valeurs(r.ensuite)] : valeurs(r.changements),
+  r.morts.length ? el('p', { class: 'morts' }, el('strong', {}, r.morts.length > 1 ? 'Disparus : ' : 'Disparu : '),
+    liste.format(r.morts.map((m) => (m.cause ? `${m.nom} (${m.cause})` : m.nom))), '.') : null,
+  r.recrues.length ? el('p', { class: 'recrues' }, el('strong', {}, 'À bord : '), liste.format(r.recrues), '.') : null,
+  r.causes.length ? el('ul', { class: 'causes' }, r.causes.map((c) => el('li', {},
+    c.genre ? el('strong', { class: c.ton }, `${c.genre} : `) : null, insecables(c.texte)))) : null);
+
+/** La carte de résultat ; `bord` la jette. */
+function resultat(vue, r, bord, extra = [], base = {}) {
+  return {
+    ...base, resultat: true, grave: r.grave || base.grave, replique: '', type: 'Ce que ça donne', titre: r.choix,
+    // Le dessin n'occupe que la place libre : la carte le retire quand le bilan est long.
+    art: r.morts.length ? 'deuil' : vue.ecran.type === 'arrivee' ? `ile:${vue.scene.decor}:${vue.scene.ileId}` : 'nuit',
+    recit: [r.phrase], extra: [bilanDeChoix(r), ...extra], bords: [bord],
+  };
+}
+
 const deuil = (e) => {
   if (!e.morts.length) return '';
   return e.deuils.length ? e.deuils.map((d) => `${d.titre} : ${liste.format(d.noms)}.`).join(' ')
@@ -79,17 +103,23 @@ const deuil = (e) => {
  */
 export function carte(vue, ctx) {
   const e = vue.ecran;
-  const { envoyer, changer, local, nav, nuit } = ctx;
+  const { envoyer, changer, local, nav } = ctx;
+  const r = vue.resultat;
   const bord = (cote, verbe, a, extra = {}) => ({
-    cote, verbe, puces: a ? prix(a) : [], prevu: a?.prevu, ton: ton(a), choisir: () => envoyer(a.action), ...extra,
+    cote, bloque: a?.indisponible, verbe, puces: a ? prix(a) : [], prevu: a?.prevu, ton: ton(a), choisir: () => envoyer(a.action), ...extra,
   });
   const soigner = e.aSoigner?.bouton
     ? el('button', { type: 'button', class: 'soigner', clic: nav.soigner }, `✚ Soigner (${vue.bandeau.inaptes})`) : null;
-  // La nuit passée sans rien à décider se résume sur la carte suivante.
-  const note = nuit?.lignes.length || nuit?.changements.length ? el('div', { class: 'note' },
-    el('strong', {}, 'Cette nuit : '), saillante(nuit.lignes),
-    el('span', { class: 'fx' }, puces(nuit.changements, nuit.pertes).map((p) => el('span', { class: p.ton }, p.texte)))) : null;
+  // La nuit passée sans histoire se résume sur la carte suivante.
+  const note = r?.note ? el('div', { class: 'note' },
+    el('strong', {}, 'Cette nuit : '), saillante(r.causes),
+    el('span', { class: 'fx' }, [...r.changements, ...(r.ensuite ?? [])].map((c) => el('span', { class: c.bon ? 'bon' : 'mauvais' },
+      `${c.nom.toLowerCase()} ${c.avant} → ${c.apres}`)))) : null;
   const base = { aide: e.aides.join(' '), replique: e.replique, grave: e.grave };
+  // Le résultat d'un choix passe avant la carte suivante ; les explications restent pour celle-ci.
+  if (r?.attente) {
+    return resultat(vue, r, { cote: 'seul', verbe: r.fin ? 'Voir le bilan' : 'Continuer', choisir: ctx.jeter });
+  }
 
   switch (e.type) {
     case 'prologue': {
@@ -144,6 +174,14 @@ export function carte(vue, ctx) {
     case 'arrivee':
     case 'bilanNuit': {
       const [a] = e.actions;
+      const suivre = { cote: 'seul', verbe: a.libelle, puces: a.note ? [{ texte: a.note }] : [], choisir: () => envoyer(a.action) };
+      // La carte de résultat remplace la carte de récit (absente d'une partie ancienne).
+      if (r && !r.note) {
+        return resultat(vue, r, suivre, [
+          sansRemede(e) ? el('p', { class: 'recit' }, sansRemede(e)) : null,
+          soigner,
+        ], base);
+      }
       const morts = deuil(e);
       // Au plus deux phrases ; tout le reste est au journal.
       const phrases = morts ? [morts] : [...e.textes, saillante(e.lignes)].filter(Boolean).slice(0, 2);
@@ -157,7 +195,7 @@ export function carte(vue, ctx) {
           sansRemede(e) ? el('p', { class: 'recit' }, sansRemede(e)) : null,
           note, liens(e.lignes.length ? lien('Tout lire', nav.journal) : null), soigner,
         ],
-        bords: [{ cote: 'seul', verbe: a.libelle, puces: a.note ? [{ texte: a.note }] : [], choisir: () => envoyer(a.action) }],
+        bords: [suivre],
       };
     }
     case 'soins': return soins(vue, ctx, base);

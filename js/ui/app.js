@@ -11,7 +11,7 @@ import { creerMer, hauteurEau } from './scene/mer.js';
 import { jauges, route } from './composants/hud.js';
 import { poserCarte } from './composants/carte.js';
 import { recruter } from './composants/recrutement.js';
-import { panneau, journal, explications } from './composants/panneau.js';
+import { panneau, journal, explications, itineraire } from './composants/panneau.js';
 import { equipage } from './composants/equipe.js';
 import { savoirs } from './composants/savoirs.js';
 import { antirebond } from './composants/antirebond.js';
@@ -36,7 +36,6 @@ export function demarrerApp(racine, service) {
   let message = '';
   let montree = null; // dernière vue de partie affichée : les séquences comparent avec elle
   let local = pileNeuve();
-  let nuit = null; // nuit sans décision, résumée sur la carte suivante
   let occupe = false; // une séquence est en cours
 
   // Structure permanente.
@@ -44,8 +43,8 @@ export function demarrerApp(racine, service) {
   svg.setAttribute('id', 'scene');
   svg.setAttribute('aria-hidden', 'true');
   const hud = el('header', { id: 'hud' });
-  const chemin = el('button', { type: 'button', id: 'route', 'aria-label': 'Route vers le refuge', clic: () => aide('refuge') });
-  const cap = el('button', { type: 'button', id: 'cap', clic: () => aide('refuge') });
+  const chemin = el('button', { type: 'button', id: 'route', 'aria-label': 'Route vers le refuge', clic: () => ouvrirRoute() });
+  const cap = el('button', { type: 'button', id: 'cap', clic: () => ouvrirRoute() });
   const plus = el('button', { type: 'button', id: 'plus', 'aria-label': 'Menu du jeu', clic: () => ouvrirPlus() }, '…');
   const radeau = el('button', { type: 'button', id: 'radeau', 'aria-label': 'Voir l\'équipage', clic: () => ouvrirEquipe() });
   const voile = el('div', { id: 'voile', 'aria-hidden': 'true' });
@@ -139,7 +138,7 @@ export function demarrerApp(racine, service) {
       if (!vue) return null;
       return [el('p', { class: 'discret' }, `À bord : ${vue.equipe.length}. Médicaments : ${vue.bandeau.medicaments}. Touchez un nom.`),
         equipage(vue.equipe, ouverts, (action) => {
-          const suite = lire(service.envoyer(action));
+          const suite = lire(service.envoyer(action, { resultat: false }));
           const dernier = suite?.journal.at(-1)?.texte ?? message;
           if (suite) montrer(suite);
           redessiner(dernier);
@@ -177,6 +176,11 @@ export function demarrerApp(racine, service) {
     if (!accueil) return;
     const p = ouvrir('Ce que ça veut dire', explications(accueil.regles, page === 'jeu' ? montree?.bandeau : null));
     if (typeof cle === 'string') p.querySelector(`[data-cle="${cle}"]`)?.scrollIntoView({ block: 'start' });
+  }
+
+  /** Destination et étapes restantes, depuis « Cap » ou la ligne de route. */
+  function ouvrirRoute() {
+    if (montree) ouvrir('La route', itineraire(montree.route));
   }
 
   /** Entrées qui remplaçaient la barre du bas. */
@@ -224,8 +228,10 @@ export function demarrerApp(racine, service) {
   };
 
   const poserAttributs = (vue) => {
-    racine.classList.toggle('fete', Boolean(vue?.ecran.fin?.victoire));
-    racine.dataset.ecran = vue ? vue.ecran.type : page;
+    // Tant qu'un résultat attend, l'écran suivant n'est pas encore là (ni sa fête).
+    const attente = Boolean(vue?.resultat?.attente);
+    racine.classList.toggle('fete', !attente && Boolean(vue?.ecran.fin?.victoire));
+    racine.dataset.ecran = vue ? (attente ? 'resultat' : vue.ecran.type) : page;
     racine.dataset.lieu = vue?.lieu ?? 'mer';
     racine.dataset.moment = vue?.moment ?? 'jour';
     racine.classList.toggle('hors-jeu', !vue);
@@ -240,7 +246,7 @@ export function demarrerApp(racine, service) {
 
   function poserLaCarte(vue) {
     const desc = carte(vue, {
-      envoyer, local, nuit, nav, changer: () => poserLaCarte(montree),
+      envoyer, jeter, local, nav, changer: () => poserLaCarte(montree),
     });
     poserCarte(zone, desc, {
       voile, viser: (prevu) => poserHud(montree, prevu),
@@ -318,26 +324,13 @@ export function demarrerApp(racine, service) {
     if (page === 'jeu' && montree === vue) poserLaCarte(vue);
   }
 
-  /**
-   * Envoie une action ; `apres()` n'est appelé que si elle a réussi. Un bilan de nuit
-   * sans décision, sans mort ni recrue est replié.
-   */
-  function envoyer(action, { apres } = {}) {
+  /** Demande `travail()` au service puis joue la séquence ; `apres()` si elle a réussi. */
+  function agir(travail, type, apres) {
     if (occupe) return;
     const avant = montree;
     try {
-      let vue = lire(service.envoyer(action));
-      nuit = null;
+      const vue = lire(travail());
       if (vue) apres?.();
-      const calmeNuit = vue && vue.ecran.type === 'bilanNuit' && !vue.ecran.aides.length && !vue.ecran.morts.length
-        && vue.scene.passagers.every((id) => avant.scene.passagers.includes(id));
-      if (calmeNuit) {
-        const matin = lire(service.envoyer(vue.ecran.actions[0].action));
-        if (matin) {
-          nuit = { lignes: vue.ecran.lignes, changements: vue.ecran.changements, pertes: vue.ecran.pertes };
-          vue = matin;
-        }
-      }
       dire();
       if (!vue) { if (avant) poserLaCarte(avant); return; }
       if (vue.ecran.type !== avant.ecran.type) local = pileNeuve();
@@ -349,7 +342,7 @@ export function demarrerApp(racine, service) {
         montrer(vue);
       });
     } catch (erreur) {
-      logErreur('ui.envoyer', 'action impossible', action?.type ?? null, erreur);
+      logErreur('ui.envoyer', 'action impossible', type, erreur);
       // La carte jetée est reposée : le joueur garde toujours un geste possible.
       occupe = false;
       message = 'Une erreur est survenue. Réessayez.';
@@ -360,9 +353,12 @@ export function demarrerApp(racine, service) {
     }
   }
 
+  const envoyer = (action, { apres } = {}) => agir(() => service.envoyer(action), action?.type ?? null, apres);
+  const jeter = () => agir(() => service.jeterResultat(), 'jeterResultat');
+
   function commencer(niveau) {
     const vue = lire(service.commencer(niveau));
-    if (vue) { local = pileNeuve(); nuit = null; aller('jeu'); } else rendre();
+    if (vue) { local = pileNeuve(); aller('jeu'); } else rendre();
   }
 
   /** Scène de fond des écrans hors partie. */

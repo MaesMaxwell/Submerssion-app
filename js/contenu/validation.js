@@ -224,6 +224,9 @@ export function validerContenu(donnees) {
         if (!phrases(t.epitaphes?.[cause])) erreurs.push(`textes.js : « epitaphes.${cause} » manquant`);
       }
       // Un nom et un mot d'arrivée pour chaque équipier.
+      for (const cle of ['bon', 'mauvais', 'mitige', 'neutre', 'rien', 'deuil', 'recrue', 'victoire', 'defaite']) {
+        if (!estTexte(t.consequences?.[cle])) erreurs.push(`textes.js : « consequences.${cle} » manquant`);
+      }
       for (const famille of ['noms', 'motsRecrues']) {
         for (const e of Array.isArray(donnees.equipiers) ? donnees.equipiers : []) {
           if (!estTexte(t[famille]?.[e?.id])) erreurs.push(`textes.js : « ${famille}.${e?.id} » manquant`);

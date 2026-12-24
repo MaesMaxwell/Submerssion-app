@@ -10,7 +10,7 @@ import { recolte } from './exploration.js';
 import { besoin, previsionSacrifices } from './famine.js';
 import { soinsUtiles } from './maladie.js';
 import { refusApprentissage } from './competences.js';
-import { dilemmeParId } from './dilemmes.js';
+import { dilemmeParId, indisponible } from './dilemmes.js';
 
 const pluriel = (n, mot, mots = `${mot}s`) => `${n} ${Math.abs(n) > 1 ? mots : mot}`;
 const signe = (n) => (n > 0 ? `+${n}` : `−${-n}`);
@@ -40,7 +40,7 @@ const sansMiles = (texte) => texte
   .replace(/Vous gagnez \d+ miles\./, 'Le radeau prend de l\'avance.')
   .replace(/ : \d+ miles de gagnés\./, ' : vous avancez plus vite.')
   .replace(/ : \d+ miles de perdus\./, ' : vous perdez du temps.');
-const reformuler = (l) => ({ ...l, texte: sansMiles(l.texte) });
+export const reformuler = (l) => ({ ...l, texte: sansMiles(l.texte) });
 
 // --- Effets d'un choix ---
 
@@ -61,7 +61,7 @@ const USAGES = {
 };
 
 /** Un effet en chiffres ou en mots. */
-function decrire(cle, v, chiffres) {
+export function decrire(cle, v, chiffres) {
   const [a, b] = Array.isArray(v) ? v : [v, v];
   const icone = ICONES[cle] ?? 'objet';
   const ton = (NEFASTES.includes(cle) ? a < 0 : a > 0) ? 'bon' : 'mauvais';
@@ -83,7 +83,7 @@ function decrire(cle, v, chiffres) {
 }
 
 /** Probabilité en « N chances sur M ». */
-function chances(p) {
+export function chances(p) {
   if (p === 0.25) return '1 chance sur 4';
   if (p === 0.5) return '1 chance sur 2';
   if (p === 0.15) return '3 chances sur 20';
@@ -342,6 +342,26 @@ function sacrifices(etat, contenu) {
   };
 }
 
+/**
+ * Tout ce qui, chez une personne, change quelque chose au jeu (equipage.js) :
+ * appétit, travail, santé, risques et caractère.
+ */
+function particularites(f, t) {
+  const part = Math.round(f.consommation * (f.age === 'enfant' ? 0.7 : 1) * 100) / 100;
+  const travail = f.efficacite * ({ enfant: 0.6, jeune: 1.1, adulte: 1.2, vieux: 0.9 }[f.age] ?? 1);
+  return [
+    part !== 1 ? `mange ${part > 1 ? 'plus' : 'moins'} (${String(part).replace('.', ',')} part)` : '',
+    travail < 0.85 ? 'travaille peu' : travail > 1.3 ? 'gros travailleur' : '',
+    f.maladie >= 0.15 ? 'souvent malade' : f.maladie <= 0.05 ? 'rarement malade' : '',
+    f.noyade >= 0.12 ? 'se noie plus facilement' : f.noyade <= 0.05 ? 'bon nageur' : '',
+    f.accident >= 0.1 ? 'sujet aux accidents' : f.accident <= 0.03 ? 'rarement accidenté' : '',
+    f.age === 'vieux' || f.age === 'enfant' ? `${f.age === 'vieux' ? 'âge avancé' : 'enfant'} : plus exposé au danger` : '',
+    ['A', 'S', 'SS'].includes(f.rang) ? 'aguerri : moins exposé au danger' : '',
+    t.optimisme > 0.7 ? 'le moral remonte vite' : t.optimisme < 0.3 ? 'le moral remonte lentement' : '',
+    t.sociabilite > 0.7 || t.loyaute > 0.8 ? 'sa mort pèserait plus lourd' : '',
+  ].filter(Boolean).join(' · ');
+}
+
 /** Une ligne par personne, dans l'ordre d'embarquement : la liste ne bouge pas après un soin. */
 function equipe(etat, contenu) {
   const effets = {
@@ -372,6 +392,7 @@ function equipe(etat, contenu) {
       motRecrue: contenu.textes.motsRecrues?.[m.id] ?? '',
       talent: aUnTalent(f) ? noms[f.talent] ?? f.talent : '',
       talentEffet: aUnTalent(f) ? `${noms[f.talent] ?? f.talent} : ${effets[f.talent]}.` : 'Pas de talent particulier.',
+      particularites: particularites(f, m.traits),
       etat: etatDe(m),
       inapte: malade,
       moral: m.moral,
@@ -552,7 +573,10 @@ function contenuEcran(etat, contenu) {
         replique: d.replique ?? '',
         art: d.id,
         actions: d.choix.map((c, i) => action({ type: 'CHOISIR', choix: i }, c.libelle,
-          { ...apercu(c, affichage), court: d.courts?.[i] ?? c.libelle, prevu: variations(c, affichage) })),
+          {
+          ...apercu(c, affichage), court: d.courts?.[i] ?? c.libelle, prevu: variations(c, affichage),
+          indisponible: indisponible(etat, c),
+        })),
       };
     }
     case 'rapport': {
@@ -622,6 +646,13 @@ export function construireVue(etat, contenu) {
       moral,
       moralLibelle: libelleMoral(moral),
       etats: e,
+    },
+    route: {
+      destination: destination?.nom ?? '',
+      traversee: destination && !etat.fin ? estimation(etat, contenu, etat.milesRestants) : 0,
+      faites: etat.ilesAtteintes, restantes: etat.ilesTotal - etat.ilesAtteintes, total: etat.ilesTotal,
+      voyage: etat.fin ? 0 : voyage(etat, contenu),
+      jours: Math.max(0, etat.joursTotal - etat.jour + 1),
     },
     lieu: etat.lieu,
     moment,

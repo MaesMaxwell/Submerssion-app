@@ -24,6 +24,19 @@ export function explications(regles, bandeau) {
     actuel[r.cle] ? el('p', { class: 'discret' }, actuel[r.cle]) : null));
 }
 
+/** La route : où l'on va, ce qu'il reste à faire et le temps dont on dispose. */
+export function itineraire(r) {
+  const n = (k, mot) => `${k} ${mot}${k > 1 ? 's' : ''}`;
+  return el('ul', { class: 'lignes' }, [
+    r.destination ? `Destination : ${r.destination}.` : 'Destination : pas encore choisie.',
+    r.traversee ? `Cette traversée : environ ${n(r.traversee, 'jour')}.` : null,
+    `Étapes faites : ${r.faites} sur ${r.total}.`,
+    r.restantes ? `Il reste ${n(r.restantes, 'étape')} ; la dernière est le refuge.` : 'Le refuge est atteint.',
+    r.voyage ? `Jusqu'au refuge : environ ${n(r.voyage, 'jour')} de mer.` : null,
+    `Temps avant la submersion : ${n(r.jours, 'jour')}.`,
+  ].filter(Boolean).map((t) => el('li', {}, t)));
+}
+
 /** Panneau modal. `boutons` remplace le bouton Fermer (confirmations). */
 export function panneau(nom, contenu, fermer, boutons) {
   return el('div', { class: 'panneau', role: 'dialog', 'aria-modal': 'true', 'aria-label': nom },

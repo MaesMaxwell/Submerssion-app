@@ -24,6 +24,7 @@ function une(hote, p, reste) {
     el('p', { class: 'type' }, `Rang ${p.rang} · ${libelle}`),
     el('h2', {}, p.nom),
     el('p', { class: 'recit' }, p.talentEffet),
+    p.particularites ? el('p', { class: 'traits' }, p.particularites) : null,
     // Ni réplique sombre ni plaisanterie ajoutée : la phrase vient du contenu.
     p.motRecrue ? el('p', { class: 'mouette' }, `« ${p.motRecrue} »`) : null);
   const legende = el('p', { class: 'attends', 'aria-live': 'polite' }, 'Quelque chose mord… (toucher pour passer)');
@@ -75,7 +76,7 @@ export async function recruter(hote, recrues) {
         hote.replaceChildren(el('div', { class: 'tirage-scene revele' },
           el('h2', {}, 'Ils montent à bord'),
           el('ul', { class: 'toutes' }, restantes.map((p) => el('li', {},
-            el('strong', {}, p.nom), ` Rang ${p.rang}. ${p.talentEffet}`))),
+            el('strong', {}, p.nom), ` Rang ${p.rang}. ${p.talentEffet} ${p.particularites}`))),
           bouton));
         bouton.focus({ preventScroll: true });
       });

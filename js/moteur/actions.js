@@ -2,7 +2,7 @@
 import { explorer } from './exploration.js';
 import { partir, finirTraversee, jourEnMer, choisirDestination } from './traversee.js';
 import { passerLaNuit, finDesSoins, reponseCorps, reponseSacrifices } from './nuit.js';
-import { piocherDilemme, resoudreDilemme } from './dilemmes.js';
+import { piocherDilemme, resoudreDilemme, dilemmeParId, indisponible } from './dilemmes.js';
 import { soigner } from './maladie.js';
 import { encourager } from './evenements.js';
 import { monter } from './competences.js';
@@ -21,7 +21,12 @@ export const ACTIONS = {
   CONTINUER: continuer,
   EXPLORER: (ctx) => explorer(ctx),
   TRAVERSER: (ctx) => partir(ctx),
-  APPROCHER: (ctx) => ({ type: 'dilemme', id: piocherDilemme(ctx) }),
+  APPROCHER: (ctx) => {
+    const id = piocherDilemme(ctx);
+    const interdits = dilemmeParId(ctx.contenu, id).choix
+      .flatMap((c, i) => (indisponible(ctx.etat, c) ? [i] : []));
+    return { type: 'dilemme', id, ...(interdits.length ? { interdits } : {}) };
+  },
   IGNORER: (ctx) => {
     ctx.ligne('Vous gardez le cap sans vous approcher.');
     return finirTraversee(ctx);

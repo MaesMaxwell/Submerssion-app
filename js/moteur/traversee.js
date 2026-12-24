@@ -126,6 +126,7 @@ function meteo(ctx) {
 
 /** Fin de journée en mer : météo puis seconde étape. */
 export function finirTraversee(ctx) {
+  ctx.marquer?.();
   meteo(ctx);
   // Le vent peut suffire à faire arriver.
   if (!ctx.etat.equipage.length) return { type: 'rapport', titre: 'En mer' };

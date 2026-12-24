@@ -1,5 +1,17 @@
 /** Textes communs : avertissement, règles, prologue, météo, fins. Vouvoiement. */
 export const textes = {
+  /** Phrase de la carte de résultat, selon ce que le choix a changé. */
+  consequences: {
+    bon: 'Ça a payé.',
+    mauvais: 'Vous y laissez des plumes.',
+    mitige: 'Du bon et du mauvais.',
+    neutre: 'La mer prend note.',
+    rien: 'Rien ne change.',
+    deuil: 'Il y a des places vides sur le radeau.',
+    recrue: 'L\'équipage s\'agrandit.',
+    victoire: 'Le radeau touche au refuge.',
+    defaite: 'La traversée s\'arrête ici.',
+  },
   avertissement: [
     'Ce jeu parle de survie dans un monde englouti\u00a0: faim, noyades et mort de membres de l\'équipage.',
     'Certaines situations graves, dont le cannibalisme en cas de famine, pourront être évoquées. Il n\'y a aucune image choquante.',

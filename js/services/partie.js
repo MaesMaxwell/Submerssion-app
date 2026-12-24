@@ -5,7 +5,7 @@
 import { ok, echec } from '../commun/resultat.js';
 import { logErreur } from '../commun/journal.js';
 import {
-  creerPartie, appliquer, lire, ameliorerProfil, lireSavoirs, verifierSauvegarde,
+  creerPartie, appliquer, lire, ameliorerProfil, lireSavoirs, verifierSauvegarde, resumer,
 } from '../moteur/index.js';
 import { DIFFICULTES } from '../moteur/constantes.js';
 import { profilNeuf, assainirProfil } from '../moteur/competences.js';
@@ -129,16 +129,41 @@ export function creerService(contenu, options) {
       enregistrer();
       return vue();
     }),
-    /** Applique une action ; une action refusée laisse la partie intacte. */
-    envoyer: (action) => proteger('services.envoyer', () => {
+    /**
+     * Applique une action ; une action refusée laisse la partie intacte. Le résultat du
+     * choix est enregistré avec la partie jusqu'à ce qu'il soit jeté. `resultat: false`
+     * (geste fait depuis un panneau) laisse le résultat en attente tel quel.
+     */
+    envoyer: (action, options) => proteger('services.envoyer', () => {
       if (!etat) return sansPartie('services.envoyer');
+      const avant = etat;
       const r = appliquer(etat, action, contenu);
       if (!r.ok) return r;
       etat = r.data.etat;
+      let lignes = r.data.evenements;
+      let { jalon } = r.data;
+      let nuitCalme = false;
       if (nuitSansNouvelle(etat)) {
         const suite = appliquer(etat, { type: 'CONTINUER' }, contenu);
-        if (suite.ok) etat = suite.data.etat;
+        if (suite.ok) {
+          etat = suite.data.etat;
+          if (!jalon && suite.data.jalon) jalon = { ...suite.data.jalon, lignes: lignes.length + suite.data.jalon.lignes };
+          lignes = [...lignes, ...suite.data.evenements];
+          nuitCalme = true;
+        }
       }
+      if (options?.resultat !== false) {
+        // Sans résumé, la partie continue : seule la carte de résultat manque.
+        const resume = resumer(avant, etat, action, lignes, contenu, { nuitCalme, jalon });
+        etat.resultat = resume.ok ? resume.data : null;
+      }
+      enregistrer();
+      return vue();
+    }),
+    /** La carte de résultat a été jetée. */
+    jeterResultat: () => proteger('services.jeterResultat', () => {
+      if (!etat) return sansPartie('services.jeterResultat');
+      etat.resultat = null;
       enregistrer();
       return vue();
     }),

@@ -16,6 +16,9 @@ import { photo } from './nuit.js';
 import { gagnerXp, refusApprentissage, assainirProfil, monter } from './competences.js';
 import { construireVue, vueSavoirs } from './vue.js';
 import { champFautif } from './sauvegarde.js';
+import { consequences, resultatLisible, INFORMATIFS } from './consequences.js';
+
+import { dilemmeParId, indisponible } from './dilemmes.js';
 
 const PAR_ECRAN = {
   prologue: () => [{ type: 'CONTINUER' }],
@@ -35,6 +38,14 @@ const PAR_ECRAN = {
 function permises(etat, contenu) {
   const liste = PAR_ECRAN[etat.ecran.type](etat);
   if (etat.ecran.type === 'fin') return liste;
+  if (etat.ecran.type === 'dilemme') {
+    // `interdits` est noté à l'approche : la liste reste juste même sans le contenu.
+    const choix = dilemmeParId(contenu ?? { dilemmes: [] }, etat.ecran.id)?.choix;
+    const interdit = (i) => etat.ecran.interdits?.includes(i) || (choix && indisponible(etat, choix[i]));
+    for (let i = liste.length - 1; i >= 0; i -= 1) {
+      if (interdit(liste[i].choix)) liste.splice(i, 1);
+    }
+  }
   liste.push(...ciblesSoins(etat).map((id) => ({ type: 'SOIGNER', id })));
   if (!etat.encouragementUtilise) {
     liste.push(...etat.equipage.filter((m) => m.moral < REGLES.seuilEncouragement)
@@ -102,7 +113,13 @@ export function actionsPossibles(etat, contenu) {
 /** Contexte de travail d'une action : état (copié), contenu, hasard et récit. */
 function contexte(etat, contenu, tirage, lignes, nouveautes) {
   return {
-    etat, contenu, deuil: 0,
+    etat, contenu, deuil: 0, jalon: null,
+    /** Fin de la part du choix : ce qui suit vient de la mer et de la route. */
+    marquer() {
+      const photoEtat = structuredClone(etat);
+      appliquerDeuil(photoEtat, this.deuil);
+      this.jalon = { etat: photoEtat, lignes: lignes.length };
+    },
     rng: tirage ?? (() => suivant(etat)),
     ligne(texte, ton = 'neutre') {
       lignes.push({ texte, ton });
@@ -154,7 +171,7 @@ export function appliquer(etat, action, contenu, options) {
     } else {
       conclure(etat, copie, suite, lignes, nouveautes);
     }
-    return ok({ etat: copie, evenements: lignes });
+    return ok({ etat: copie, evenements: lignes, jalon: ctx.jalon });
   });
 }
 
@@ -192,11 +209,37 @@ function bilan(debut, apres) {
   };
 }
 
+/**
+ * Ce que `action` a changé entre `avant` et `apres`. data : résultat à montrer,
+ * ou null quand il n'y a rien à dire avant l'écran suivant. `nuitCalme` : la nuit
+ * a été repliée, le résultat tient alors en une note sur la carte suivante.
+ */
+export function resumer(avant, apres, action, lignes, contenu, options) {
+  return proteger('moteur.resumer', action, () => {
+    if (!etatValide(avant) || !etatValide(apres) || !contenu || !Array.isArray(lignes)) {
+      return refuser('moteur.resumer', 'état ou contenu invalide', action);
+    }
+    const r = consequences(avant, apres, action, lignes, contenu, options?.jalon);
+    const raconte = INFORMATIFS.includes(apres.ecran.type);
+    // Avant une carte à décider, une simple réplique ne vaut pas un appui de plus.
+    const notable = r.changements.length || r.ensuite.length || r.morts.length || r.recrues.length;
+    if (!raconte && !notable) return ok(null);
+    r.note = Boolean(options?.nuitCalme) && !raconte && !apres.fin && !r.morts.length && !r.recrues.length;
+    return ok(r);
+  });
+}
+
 /** Tout ce que l'interface affiche. data : Vue. */
 export function lire(etat, contenu) {
   return proteger('moteur.lire', null, () => {
     if (!etatValide(etat) || !contenu) return refuser('moteur.lire', 'état ou contenu invalide', null);
-    return ok(construireVue(etat, contenu));
+    const vue = construireVue(etat, contenu);
+    // Un résultat abîmé est ignoré : il ne doit jamais empêcher de reprendre la partie.
+    const r = etat.resultat ?? null;
+    if (r !== null && !resultatLisible(r)) logErreur('moteur.lire', 'résultat illisible ignoré', null);
+    vue.resultat = r !== null && resultatLisible(r)
+      ? { ...r, attente: !r.note && !INFORMATIFS.includes(etat.ecran.type) } : null;
+    return ok(vue);
   });
 }
 

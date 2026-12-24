@@ -7,6 +7,14 @@ import { gagnerXp } from './competences.js';
 
 export const dilemmeParId = (contenu, id) => contenu.dilemmes.find((d) => d.id === id);
 
+const OBJET_REQUIS = { outils: 'aucun outil', armes: 'aucune arme', medicaments: 'aucun médicament', artefacts: 'aucun objet ancien' };
+
+/** Pourquoi ce choix est impossible (il cède un objet que l'on n'a pas), ou '' s'il est permis. */
+export function indisponible(etat, choix) {
+  const manque = Object.keys(OBJET_REQUIS).find((o) => choix.effets[o] < 0 && etat.inventaire[o] < -choix.effets[o]);
+  return manque ? `Impossible : ${OBJET_REQUIS[manque]}` : '';
+}
+
 /** Pioche un dilemme ; le paquet n'est remélangé qu'une fois épuisé. */
 export function piocherDilemme(ctx) {
   const { etat, contenu, rng } = ctx;
