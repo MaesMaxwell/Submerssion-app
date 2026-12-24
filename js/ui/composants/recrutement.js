@@ -6,8 +6,9 @@ import { logErreur } from '../../commun/journal.js';
 
 /** Libellé, losanges, couleur et attente de chaque rang (design/specs/05-cartes.md § 5). */
 const RANGS = {
-  D: ['Une bouche de plus', 1, '#c4cfc4', 900], C: ['Deux bras', 2, '#8fc7ae', 1200], B: ['Un métier', 3, '#6fb6dd', 1600],
-  A: ['Une pointure', 4, '#e59a5c', 1900], S: ['Un miracle', 5, '#ffc928', 2400], SS: ['Une légende', 6, '#ff8fa3', 3000],
+  // Attentes courtes : le choix est déjà fait quand la révélation commence.
+  D: ['Une bouche de plus', 1, '#c4cfc4', 500], C: ['Deux bras', 2, '#8fc7ae', 650], B: ['Un métier', 3, '#6fb6dd', 800],
+  A: ['Une pointure', 4, '#e59a5c', 1000], S: ['Un miracle', 5, '#ffc928', 1200], SS: ['Une légende', 6, '#ff8fa3', 1500],
 };
 
 const DOS = '<svg viewBox="0 0 80 100" aria-hidden="true"><path d="M10 62q10-9 20 0t20 0 20 0M10 76q10-9 20 0t20 0 20 0" stroke="#bfe3d8" stroke-width="4" fill="none"/><path d="M40 14v34M40 16l22 24H40" stroke="#ffc928" stroke-width="4" fill="#ffc928"/><path d="M22 48h36" stroke="#e9eee6" stroke-width="5"/></svg>';

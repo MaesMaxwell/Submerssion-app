@@ -4,7 +4,7 @@
  */
 import { ok, echec } from '../commun/resultat.js';
 import { logErreur } from '../commun/journal.js';
-import { DIFFICULTES, REGLES } from './constantes.js';
+import { REGLES, ECRANS_FERMES } from './constantes.js';
 import { suivant } from './hasard.js';
 import { nouvelEtat } from './etat.js';
 import { fiche } from './equipage.js';
@@ -16,6 +16,9 @@ import { photo } from './nuit.js';
 import { gagnerXp, refusApprentissage, assainirProfil, monter } from './competences.js';
 import { construireVue, vueSavoirs } from './vue.js';
 import { champFautif } from './sauvegarde.js';
+import { prochainRecrutement } from './recrutement.js';
+import { resterPossible } from './boss.js';
+import { forcePossible } from './forces.js';
 import { consequences, resultatLisible, INFORMATIFS } from './consequences.js';
 
 import { dilemmeParId, indisponible } from './dilemmes.js';
@@ -31,13 +34,23 @@ const PAR_ECRAN = {
   soins: () => [{ type: 'PASSER' }],
   corps: () => [{ type: 'CORPS', accepter: false }, { type: 'CORPS', accepter: true }],
   sacrifices: (etat) => Array.from({ length: etat.ecran.max + 1 }, (_, nombre) => ({ type: 'SACRIFIER', nombre })),
+  recrutement: (etat) => etat.ecran.candidats.map((id) => ({ type: 'RECRUTER', id })),
+  annonceBoss: () => [{ type: 'CONTINUER' }],
+  halte: (etat) => [{ type: 'AFFRONTER' }, ...(resterPossible(etat) ? [{ type: 'RESTER' }] : [])],
+  epreuve: (etat) => (etat.ecran.forces ?? []).filter((f) => forcePossible(etat, f))
+    .map((force) => ({ type: 'TENTER', force })),
+  butin: (etat) => [{ type: 'BUTIN', genre: 'medicaments' },
+    ...(etat.equipage.length < REGLES.equipageMax && etat.pioche.length ? [{ type: 'BUTIN', genre: 'recrue' }] : [])],
   fin: () => [],
 };
+
+/** Questions posées au milieu d'une nuit : les choix dus attendent le matin. */
+const EN_PLEINE_NUIT = ['soins', 'corps', 'sacrifices'];
 
 /** Actions autorisées : celles de l'écran, puis les actions libres (hors fin). */
 function permises(etat, contenu) {
   const liste = PAR_ECRAN[etat.ecran.type](etat);
-  if (etat.ecran.type === 'fin') return liste;
+  if (ECRANS_FERMES.includes(etat.ecran.type)) return liste;
   if (etat.ecran.type === 'dilemme') {
     // `interdits` est noté à l'approche : la liste reste juste même sans le contenu.
     const choix = dilemmeParId(contenu ?? { dilemmes: [] }, etat.ecran.id)?.choix;
@@ -56,12 +69,12 @@ function permises(etat, contenu) {
   return liste;
 }
 
-const CHAMPS = ['type', 'choix', 'id', 'accepter', 'nombre'];
+const CHAMPS = ['type', 'choix', 'id', 'accepter', 'nombre', 'force', 'genre'];
 const identiques = (a, b) => CHAMPS.every((c) => a[c] === b?.[c]);
 
-/** hasOwn : une clé héritée d'Object (« constructor ») n'est ni un écran ni une difficulté. */
+/** hasOwn : une clé héritée d'Object (« constructor ») n'est pas un écran. */
 const etatValide = (etat) => etat?.version === 1 && Object.hasOwn(PAR_ECRAN, etat.ecran?.type)
-  && Array.isArray(etat.equipage) && Object.hasOwn(DIFFICULTES, etat.difficulte);
+  && Array.isArray(etat.equipage);
 
 /** Exécute `travail` et convertit toute exception en échec logué. */
 function proteger(contexte, data, travail) {
@@ -80,12 +93,11 @@ function refuser(contexte, message, data) {
 
 /** Nouvelle partie. data : { etat }. */
 export function creerPartie(options) {
-  const { difficulte, graine, profil, contenu } = options ?? {}; // null accepté, puis refusé proprement
-  return proteger('moteur.creerPartie', { difficulte, graine }, () => {
-    if (!Object.hasOwn(DIFFICULTES, difficulte)) return refuser('moteur.creerPartie', 'difficulté inconnue', difficulte);
+  const { graine, profil, contenu } = options ?? {}; // null accepté, puis refusé proprement
+  return proteger('moteur.creerPartie', { graine }, () => {
     if (!Number.isInteger(graine)) return refuser('moteur.creerPartie', 'graine invalide', graine);
     if (!contenu) return refuser('moteur.creerPartie', 'contenu absent', null);
-    return ok({ etat: nouvelEtat(difficulte, graine, profil, contenu) });
+    return ok({ etat: nouvelEtat(graine, profil, contenu) });
   });
 }
 
@@ -154,10 +166,18 @@ export function appliquer(etat, action, contenu, options) {
     const nouveautes = [];
     const ctx = contexte(copie, contenu, tirage, lignes, nouveautes);
     const libre = Object.hasOwn(LIBRES, action.type);
-    const suite = libre ? LIBRES[action.type](ctx, action) : ACTIONS[action.type](ctx, action);
+    let suite = libre ? LIBRES[action.type](ctx, action) : ACTIONS[action.type](ctx, action);
     appliquerDeuil(copie, ctx.deuil);
     verifierPopulation(copie);
-    if (copie.fin) recompenserFin(ctx);
+    if (copie.fin) {
+      recompenserFin(ctx);
+      copie.enAttente = [];
+    }
+    // Un recrutement repris rend l'écran gardé de côté ; un recrutement dû s'intercale.
+    const reprise = !libre && action.type === 'RECRUTER';
+    let attente = null;
+    if (reprise) attente = suite;
+    else if (!libre && !copie.fin && !EN_PLEINE_NUIT.includes(suite.type)) attente = prochainRecrutement(ctx);
     copie.journal = copie.journal.slice(-REGLES.journalMax);
 
     if (libre) {
@@ -168,11 +188,37 @@ export function appliquer(etat, action, contenu, options) {
         copie.ecran.lignes = [...(copie.ecran.lignes ?? []), ...lignes];
       }
       if (nouveautes.length) copie.ecran.nouveautes = [...(copie.ecran.nouveautes ?? []), ...nouveautes];
+    } else if (reprise) {
+      reprendre(etat, copie, attente, lignes, nouveautes);
     } else {
       conclure(etat, copie, suite, lignes, nouveautes);
+      if (attente) copie.ecran = intercaler(attente, copie.ecran);
     }
     return ok({ etat: copie, evenements: lignes, jalon: ctx.jalon });
   });
+}
+
+/** L'écran de choix passe devant ; `suite` est l'écran complet qui l'attend. */
+const intercaler = (choix, suite) => ({ ...choix, suite, lignes: suite.lignes, nouveautes: suite.nouveautes });
+
+/** Après un recrutement : le récit et le bilan de la phase reprennent, complétés. */
+function reprendre(avant, copie, attente, lignes, nouveautes) {
+  const { suite } = avant.ecran;
+  const b = bilan(photo(avant), copie);
+  const total = suite.bilan ? {
+    inaptes: suite.bilan.inaptes + b.inaptes,
+    outils: suite.bilan.outils + b.outils,
+    vivres: suite.bilan.vivres + b.vivres,
+    equipage: suite.bilan.equipage + b.equipage,
+    moral: suite.bilan.moral + b.moral,
+    morts: [...suite.bilan.morts, ...b.morts],
+    arrivants: [...suite.bilan.arrivants, ...b.arrivants],
+  } : b;
+  const complet = {
+    ...suite, lignes: [...(suite.lignes ?? []), ...lignes], bilan: total,
+    nouveautes: [...(suite.nouveautes ?? []), ...nouveautes],
+  };
+  copie.ecran = attente ? intercaler(attente, complet) : complet;
 }
 
 /** Installe l'écran suivant, avec le récit et le bilan de toute la phase. */
@@ -219,10 +265,12 @@ export function resumer(avant, apres, action, lignes, contenu, options) {
     if (!etatValide(avant) || !etatValide(apres) || !contenu || !Array.isArray(lignes)) {
       return refuser('moteur.resumer', 'état ou contenu invalide', action);
     }
+    // Entre deux manches, la carte suivante dit déjà les points et la taxe.
+    if (apres.ecran.type === 'epreuve') return ok(null);
     const r = consequences(avant, apres, action, lignes, contenu, options?.jalon);
     const raconte = INFORMATIFS.includes(apres.ecran.type);
     // Avant une carte à décider, une simple réplique ne vaut pas un appui de plus.
-    const notable = r.changements.length || r.ensuite.length || r.morts.length || r.recrues.length;
+    const notable = r.changements.length || r.ensuite.length || r.morts.length || r.recrues.length || r.tablees.length;
     if (!raconte && !notable) return ok(null);
     r.note = Boolean(options?.nuitCalme) && !raconte && !apres.fin && !r.morts.length && !r.recrues.length;
     return ok(r);

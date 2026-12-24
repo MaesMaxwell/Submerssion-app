@@ -4,8 +4,14 @@ import { chance, melanger } from './hasard.js';
 import { appliquerEffets } from './effets.js';
 import { changerMoral } from './moral.js';
 import { gagnerXp } from './competences.js';
+import { probaRisque } from './combos.js';
 
 export const dilemmeParId = (contenu, id) => contenu.dilemmes.find((d) => d.id === id);
+
+/** Clé du carnet pour une option d'un dilemme. */
+export const cleCarnet = (id, index) => `${id}:${index}`;
+/** Vrai si cette option a déjà été choisie : ses effets complets sont alors montrés. */
+export const connue = (profil, id, index) => profil?.carnet?.[cleCarnet(id, index)] === true;
 
 const OBJET_REQUIS = { outils: 'aucun outil', armes: 'aucune arme', medicaments: 'aucun médicament', artefacts: 'aucun objet ancien' };
 
@@ -26,10 +32,15 @@ export function piocherDilemme(ctx) {
 export function resoudreDilemme(ctx, id, index) {
   const choix = dilemmeParId(ctx.contenu, id).choix[index];
   ctx.etat.compteurs.dilemmes += 1;
+  // Le carnet retient l'option : la prochaine fois, ses chiffres seront visibles.
+  ctx.etat.profil.carnet ??= {};
+  ctx.etat.profil.carnet[cleCarnet(id, index)] = true;
   ctx.ligne(`Vous avez choisi : ${choix.libelle.toLowerCase()}.`);
   appliquerEffets(ctx, choix.effets);
-  for (const r of choix.risques) {
-    if (!chance(ctx.rng, r.p)) continue;
+  // Les probabilités sont fixées au moment du choix, avec l'équipage d'alors.
+  const probas = choix.risques.map((r) => probaRisque(ctx.etat, ctx.contenu, r));
+  for (const [i, r] of choix.risques.entries()) {
+    if (!chance(ctx.rng, probas[i])) continue;
     ctx.ligne(r.texte);
     appliquerEffets(ctx, r.effets);
   }

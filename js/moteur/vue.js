@@ -2,7 +2,7 @@
  * Calcule tout ce que l'interface affiche : l'interface ne recalcule aucune règle.
  * Contrat : design/specs/01-comprendre.md § 0.
  */
-import { DIFFICULTES, REGLES } from './constantes.js';
+import { REGLES, ECRANS_FERMES } from './constantes.js';
 import { fiche, inaptes, aUnTalent } from './equipage.js';
 import { moralEquipe } from './moral.js';
 import { ileParId, estimation } from './traversee.js';
@@ -10,7 +10,13 @@ import { recolte } from './exploration.js';
 import { besoin, previsionSacrifices } from './famine.js';
 import { soinsUtiles } from './maladie.js';
 import { refusApprentissage } from './competences.js';
-import { dilemmeParId, indisponible } from './dilemmes.js';
+import { dilemmeParId, indisponible, connue } from './dilemmes.js';
+import { sansNoyade, probaRisque, comptes, niveauDe, tableeDe } from './combos.js';
+import {
+  FORCES, mesure, niveauDeForce, bonusTablee, points, copie, payerPrix, forcePossible, forcesDeManche,
+  explorerManches, meilleurTotal, ceQuiManque, enClair,
+} from './forces.js';
+import { bossDeLActe, bossParId, resterPossible } from './boss.js';
 
 const pluriel = (n, mot, mots = `${mot}s`) => `${n} ${Math.abs(n) > 1 ? mots : mot}`;
 const signe = (n) => (n > 0 ? `+${n}` : `−${-n}`);
@@ -69,7 +75,8 @@ export function decrire(cle, v, chiffres) {
   if (!chiffres) {
     if (cle === 'moral') return effet(icone, a > 0 ? 'moral en hausse' : 'moral en baisse', ton);
     if (cle === 'recrues') return effet(icone, 'des personnes en plus', ton);
-    if (NEFASTES.includes(cle)) return effet(icone, `${NOMS[cle][1]} possibles`, ton);
+    // Le type seulement : ni quantité ni probabilité tant que l'option n'a pas été essayée.
+    if (NEFASTES.includes(cle)) return effet(icone, NOMS[cle][1], ton);
     return effet(icone, `des ${NOMS[cle][1]} en ${a > 0 ? 'plus' : 'moins'}${USAGES[cle] ? ` (${USAGES[cle]})` : ''}`, ton);
   }
   if (cle === 'moral') return effet(icone, `moral ${signe(a)}`, ton);
@@ -90,17 +97,19 @@ export function chances(p) {
   return `${pluriel(Math.round(p * 10), 'chance')} sur 10`;
 }
 
-/** Sépare le sûr du risqué, selon la difficulté [ORIG]. */
-function apercu(choix, affichage) {
-  if (affichage === 'aucun') return { inconnu: true, sur: [], risques: [] };
-  const chiffres = affichage === 'chiffres';
+/** Sépare le sûr du risqué ; `chiffres` : quantités et probabilités visibles. */
+function apercu(choix, chiffres) {
   const liste = (effets) => Object.entries(effets).map(([k, v]) => decrire(k, v, chiffres));
   const sur = liste(choix.effets);
   if (choix.inhumain) sur.push(effet('danger', 'acte inhumain : le moral chute', 'mauvais'));
   return {
     inconnu: false,
     sur: sur.length ? sur : [effet('ok', 'rien')],
-    risques: choix.risques.map((r) => ({ chance: chiffres ? chances(r.p) : 'peut-être', effets: liste(r.effets) })),
+    risques: choix.risques.map((r) => {
+      const effets = liste(r.effets);
+      const heureux = effets.every((e) => e.ton === 'bon');
+      return { chance: chiffres ? chances(r.p) : heureux ? 'chance' : 'risque', effets };
+    }),
   };
 }
 
@@ -140,8 +149,8 @@ function tombes(etat, contenu) {
  * Variations certaines annoncées par le HUD pendant le glisser. Seulement quand
  * les effets sont chiffrés, et jamais pour un intervalle ni un risque.
  */
-function variations(choix, affichage) {
-  if (affichage !== 'chiffres') return {};
+function variations(choix, chiffres) {
+  if (!chiffres) return {};
   const exact = (v) => (Number.isFinite(v) ? v : 0);
   return { vivres: exact(choix.effets.vivres), moral: exact(choix.effets.moral), equipage: exact(choix.effets.recrues) };
 }
@@ -152,10 +161,17 @@ const distanceMoyenne = (contenu) => contenu.iles.reduce((s, i) => s + i.distanc
 
 /** Jours nécessaires pour finir le voyage, traversée en cours comprise. */
 function voyage(etat, contenu) {
-  const restantes = etat.ilesTotal - etat.ilesAtteintes;
+  let restantes = etat.ilesTotal - etat.ilesAtteintes;
   if (restantes <= 0) return 0;
+  // La traversée du boss ne prend qu'un jour.
+  let jourDuBoss = 0;
+  if (!etat.bossFaits.length && etat.ilesAtteintes < REGLES.etapeBoss) {
+    if (restantes === 1) return 1;
+    restantes -= 1;
+    jourDuBoss = 1;
+  }
   const prochaine = etat.destination ? etat.milesRestants : distanceMoyenne(contenu);
-  return estimation(etat, contenu, prochaine + distanceMoyenne(contenu) * (restantes - 1));
+  return jourDuBoss + estimation(etat, contenu, prochaine + distanceMoyenne(contenu) * (restantes - 1));
 }
 
 /** Jours de la prochaine traversée. */
@@ -189,6 +205,18 @@ function phraseJours(etat, contenu, niveau) {
   return `La mer recouvre tout dans ${pluriel(restants, 'jour')}${suite}`;
 }
 
+/** « Vous n'arriverez pas » : moins de soirs de repas que de jours jusqu'à la prochaine île. */
+function alerteVivres(etat, contenu) {
+  if (etat.fin || !etat.equipage.length || !['rapport', 'arrivee', 'bilanNuit', 'butin'].includes(etat.ecran.type)) return '';
+  // À la dernière île avant le boss, la traversée suivante ne dure qu'un jour.
+  if (etat.lieu === 'ile' && !etat.bossFaits.length && etat.ilesAtteintes === REGLES.etapeBoss - 1) return '';
+  const soirs = soirsDeVivres(etat, contenu);
+  const jours = traversee(etat, contenu);
+  return soirs < jours ? phraseDisette(soirs, jours) : '';
+}
+
+const phraseDisette = (soirs, jours) => `⚠ Avec ces vivres, vous n'arriverez pas : ${pluriel(soirs, 'soir')} de repas pour environ ${pluriel(jours, 'jour')} de mer.`;
+
 // --- Écrans ---
 
 function planification(etat, contenu) {
@@ -216,7 +244,7 @@ function planification(etat, contenu) {
     // La fouille n'est conseillée que si elle rapporte plus que le repas et s'il reste du temps.
     let conseil = 'Fouillez avant de partir.';
     if (!peutFouiller) conseil = fouilleUtile ? 'Partez quand même.' : 'Fouiller ne suffira pas : partez.';
-    nourriture = `Il manque de quoi manger pendant ${pluriel(jours - soirs, 'jour')}. ${conseil}`;
+    nourriture = `${phraseDisette(soirs, jours)} ${conseil}`;
   }
   let temps = 'Vous avez de la marge.';
   if (e.jours === 'juste') {
@@ -252,10 +280,10 @@ function planification(etat, contenu) {
         prevu: { jours: -jours, vivres: -Math.min(etat.vivres, n * jours) },
         duree: `environ ${pluriel(jours, 'jour')}`,
         sur: [
-          effet('vivres', `−${pluriel(n * jours, 'vivre')} environ`, 'mauvais'),
+          effet('vivres', `−${pluriel(n * jours, 'vivre')} environ, soir après soir`, 'mauvais'),
           effet('refuge', `1 étape, jusqu'${vers(cible.nom)}`, 'bon'),
         ],
-        risques: [{ chance: '', effets: [effet('', 'météo et rencontres')] }],
+        risques: [{ chance: '', effets: [effet('', risqueDeMer(etat, contenu) ? 'noyade si tempête' : 'météo et rencontres')] }],
       }),
     ],
   };
@@ -275,7 +303,7 @@ function annonceRepas(etat, contenu) {
 /** Ceux à soigner, et le chemin pour le faire (ou quoi attendre sans médicament). */
 function aSoigner(etat) {
   const n = inaptes(etat);
-  if (!n || !['planification', 'rapport', 'arrivee', 'bilanNuit'].includes(etat.ecran.type)) return null;
+  if (!n || !['planification', 'rapport', 'arrivee', 'bilanNuit', 'halte'].includes(etat.ecran.type)) return null;
   const qui = `${pluriel(n, 'personne')} à soigner`;
   const meds = etat.inventaire.medicaments;
   return meds > 0
@@ -305,6 +333,10 @@ function soins(etat, contenu) {
     actions: [action({ type: 'PASSER' }, libelle, { note: annonceRepas(etat, contenu), secondaire: enAttente })],
   };
 }
+
+/** Ce que la suite de la journée peut coûter, quel que soit le choix (météo : traversee.js). */
+const risqueDeMer = (etat, contenu) => (etat.equipage.length > 1 && !sansNoyade(etat, contenu)
+  ? '⚠ Ensuite la route reprend : une tempête peut noyer 1 ou 2 personnes.' : '');
 
 /** Deux choix de même poids, sans conseil ni mise en scène. */
 function corps(etat, contenu) {
@@ -362,27 +394,31 @@ function particularites(f, t) {
   ].filter(Boolean).join(' · ');
 }
 
+const EFFETS_TALENTS = {
+  Navigateur: 'le radeau va 10 % plus vite', Marin: 'une noyade de moins pendant les tempêtes',
+  Medecin: 'deux fois moins de morts de maladie et d\'infection', Explorateur: 'fouilles plus riches et plus sûres',
+  Cuisinier: 'on mange 15 % de moins', Pecheur: '2 vivres de plus par jour en mer',
+  Ingenieur: 'les outils comptent double, la météo freine moins', Survivant: 'en famine, un mort de moins',
+  Diplomate: 'le moral baisse moins',
+};
+const NOMS_TALENTS = { Medecin: 'Médecin', Pecheur: 'Pêcheur', Ingenieur: 'Ingénieur' };
+const talentEnClair = (t) => `${NOMS_TALENTS[t] ?? t} : ${EFFETS_TALENTS[t]}`;
+
 /** Une ligne par personne, dans l'ordre d'embarquement : la liste ne bouge pas après un soin. */
 function equipe(etat, contenu) {
-  const effets = {
-    Navigateur: 'le radeau va 10 % plus vite', Marin: 'une noyade de moins pendant les tempêtes',
-    Medecin: 'deux fois moins de morts de maladie et d\'infection', Explorateur: 'fouilles plus riches et plus sûres',
-    Cuisinier: 'on mange 15 % de moins', Pecheur: '2 vivres de plus par jour en mer',
-    Ingenieur: 'les outils comptent double, la météo freine moins', Survivant: 'en famine, un mort de moins',
-    Diplomate: 'le moral baisse moins',
-  };
-  const noms = { Medecin: 'Médecin', Pecheur: 'Pêcheur', Ingenieur: 'Ingénieur' };
   const traits = (t) => [
     t.optimisme > 0.7 ? 'optimiste' : t.optimisme < 0.3 ? 'pessimiste' : '',
     t.courage > 0.7 ? 'brave' : '', t.loyaute > 0.8 ? 'fidèle' : '',
     t.sociabilite > 0.7 ? 'sociable' : t.sociabilite < 0.3 ? 'solitaire' : '',
   ].filter(Boolean).join(', ') || 'calme';
-  const finie = Boolean(etat.fin);
+  // Sur un écran fermé, aucun geste n'est offert : le moteur le refuserait.
+  const ferme = ECRANS_FERMES.includes(etat.ecran.type) ? (etat.fin ? 'La partie est finie' : 'Pas pendant ce choix') : '';
   return etat.equipage.map((m) => {
     const f = fiche(contenu, m.id);
     const malade = m.estBlesse || m.estMalade;
     let raisonMoral = '';
-    if (etat.encouragementUtilise) raisonMoral = 'Déjà encouragé quelqu\'un aujourd\'hui';
+    if (ferme) raisonMoral = ferme;
+    else if (etat.encouragementUtilise) raisonMoral = 'Déjà encouragé quelqu\'un aujourd\'hui';
     else if (m.moral >= REGLES.seuilEncouragement) raisonMoral = 'Moral déjà bon';
     return {
       id: m.id,
@@ -390,21 +426,204 @@ function equipe(etat, contenu) {
       enfant: f.age === 'enfant',
       rang: f.rang,
       motRecrue: contenu.textes.motsRecrues?.[m.id] ?? '',
-      talent: aUnTalent(f) ? noms[f.talent] ?? f.talent : '',
-      talentEffet: aUnTalent(f) ? `${noms[f.talent] ?? f.talent} : ${effets[f.talent]}.` : 'Pas de talent particulier.',
+      talent: aUnTalent(f) ? NOMS_TALENTS[f.talent] ?? f.talent : '',
+      talentEffet: aUnTalent(f) ? `${talentEnClair(f.talent)}.` : 'Pas de talent particulier.',
+      tablee: tableeDe(contenu, m.id)?.nom ?? '',
       particularites: particularites(f, m.traits),
       etat: etatDe(m),
       inapte: malade,
       moral: m.moral,
       traits: traits(m.traits),
       souvenirs: m.souvenirs.slice(-3).reverse(),
-      encourager: { possible: !finie && !raisonMoral, raison: raisonMoral },
+      encourager: { possible: !raisonMoral, raison: raisonMoral },
       soigner: malade ? {
-        possible: !finie && etat.inventaire.medicaments > 0,
-        raison: etat.inventaire.medicaments > 0 ? '' : 'Aucun médicament',
+        possible: !ferme && etat.inventaire.medicaments > 0,
+        raison: ferme || (etat.inventaire.medicaments > 0 ? '' : 'Aucun médicament'),
       } : null,
     };
   });
+}
+
+// --- Boss : tout ce qui s'affiche vient de forces.js, donc égale ce qui sera marqué ---
+
+const PRIX = { voile: '−1 jour', bras: '⚠ 1 sur 3 : un blessé', vivres: '−1 repas', coeur: '−10 moral' };
+
+function annonceBoss(etat, contenu) {
+  const b = bossDeLActe(etat, contenu);
+  return {
+    surtitre: `Acte ${b.acte} · ${b.traversee}`,
+    titre: b.nom,
+    textes: [b.histoire],
+    annonce: {
+      seuil: `Seuil : ${b.seuil} points en 3 manches. Raté d'un point, tout s'arrête.`,
+      regle: `${b.nomRegle}. ${b.texteRegle}`,
+      force: 'Chaque force ne sert qu\'une fois. Elle vaut ce que vous aurez bâti.',
+      ou: `Il vous attend après 2 étapes.`,
+    },
+    decorBoss: b.ile,
+    actions: [action({ type: 'CONTINUER' }, 'Compris')],
+  };
+}
+
+/** Total « si l'on reste un jour » : sans accident, avec la récolte moyenne et le repas. */
+function apresRester(etat, contenu, b) {
+  const e = copie(etat);
+  if (e.recurrence === 1) {
+    const ile = ileParId(contenu, e.ileActuelle);
+    e.vivres += recolte(e, contenu, Math.round((ile.recolteMin + ile.recolteMax) / 2));
+  } else e.equipage.forEach((m) => { m.moral = Math.min(100, m.moral + REGLES.moralRepos); });
+  e.vivres = Math.max(0, e.vivres - besoin(e, contenu));
+  e.jour += 1;
+  return meilleurTotal(e, contenu, b);
+}
+
+function halte(etat, contenu) {
+  const b = bossDeLActe(etat, contenu);
+  const { total, manque, pistes, reste } = ceQuiManque(etat, contenu, b);
+  const peut = resterPossible(etat);
+  const fouille = etat.recurrence === 1;
+  const apres = peut ? apresRester(etat, contenu, b) : total;
+  const verdict = manque ? `Il manque ${pluriel(manque, 'point')} : affronter, c'est perdre.`
+    : `Prêt : ${total} points sur ${b.seuil}.`;
+  return {
+    surtitre: `Jour ${etat.jour} · la halte`,
+    titre: `Devant ${b.nom.replace(/^L/, 'l')}`,
+    textes: [verdict],
+    halte: {
+      total, seuil: b.seuil, manque, reste, pistes: pistes.slice(0, 3),
+      // Rester sur une île déjà fouillée sans repas d'avance, c'est la famine.
+      affame: peut && !fouille && etat.vivres < besoin(etat, contenu),
+    },
+    decorBoss: b.ile,
+    actions: [
+      action({ type: 'RESTER' }, fouille ? 'Rester et fouiller' : 'Se reposer', {
+        court: fouille ? 'Fouiller' : 'Se reposer', total: apres,
+        // « ≈ » toujours : la nuit qui suit a des tirages.
+        note: `≈ ${apres} / ${b.seuil}`, indisponible: peut ? '' : 'Plus de jour à perdre',
+      }),
+      action({ type: 'AFFRONTER' }, 'Affronter', { total, note: `${total} / ${b.seuil}` }),
+    ],
+  };
+}
+
+function epreuve(etat, contenu) {
+  const b = bossParId(contenu, etat.boss.id);
+  const { manche, total, utilisees, penalite, taxe } = etat.boss;
+  const forces = forcesDeManche(b, manche, utilisees);
+  const verbes = b.manches[manche].forces ? b.verbes : b.verbesFin;
+  const options = forces.map((force) => {
+    const possible = forcePossible(etat, force);
+    const gain = points(etat, contenu, force, penalite);
+    let mieux = 0;
+    if (possible) {
+      const e = copie(etat);
+      payerPrix(e, contenu, force);
+      mieux = total + gain
+        + explorerManches(e, contenu, b, { manche: manche + 1, utilisees: [...utilisees, force] }).total;
+    }
+    const tablee = bonusTablee(etat, contenu, force);
+    return {
+      force, nomForce: FORCES[force].nom, verbe: verbes[force], gain, mieux, possible,
+      detail: `${enClair(force, mesure(etat, contenu, force))}${tablee ? ` · tablée +${tablee}` : ''}${penalite ? ' · taxe −1' : ''}`,
+      prix: PRIX[force],
+    };
+  });
+  return {
+    surtitre: `${b.court} · manche ${manche + 1} sur ${b.manches.length}`,
+    titre: b.manches[manche].titre,
+    textes: [],
+    replique: manche === 0 ? b.repliques[etat.boss.replique] ?? '' : '',
+    epreuve: {
+      total, seuil: b.seuil, options,
+      // Seuil hors d'atteinte : l'interface propose de finir d'un geste.
+      perdu: Boolean(etat.boss.perdu),
+      taxe: penalite ? `${b.nomRegle} impayée : −1 point.` : taxe ? `${b.nomRegle} payée : −${pluriel(taxe, 'vivre')}.` : '',
+    },
+    actions: options.map((o) => action({ type: 'TENTER', force: o.force }, o.verbe, {
+      indisponible: o.possible ? '' : 'Il ne reste qu\'un jour',
+    })),
+  };
+}
+
+function butin(etat, contenu) {
+  return {
+    surtitre: 'Butin',
+    titre: 'Les caisses saisies',
+    textes: ['Il regarde ailleurs. Prenez une chose.'],
+    actions: [
+      action({ type: 'BUTIN', genre: 'medicaments' }, 'Des médicaments', { note: `+${REGLES.butinMedicaments}` }),
+      action({ type: 'BUTIN', genre: 'recrue' }, 'Un détenu', {
+        note: 'rang B ou plus',
+        indisponible: etat.equipage.length < REGLES.equipageMax && etat.pioche.length ? '' : 'Plus de place',
+      }),
+    ],
+  };
+}
+
+/** La pastille du HUD et la fiche : les forces d'aujourd'hui face au boss de l'acte. */
+function vueBoss(etat, contenu) {
+  const b = etat.boss ? bossParId(contenu, etat.boss.id) : bossDeLActe(etat, contenu);
+  if (!b || etat.fin || !etat.equipage.length) return null;
+  let total;
+  if (etat.boss) {
+    const { manche, utilisees, penalite } = etat.boss;
+    total = etat.boss.total + explorerManches(etat, contenu, b, { manche, utilisees, taxee: true, penalite }).total;
+  } else total = meilleurTotal(etat, contenu, b);
+  const pistes = etat.boss || total >= b.seuil ? [] : ceQuiManque(etat, contenu, b).pistes;
+  return {
+    nom: b.nom, court: b.court, total, seuil: b.seuil, pistes,
+    regle: `${b.nomRegle}. ${b.texteRegle}`,
+    forces: Object.entries(FORCES).map(([id, f]) => {
+      const valeur = mesure(etat, contenu, id);
+      const niveau = niveauDeForce(id, valeur);
+      const tablee = bonusTablee(etat, contenu, id);
+      return {
+        id, nom: f.nom, valeur: enClair(id, valeur), niveau, tablee, points: niveau + tablee,
+        prochain: f.seuils[niveau] ?? null, prix: f.prix, employee: Boolean(etat.boss?.utilisees.includes(id)),
+      };
+    }),
+  };
+}
+
+/** Les quatre fanions : combien à bord, et la tablée est-elle allumée. */
+const vueTablees = (etat, contenu) => {
+  const n = comptes(etat, contenu);
+  return contenu.tablees.map((t) => ({
+    id: t.id, nom: t.nom, court: t.court, n: n[t.id], niveau: niveauDe(n[t.id]), effets: [...t.effets],
+    membres: t.membres.map((id) => ({ nom: fiche(contenu, id).nom, abord: etat.equipage.some((m) => m.id === id) })),
+  }));
+};
+
+/** Ce que la tablée d'un candidat devient s'il monte. */
+function tableeAvecLui(etat, contenu, id) {
+  const t = tableeDe(contenu, id);
+  const n = comptes(etat, contenu)[t.id];
+  const allume = niveauDe(n + 1) > niveauDe(n);
+  return {
+    id: t.id, nom: t.nom, avant: n, apres: n + 1, allume,
+    effet: allume ? t.effets[niveauDe(n + 1) - 1] : '',
+    // Sinon : combien il en manquera encore.
+    manque: allume || n + 1 >= 4 ? 0 : 3 - (n + 1),
+  };
+}
+
+/** « Qui monte ? » : un candidat par côté, avec ce qu'il apporte. */
+function recrutement(etat, contenu) {
+  const candidats = etat.ecran.candidats.map((id) => {
+    const f = fiche(contenu, id);
+    const part = Math.round(f.consommation * (f.age === 'enfant' ? 0.7 : 1) * 100) / 100;
+    return {
+      id, nom: f.nom, rang: f.rang, tablee: tableeAvecLui(etat, contenu, id),
+      talent: aUnTalent(f) ? talentEnClair(f.talent) : '',
+      appetit: part === 1 ? 'mange 1 part' : `mange ${String(part).replace('.', ',')} part`,
+    };
+  });
+  return {
+    titre: 'Qui monte ?',
+    textes: [`Une seule place. La personne choisie apporte ${REGLES.vivresParRecrue} vivres.`],
+    candidats,
+    actions: candidats.map((c) => action({ type: 'RECRUTER', id: c.id }, c.nom)),
+  };
 }
 
 /** Savoirs d'un profil, groupés par rang (menu et partie). */
@@ -452,8 +671,16 @@ function conseilDefaite(etat) {
     : 'Les îles dangereuses coûtent des vies. Parfois, mieux vaut partir.';
 }
 
+/** Pourquoi le score final diffère de l'annonce de la halte (absent des parties anciennes). */
+function bilanDuBoss({ possible, total, perduA }, b) {
+  if (!Number.isFinite(possible)) return '';
+  if (possible < b.seuil) return ` Perdu avant d'affronter : à la halte, le mieux possible était ${possible}.`;
+  const quand = perduA ? ` Seuil hors d'atteinte après la manche ${perduA}.` : '';
+  return total < possible ? ` À la halte, le meilleur ordre des forces donnait ${possible}.${quand}` : quand;
+}
+
 /** Une raison principale et un seul conseil. */
-function fin(etat) {
+function fin(etat, contenu) {
   const c = etat.compteurs;
   const { victoire, motif } = etat.fin;
   const reste = etat.ilesTotal - etat.ilesAtteintes;
@@ -465,6 +692,11 @@ function fin(etat) {
     const restants = etat.joursTotal - etat.jour + 1;
     titre = 'Le refuge !';
     cause = `Vous sauvez ${pluriel(survivants, 'personne')}, ${restants > 1 ? `avec encore ${pluriel(restants, 'jour')} devant vous` : 'le tout dernier jour'}.`;
+  } else if (motif === 'boss') {
+    const b = bossParId(contenu, etat.boss.id);
+    const manque = b.seuil - etat.boss.total;
+    titre = b.nom;
+    cause = `${etat.equipage.some((m) => m.id === 'emma') ? b.defaiteSobre : b.defaite} Il manquait ${pluriel(manque, 'point')} (${etat.boss.total} sur ${b.seuil}).${bilanDuBoss(etat.boss, b)}`;
   } else if (motif === 'population') {
     titre = 'Plus personne à bord';
     const morts = [['La faim a', c.famine], ['La maladie a', c.maladie], ['Les accidents et les noyades ont', c.accident]]
@@ -472,15 +704,16 @@ function fin(etat) {
     cause = `${morts[0]} emporté ${pluriel(morts[1], 'personne')}.`;
   }
 
-  let conseil;
-  if (victoire) conseil = etat.difficulte === 'difficile' ? '' : 'Essayez la difficulté suivante.';
-  else conseil = conseilDefaite(etat);
+  let conseil = victoire ? '' : conseilDefaite(etat);
+  if (motif === 'boss') conseil = 'Avant d\'affronter, touchez la pastille du boss : elle dit ce qui manque.';
 
   const chiffre = (nom, valeur) => ({ nom, valeur: String(valeur) });
   return {
     titre,
     fin: {
-      victoire, cause, conseil, xp: etat.xpGagnee, apprendre: etat.profil.arbreOuvert,
+      victoire, cause, conseil, xp: etat.xpGagnee,
+      // Emma à bord : la défaite se dit sobrement, sans réplique.
+      sobre: !victoire && etat.equipage.some((m) => m.id === 'emma'), apprendre: etat.profil.arbreOuvert,
       chiffres: [
         chiffre('Survivants', survivants),
         chiffre('Étapes', `${etat.ilesAtteintes} sur ${etat.ilesTotal}`),
@@ -514,7 +747,8 @@ function resultats(etat, contenu) {
     deuils: causes.map(([cle, titre]) => ({ titre, noms: noms((b.morts ?? []).filter((id) => etat.causes?.[id] === cle)) }))
       .filter((d) => d.noms.length),
     changements: [
-      ...cas('vivres', etat.vivres), ...cas('equipage', etat.equipage.length), ...cas('moral', moralEquipe(etat)),
+      ...cas('vivres', etat.vivres), ...cas('equipage', etat.equipage.length),
+      ...(etat.equipage.length ? cas('moral', moralEquipe(etat)) : []),
       ...cas('inaptes', inaptes(etat), false), ...cas('outils', etat.inventaire.outils, false),
     ],
     morts: noms(b.morts),
@@ -543,6 +777,16 @@ function contenuEcran(etat, contenu) {
       return planification(etat, contenu);
     case 'soins':
       return soins(etat, contenu);
+    case 'recrutement':
+      return recrutement(etat, contenu);
+    case 'annonceBoss':
+      return annonceBoss(etat, contenu);
+    case 'halte':
+      return halte(etat, contenu);
+    case 'epreuve':
+      return epreuve(etat, contenu);
+    case 'butin':
+      return butin(etat, contenu);
     case 'corps':
       return corps(etat, contenu);
     case 'sacrifices':
@@ -555,6 +799,7 @@ function contenuEcran(etat, contenu) {
         art: `loin:${rang % 6}`,
         surtitre: `Jour ${etat.jour} · en mer`,
         titre,
+        mer: risqueDeMer(etat, contenu),
         textes: [phrase],
         replique: mouette(contenu, 'apparition', decalage(etat) + etat.compteurs.apparitions),
         actions: [
@@ -565,17 +810,18 @@ function contenuEcran(etat, contenu) {
     }
     case 'dilemme': {
       const d = dilemmeParId(contenu, ecran.id);
-      const { affichage } = DIFFICULTES[etat.difficulte];
+      const su = d.choix.map((_, i) => connue(etat.profil, d.id, i));
       return {
         surtitre: 'En mer · une décision',
         titre: d.titre,
+        mer: risqueDeMer(etat, contenu),
         textes: [d.description],
         replique: d.replique ?? '',
         art: d.id,
-        actions: d.choix.map((c, i) => action({ type: 'CHOISIR', choix: i }, c.libelle,
-          {
-          ...apercu(c, affichage), court: d.courts?.[i] ?? c.libelle, prevu: variations(c, affichage),
-          indisponible: indisponible(etat, c),
+        actions: d.choix.map((brut, i) => ({ ...brut, risques: brut.risques.map((r) => ({ ...r, p: probaRisque(etat, contenu, r) })) }))
+          .map((c, i) => action({ type: 'CHOISIR', choix: i }, c.libelle, {
+          ...apercu(c, su[i]), court: d.courts?.[i] ?? c.libelle, prevu: variations(c, su[i]),
+          indisponible: indisponible(etat, c), connu: su[i],
         })),
       };
     }
@@ -608,7 +854,7 @@ function contenuEcran(etat, contenu) {
         actions: [action({ type: 'CONTINUER' }, etat.lieu === 'mer' ? 'Reprendre la traversée' : 'Commencer la journée')],
       };
     default:
-      return fin(etat);
+      return fin(etat, contenu);
   }
 }
 
@@ -617,7 +863,10 @@ export function construireVue(etat, contenu) {
   const moral = moralEquipe(etat);
   const moment = ['rapport', 'arrivee', 'soins', 'corps', 'sacrifices'].includes(etat.ecran.type) ? 'nuit' : 'jour';
   const niveauEau = Math.min(1, (etat.jour - 1) / etat.joursTotal);
-  const destination = etat.destination ? ileParId(contenu, etat.destination) : null;
+  // Pendant un boss, l'horizon montre son île.
+  let destination = null;
+  if (etat.boss) destination = bossParId(contenu, etat.boss.id).ile;
+  else if (etat.destination) destination = ileParId(contenu, etat.destination);
   const e = etats(etat, contenu);
   // À la fin, les alertes n'appellent plus aucune décision (sauf pour expliquer une défaite).
   if (etat.fin) e.jours = 'ok';
@@ -631,6 +880,7 @@ export function construireVue(etat, contenu) {
       joursTotal: etat.joursTotal,
       joursRestants: Math.max(0, etat.joursTotal - etat.jour + 1),
       phraseJours: phraseJours(etat, contenu, e.jours),
+      etapeBoss: etat.bossFaits.length ? -1 : REGLES.etapeBoss,
       iles: etat.ilesAtteintes,
       ilesTotal: etat.ilesTotal,
       progresEtape: etat.lieu === 'mer' && destination
@@ -654,6 +904,8 @@ export function construireVue(etat, contenu) {
       voyage: etat.fin ? 0 : voyage(etat, contenu),
       jours: Math.max(0, etat.joursTotal - etat.jour + 1),
     },
+    boss: vueBoss(etat, contenu),
+    tablees: vueTablees(etat, contenu),
     lieu: etat.lieu,
     moment,
     niveauEau,
@@ -675,7 +927,7 @@ export function construireVue(etat, contenu) {
       changements: [], morts: [], arrivants: [], fin: null,
       lignes,
       deuils: [], soins: null, sacrifices: null, aSoigner: aSoigner(etat),
-      grave: false, replique: '', art: null, victimes: [], pertes: 0,
+      grave: false, replique: '', art: null, victimes: [], pertes: 0, alerte: alerteVivres(etat, contenu),
       aides: (etat.ecran.nouveautes ?? []).map((cle) => contenu.textes.aides[cle]).filter(Boolean),
       ...contenuEcran(etat, contenu),
     },

@@ -26,6 +26,7 @@ export function equipage(membres, ouverts, envoyer) {
           el('span', { class: 'membre-etat' },
             el('span', { class: m.inapte ? 'mauvais' : 'discret' }, m.inapte ? icone('blesse') : null, m.etat),
             el('span', {}, `Moral ${m.moral}`, jauge(m.moral))))),
+      el('p', {}, `Tablée : ${m.tablee}.`),
       el('p', {}, m.talentEffet),
       m.particularites ? el('p', {}, `En particulier : ${m.particularites}.`) : null,
       el('p', { class: 'discret' }, `Caractère : ${m.traits}.`),

@@ -3,12 +3,13 @@ import { REGLES } from './constantes.js';
 import { aTalent, consommation, choisirVictime, tuer } from './equipage.js';
 import { changerMoral, moralEquipe } from './moral.js';
 import { mod, aSavoirSpecial } from './competences.js';
+import { bonusRepas } from './combos.js';
 
 /** Vivres nécessaires ce soir : la somme de ce que chacun mange. */
 export function besoin(etat, contenu) {
   const total = etat.equipage.reduce((s, m) => s + consommation(contenu, m), 0)
     * (aTalent(etat, contenu, 'Cuisinier') ? 0.85 : 1)
-    * mod(etat, contenu, 'FoodEfficiency') * mod(etat, contenu, 'FoodWasting');
+    * mod(etat, contenu, 'FoodEfficiency') * mod(etat, contenu, 'FoodWasting') * bonusRepas(etat, contenu);
   return Math.max(1, Math.round(total));
 }
 

@@ -5,13 +5,13 @@
 import { ok, echec } from '../commun/resultat.js';
 import { logErreur } from '../commun/journal.js';
 import { el, bouton, surEvenement } from './dom.js';
-import { menu, avertissement, difficulte } from './ecrans/accueil.js';
+import { menu, avertissement, remise } from './ecrans/accueil.js';
 import { carte, pileNeuve } from './ecrans/cartes.js';
 import { creerMer, hauteurEau } from './scene/mer.js';
-import { jauges, route } from './composants/hud.js';
+import { jauges, route, reperes } from './composants/hud.js';
 import { poserCarte } from './composants/carte.js';
 import { recruter } from './composants/recrutement.js';
-import { panneau, journal, explications, itineraire } from './composants/panneau.js';
+import { panneau, journal, explications, itineraire, fiche } from './composants/panneau.js';
 import { equipage } from './composants/equipe.js';
 import { savoirs } from './composants/savoirs.js';
 import { antirebond } from './composants/antirebond.js';
@@ -47,6 +47,7 @@ export function demarrerApp(racine, service) {
   const cap = el('button', { type: 'button', id: 'cap', clic: () => ouvrirRoute() });
   const plus = el('button', { type: 'button', id: 'plus', 'aria-label': 'Menu du jeu', clic: () => ouvrirPlus() }, '…');
   const radeau = el('button', { type: 'button', id: 'radeau', 'aria-label': 'Voir l\'équipage', clic: () => ouvrirEquipe() });
+  const rangee = el('div', { id: 'reperes' });
   const voile = el('div', { id: 'voile', 'aria-hidden': 'true' });
   const annonce = el('div', { id: 'annonce', role: 'status' });
   const zone = el('div', { id: 'zone' });
@@ -183,6 +184,13 @@ export function demarrerApp(racine, service) {
     if (montree) ouvrir('La route', itineraire(montree.route));
   }
 
+  /** Forces, tablées et ce qui manque contre le boss. */
+  function ouvrirForces() {
+    if (!montree) return;
+    const b = montree.boss;
+    ouvrir(b ? `${b.nom} : ${b.total} / ${b.seuil}` : 'Forces et tablées', fiche(b, montree.tablees));
+  }
+
   /** Entrées qui remplaçaient la barre du bas. */
   function ouvrirPlus() {
     if (!montree) return;
@@ -190,6 +198,7 @@ export function demarrerApp(racine, service) {
     const aApprendre = vue.savoirs?.ouvert && vue.savoirs.rangs.some((r) => r.savoirs.some((x) => x.connu && !x.refus));
     ouvrir('Menu du jeu', el('div', { class: 'liste' },
       bouton('Équipage', () => ouvrirEquipe()),
+      bouton('Forces et tablées', ouvrirForces),
       bouton('Journal', nav.journal),
       bouton('Savoirs', ouvrirSavoirs, aApprendre ? 'un savoir à apprendre' : ''),
       bouton('Aide', () => aide()),
@@ -198,7 +207,9 @@ export function demarrerApp(racine, service) {
 
   const nouvellePartie = () => {
     const accueil = accueilOuMessage();
-    if (accueil) aller(accueil.avertissementAccepte ? 'difficulte' : 'avertissement');
+    if (!accueil) return;
+    if (accueil.avertissementAccepte) commencer();
+    else aller('avertissement');
   };
 
   const nav = {
@@ -215,6 +226,7 @@ export function demarrerApp(racine, service) {
     equipe: () => ouvrirEquipe(),
     soigner: () => ouvrirEquipe(true),
     savoirs: () => ouvrirSavoirs(),
+    forces: () => ouvrirForces(),
     journal: () => { if (montree) ouvrir('Journal', journal(montree.journal)); },
     detail: (chiffres) => ouvrir('Détail de la traversée',
       el('ul', { class: 'lignes' }, chiffres.map((c) => el('li', {}, `${c.nom} : ${c.valeur}`)))),
@@ -225,6 +237,7 @@ export function demarrerApp(racine, service) {
   const poserHud = (vue, prevu = {}, avant = null) => {
     hud.replaceChildren(...jauges(vue.bandeau, aide, prevu, avant));
     chemin.replaceChildren(...route(vue.bandeau));
+    rangee.replaceChildren(...reperes(vue, ouvrirForces));
   };
 
   const poserAttributs = (vue) => {
@@ -356,8 +369,8 @@ export function demarrerApp(racine, service) {
   const envoyer = (action, { apres } = {}) => agir(() => service.envoyer(action), action?.type ?? null, apres);
   const jeter = () => agir(() => service.jeterResultat(), 'jeterResultat');
 
-  function commencer(niveau) {
-    const vue = lire(service.commencer(niveau));
+  function commencer() {
+    const vue = lire(service.commencer());
     if (vue) { local = pileNeuve(); aller('jeu'); } else rendre();
   }
 
@@ -368,12 +381,15 @@ export function demarrerApp(racine, service) {
     const accueil = lire(service.accueil());
     // Sans données d'accueil, seul le message d'échec et un nouvel essai restent affichables.
     if (!accueil) return { page: el('button', { type: 'button', class: 'action', clic: rendre }, 'Réessayer') };
+    // Avant tout : les anciennes données ne sont effacées qu'à la fermeture du message.
+    if (accueil.remiseAZero) {
+      return { page: remise(accueil, () => { lire(service.acquitterRemise()); rendre(); }) };
+    }
     if (page === 'menu') return { page: menu(accueil, nav) };
     if (page === 'avertissement') {
-      const accepter = () => { lire(service.accepterAvertissement()); aller('difficulte'); };
+      const accepter = () => { lire(service.accepterAvertissement()); commencer(); };
       return { page: avertissement(accueil, accepter, nav.menu) };
     }
-    if (page === 'difficulte') return { page: difficulte(accueil, commencer, nav.menu) };
     const vue = lire(service.vue());
     return vue ? { vue } : { page: menu(accueil, nav) };
   }
@@ -404,7 +420,7 @@ export function demarrerApp(racine, service) {
   }
 
   try {
-    racine.replaceChildren(svg, radeau, hud, chemin, cap, plus, voile, annonce, zone, tirage, alerte);
+    racine.replaceChildren(svg, radeau, hud, chemin, cap, plus, rangee, voile, annonce, zone, tirage, alerte);
     mer = creerMer(racine, svg);
     dessiner((m) => m.dessiner());
     let largeur = racine.clientWidth;

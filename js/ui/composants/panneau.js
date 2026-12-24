@@ -37,6 +37,29 @@ export function itineraire(r) {
   ].filter(Boolean).map((t) => el('li', {}, t)));
 }
 
+/** Fiche des forces et des tablées : ce que l'on vaut contre le boss, et ce qui manque. */
+export function fiche(boss, tablees) {
+  const reste = boss ? boss.seuil - boss.total : 0;
+  const forces = boss ? [
+    el('p', { class: 'fiche-total' }, `${boss.total} / ${boss.seuil} points possibles aujourd'hui.`),
+    el('p', {}, boss.regle),
+    boss.pistes.length ? el('p', {}, el('strong', {}, `Encore ${reste} point${reste > 1 ? 's' : ''} à trouver. Chaque piste compte seule : `),
+      `${boss.pistes.join(' ; ou ')}.`) : null,
+    el('ul', { class: 'forces' }, boss.forces.map((f) => el('li', { class: f.employee ? 'employee' : '' },
+      el('strong', {}, `${f.nom} : ${f.points} point${f.points > 1 ? 's' : ''}${f.employee ? ' (déjà employée)' : ''}`),
+      el('span', {}, `${f.valeur}${f.tablee ? ` · tablée +${f.tablee}` : ''}`),
+      el('span', { class: 'discret' }, [f.prochain === null ? (f.tablee < 2 ? 'palier maximal : seule la tablée ajoute' : 'au plus haut') : `point suivant à ${f.prochain}`, `prix : ${f.prix}`].join(' · '))))),
+  ] : [];
+  return [
+    ...forces,
+    el('h3', {}, 'Tablées : 3 à bord l\'allument, 4 la complètent'),
+    el('ul', { class: 'forces' }, tablees.map((t) => el('li', {},
+      el('strong', {}, `${t.nom} : ${t.n} à bord${t.niveau ? ` ${t.niveau === 2 ? '★★' : '★'}` : ''}`),
+      el('span', {}, `À 3 : ${t.effets[0]}. À 4 : ${t.effets[1]}.`),
+      el('span', { class: 'discret' }, t.membres.map((m) => `${m.abord ? '✓ ' : ''}${m.nom}`).join(' · '))))),
+  ];
+}
+
 /** Panneau modal. `boutons` remplace le bouton Fermer (confirmations). */
 export function panneau(nom, contenu, fermer, boutons) {
   return el('div', { class: 'panneau', role: 'dialog', 'aria-modal': 'true', 'aria-label': nom },

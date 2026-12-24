@@ -4,7 +4,7 @@
  */
 import { ok, echec } from '../commun/resultat.js';
 import { logErreur } from '../commun/journal.js';
-import { DIFFICULTES, REGLES } from '../moteur/constantes.js';
+import { DEPART, REGLES, SEUILS_FORCES } from '../moteur/constantes.js';
 import { PAS } from '../moteur/competences.js';
 
 export const CLES_EFFETS = ['recrues', 'morts', 'blesses', 'malades', 'vivres', 'moral', 'risque',
@@ -22,9 +22,8 @@ const TALENTS = ['Marin', 'Navigateur', 'Medecin', 'Explorateur', 'Cuisinier', '
   'Survivant', 'Diplomate'];
 // Les types sans pas de calcul sont traités à part par le moteur.
 const TYPES_SAVOIR = [...Object.keys(PAS), 'Useless', 'SpecialSkill'];
-const AFFICHAGES = ['chiffres', 'mots', 'aucun'];
 const TONS = ['bon', 'mauvais', 'neutre'];
-export const DECORS = ['banc', 'clocher', 'vergers', 'port', 'rocher', 'serres', 'refuge', 'phare', 'moulin', 'viaduc',
+export const DECORS = ['douane', 'banc', 'clocher', 'vergers', 'port', 'rocher', 'serres', 'refuge', 'phare', 'moulin', 'viaduc',
   'eoliennes', 'carriere', 'chateau', 'stade', 'observatoire', 'cretes'];
 export const IMAGES = ['personne', 'epave', 'barque', 'canot', 'troc', 'poissons', 'radeau', 'fumee', 'tonneau', 'bord', 'oiseaux',
   'voile', 'maison', 'animal', 'statue'];
@@ -144,23 +143,69 @@ function verifierCompetence(c, signaler) {
 }
 
 /** Contrôle les réglages du jeu ; renvoie la liste des fautes. */
-export function erreursReglages(difficultes = DIFFICULTES, regles = REGLES) {
+export function erreursReglages(depart = DEPART, regles = REGLES) {
   const erreurs = [];
   const signaler = (m) => erreurs.push(`constantes.js : ${m}`);
   const numerique = (v) => (estObjet(v) || Array.isArray(v) ? Object.values(v).every(numerique) : estNombre(v));
   for (const [cle, v] of Object.entries(regles ?? {})) if (!numerique(v)) signaler(`REGLES.${cle} invalide`);
-  for (const nom of ['facile', 'normal', 'difficile']) {
-    const d = difficultes?.[nom];
-    if (!estObjet(d)) { signaler(`difficulté « ${nom} » absente`); continue; }
-    for (const cle of ['vivres', 'medicaments', 'outils']) {
-      if (!estNombre(d[cle]) || d[cle] < 0) signaler(`${nom}.${cle} invalide`);
-    }
-    if (!Number.isInteger(d.equipage) || d.equipage < 1 || d.equipage > regles.equipageMax) signaler(`${nom}.equipage invalide`);
-    if (!Number.isInteger(d.jours) || d.jours < 1) signaler(`${nom}.jours invalide`);
-    if (!estProba(d.risque)) signaler(`${nom}.risque invalide`);
-    if (!AFFICHAGES.includes(d.affichage)) signaler(`${nom}.affichage inconnu`);
+  for (const [force, s] of Object.entries(SEUILS_FORCES)) {
+    if (s.length !== 4 || !s.every((v, i) => estNombre(v) && (!i || v > s[i - 1]))) signaler(`SEUILS_FORCES.${force} invalide`);
   }
+  if (!estObjet(depart)) return [...erreurs, 'constantes.js : DEPART absent'];
+  for (const cle of ['vivres', 'medicaments', 'outils']) {
+    if (!estNombre(depart[cle]) || depart[cle] < 0) signaler(`DEPART.${cle} invalide`);
+  }
+  if (depart.equipage !== 6 || depart.equipage > regles.equipageMax) {
+    signaler('DEPART.equipage invalide');
+  }
+  if (!Number.isInteger(depart.jours) || depart.jours < 1) signaler('DEPART.jours invalide');
+  if (!estProba(depart.risque)) signaler('DEPART.risque invalide');
   return erreurs;
+}
+
+/** Quatre tablées, et chaque équipier dans une seule. */
+function verifierTablees(tablees, equipiers, erreurs) {
+  const signaler = (m) => erreurs.push(`tablees.js : ${m}`);
+  if (!Array.isArray(tablees) || tablees.length !== 4) return signaler('quatre tablées attendues');
+  const places = [];
+  for (const t of tablees) {
+    const s = (m) => signaler(`« ${t?.id} » : ${m}`);
+    if (!estObjet(t)) { s('invalide'); continue; }
+    textesRequis(t, ['id', 'nom', 'court', 'de', 'force'], s);
+    if (!Array.isArray(t.effets) || t.effets.length !== 2 || !t.effets.every(estTexte)) s('deux effets attendus');
+    if (!Array.isArray(t.membres) || t.membres.length < 4) s('au moins quatre membres');
+    else places.push(...t.membres);
+  }
+  for (const e of Array.isArray(equipiers) ? equipiers : []) {
+    if (places.filter((id) => id === e?.id).length !== 1) signaler(`« ${e?.id} » doit être dans une et une seule tablée`);
+  }
+  const ids = new Set((Array.isArray(equipiers) ? equipiers : []).map((e) => e?.id));
+  for (const id of places) if (!ids.has(id)) signaler(`membre inconnu « ${id} »`);
+  return undefined;
+}
+
+const REGLES_BOSS = ['taxe'];
+const FORCES_BOSS = ['voile', 'bras', 'vivres', 'coeur'];
+
+/** Un boss complet : textes, règle connue, île jouable et deux paires de forces distinctes. */
+function verifierBoss(liste, erreurs) {
+  if (!Array.isArray(liste) || !liste.length) return erreurs.push('boss.js : au moins un boss attendu');
+  for (const b of liste) {
+    const s = (m) => erreurs.push(`boss.js : « ${b?.id} » : ${m}`);
+    if (!estObjet(b)) { s('invalide'); continue; }
+    textesRequis(b, ['id', 'nom', 'court', 'traversee', 'histoire', 'nomRegle', 'texteRegle', 'victoire', 'defaite', 'defaiteSobre'], s);
+    if (!Number.isInteger(b.seuil) || b.seuil < 1) s('seuil invalide');
+    if (!REGLES_BOSS.includes(b.regle)) s('règle inconnue');
+    const paires = Array.isArray(b.manches) ? b.manches.slice(0, 2).flatMap((m) => m?.forces ?? []) : [];
+    if (b.manches?.length !== 3 || b.manches[2]?.forces !== null || [...paires].sort().join() !== [...FORCES_BOSS].sort().join()) {
+      s('manches : deux paires de forces différentes puis la dernière');
+    }
+    if (!FORCES_BOSS.every((f) => estTexte(b.verbesFin?.[f]) && estTexte(b.verbes?.[f]))) s('un verbe par force attendu');
+    if (!['premiere', 'retour', 'battu'].every((c) => estTexte(b.repliques?.[c]))) s('répliques incomplètes');
+    if (!estObjet(b.ile)) s('île absente');
+    else verifierIle(b.ile, s, new Set());
+  }
+  return undefined;
 }
 
 /** Valide tout le contenu. ok(contenu) ou echec(toutes les erreurs, une par ligne). */
@@ -194,7 +239,7 @@ export function validerContenu(donnees) {
       });
     }
     const t = donnees.textes;
-    if (!estObjet(t) || !estTexte(t.prologue) || !Array.isArray(t.avertissement) || !Array.isArray(t.regles)
+    if (!estObjet(t) || !estTexte(t.prologue) || !estTexte(t.remiseAZero) || !Array.isArray(t.avertissement) || !Array.isArray(t.regles)
       || !estObjet(t.meteo) || !estObjet(t.fins)) {
       erreurs.push('textes.js : textes communs incomplets');
     } else {
@@ -238,6 +283,8 @@ export function validerContenu(donnees) {
         }
       }
     }
+    verifierTablees(donnees.tablees, donnees.equipiers, erreurs);
+    verifierBoss(donnees.boss, erreurs);
     const images = donnees.images ?? {};
     if (!estObjet(images) || !Object.values(images).every(estTexte)) erreurs.push('images.js : chaque clé doit désigner un fichier');
     return erreurs.length ? echec(erreurs.join('\n')) : ok(donnees);

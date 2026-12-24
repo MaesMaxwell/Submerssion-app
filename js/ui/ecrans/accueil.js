@@ -1,7 +1,5 @@
-/** Cartes hors partie : menu, avertissement et choix de difficulté, posées sur la mer. */
+/** Cartes hors partie : menu et avertissement, posées sur la mer. */
 import { el, bouton } from '../dom.js';
-
-const NOMS = { facile: 'Facile', normal: 'Normal', difficile: 'Difficile' };
 
 /** Carte fixe (sans glisser) : contenu puis boutons. */
 const page = (contenu, actions) => el('article', { class: 'carte page' },
@@ -16,7 +14,7 @@ export function menu(accueil, nav) {
       el('p', { class: 'recit' }, 'La mer monte. Menez votre équipage au refuge.'),
       accueil.alerte ? el('p', { class: 'aide' }, accueil.alerte) : null],
     [accueil.enCours ? bouton('Reprendre la partie', nav.reprendre,
-      r ? `Jour ${r.jour} · étape ${r.etape} sur ${r.etapes} · ${NOMS[r.difficulte]}` : '', 'principal') : null,
+      r ? `Jour ${r.jour} · étape ${r.etape} sur ${r.etapes}` : '', 'principal') : null,
       bouton('Nouvelle partie', nav.nouvelle, '10 à 15 minutes', accueil.enCours ? '' : 'principal'),
       el('div', { class: 'duo' }, bouton('Comment jouer', nav.aide), bouton('Savoirs', nav.savoirs)),
       el('button', { type: 'button', class: 'lien', clic: nav.avertissement }, 'Avertissement')],
@@ -31,19 +29,10 @@ export function avertissement(accueil, accepter, retour) {
   );
 }
 
-const DIFFICULTES = [
-  ['facile', 'Facile', 'Effets chiffrés. Conseillé.'],
-  ['normal', 'Normal', 'Effets décrits sans chiffres.'],
-  ['difficile', 'Difficile', 'Effets inconnus.'],
-];
-
-/** Choix de la difficulté, avec ce qu'elle change. */
-export function difficulte(accueil, choisir, retour) {
+/** Annonce unique de la remise à zéro ; `fermer` efface les anciennes données. */
+export function remise(accueil, fermer) {
   return page(
-    [titre('Quelle traversée\u00a0?')],
-    [DIFFICULTES.map(([cle, nom, phrase]) => {
-      const d = accueil.difficultes[cle];
-      return bouton(nom, () => choisir(cle), `${phrase} ${d.equipage} à bord · ${d.vivres} vivres · ${d.jours} jours`);
-    }), el('button', { type: 'button', class: 'lien', clic: retour }, 'Retour')],
+    [titre('Tout a coulé'), el('p', { class: 'recit' }, accueil.remiseAZero)],
+    [bouton('Compris, on repart', fermer, '', 'principal')],
   );
 }

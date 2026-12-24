@@ -7,9 +7,8 @@ import { logErreur } from '../commun/journal.js';
 import {
   creerPartie, appliquer, lire, ameliorerProfil, lireSavoirs, verifierSauvegarde, resumer,
 } from '../moteur/index.js';
-import { DIFFICULTES } from '../moteur/constantes.js';
 import { profilNeuf, assainirProfil } from '../moteur/competences.js';
-import { creerStockage, CLES } from './stockage.js';
+import { creerStockage, CLES, ANCIENNES_CLES } from './stockage.js';
 
 /** Graine d'une nouvelle partie. */
 const graineAleatoire = () => Math.floor(Math.random() * 0x7fffffff);
@@ -37,6 +36,8 @@ export function creerService(contenu, options) {
   let etat = null;
   let profil = profilNeuf();
   let avertissementAccepte = false;
+  let remise = false; // des données d'avant la version 2 attendent d'être annoncées
+  let remiseVue = false;
   let alerte = '';
 
   const proteger = (contexte, travail) => {
@@ -76,6 +77,9 @@ export function creerService(contenu, options) {
     if (!ecrivable && globalThis.window) alerte = SANS_SAUVEGARDE;
     const reglages = stockage.lire(CLES.reglages);
     avertissementAccepte = reglages.data?.avertissement === true;
+    remiseVue = reglages.data?.remiseVue === true;
+    // Illisible ou non, une ancienne clé présente suffit : on l'annonce une fois.
+    remise = !remiseVue && ANCIENNES_CLES.some((c) => stockage.existe?.(c).data === true);
     const lu = stockage.lire(CLES.profil);
     if (lu.ok && lu.data !== null) {
       if (profilValide(lu.data)) profil = assainirProfil(lu.data);
@@ -101,28 +105,57 @@ export function creerService(contenu, options) {
 
   const enCours = () => etat !== null && !etat.fin;
 
+  /**
+   * Joue les manches restantes d'un boss perdu, avec les gestes permis et au mieux :
+   * mêmes prix et même issue qu'à la main. data : { etat }.
+   */
+  function conclure(depart) {
+    if (depart.ecran.type !== 'epreuve' || !depart.boss?.perdu) {
+      logErreur('services.conclure', 'rien à conclure', { ecran: depart.ecran.type });
+      return echec('Rien à conclure ici.');
+    }
+    let courant = depart;
+    for (let i = 0; i < 10 && courant.ecran.type === 'epreuve'; i += 1) {
+      const v = lire(courant, contenu);
+      if (!v.ok) return v;
+      const [mieux] = v.data.ecran.epreuve.options.filter((o) => o.possible).sort((a, b) => b.mieux - a.mieux);
+      const r = appliquer(courant, { type: 'TENTER', force: mieux?.force }, contenu);
+      if (!r.ok) return r;
+      courant = r.data.etat;
+    }
+    return { ok: true, error: null, data: { etat: courant } };
+  }
   const api = {
     vue,
     /** data : ce qu'il faut pour le menu (partie en cours, réglages, textes, alerte). */
     accueil: () => proteger('services.accueil', () => ok({
       enCours: enCours(),
       resume: enCours() ? {
-        jour: etat.jour, etape: etat.ilesAtteintes + 1, etapes: etat.ilesTotal, difficulte: etat.difficulte,
+        jour: etat.jour, etape: etat.ilesAtteintes + 1, etapes: etat.ilesTotal,
       } : null,
       avertissementAccepte,
-      difficultes: structuredClone(DIFFICULTES),
+      remiseAZero: remise ? contenu.textes.remiseAZero : '',
       regles: [...contenu.textes.regles],
       avertissement: [...contenu.textes.avertissement],
       alerte,
     })),
     accepterAvertissement: () => proteger('services.accepterAvertissement', () => {
       avertissementAccepte = true;
-      ecrire(CLES.reglages, { avertissement: true });
+      ecrire(CLES.reglages, { avertissement: true, remiseVue });
+      return ok();
+    }),
+    /** Le message de remise à zéro est fermé : les anciennes données sont alors effacées. */
+    acquitterRemise: () => proteger('services.acquitterRemise', () => {
+      remise = false;
+      remiseVue = true;
+      // Noté dans les réglages : le message ne revient pas, même si l'effacement échoue.
+      ecrire(CLES.reglages, { avertissement: avertissementAccepte, remiseVue: true });
+      for (const c of ANCIENNES_CLES) stockage.effacer?.(c);
       return ok();
     }),
     /** Démarre une partie (l'ancienne est remplacée) et renvoie sa vue. */
-    commencer: (difficulte) => proteger('services.commencer', () => {
-      const r = creerPartie({ difficulte, graine: graine ?? graineAleatoire(), profil, contenu });
+    commencer: () => proteger('services.commencer', () => {
+      const r = creerPartie({ graine: graine ?? graineAleatoire(), profil, contenu });
       if (!r.ok) return r;
       etat = r.data.etat;
       // L'ancienne partie n'est qu'écrasée : si l'écriture échoue, elle reste reprenable.
@@ -137,6 +170,15 @@ export function creerService(contenu, options) {
     envoyer: (action, options) => proteger('services.envoyer', () => {
       if (!etat) return sansPartie('services.envoyer');
       const avant = etat;
+      // « Conclure » n'est pas un geste du moteur : il enchaîne les manches déjà perdues.
+      if (action?.type === 'CONCLURE') {
+        const r = conclure(etat);
+        if (!r.ok) return r;
+        etat = r.data.etat;
+        etat.resultat = null; // la carte de fin dit tout
+        enregistrer();
+        return vue();
+      }
       const r = appliquer(etat, action, contenu);
       if (!r.ok) return r;
       etat = r.data.etat;

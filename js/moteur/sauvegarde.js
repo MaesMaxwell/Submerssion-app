@@ -3,7 +3,6 @@
  * là et avoir la bonne forme. Sinon la partie est refusée à la reprise, au lieu
  * de bloquer le jeu plus tard.
  */
-import { DIFFICULTES } from './constantes.js';
 import { nouvelEtat } from './etat.js';
 
 const objet = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -17,14 +16,14 @@ const lignes = (l) => Array.isArray(l) && l.every(ligne);
 /** Renvoie le nom du premier champ fautif, ou '' si la partie est complète. */
 export function champFautif(etat, contenu, typesEcran) {
   if (!objet(etat) || etat.version !== 1) return 'version';
-  if (!Object.hasOwn(DIFFICULTES, etat.difficulte)) return 'difficulte';
 
-  const idsIles = new Set([...contenu.iles, ...contenu.refuges].map((i) => i.id));
+  const idsIles = new Set([...contenu.iles, ...contenu.refuges, ...contenu.boss.map((b) => b.ile)].map((i) => i.id));
+  const idsBoss = new Set(contenu.boss.map((b) => b.id));
   const ids = new Set(contenu.equipiers.map((e) => e.id));
   const idsDilemmes = new Set(contenu.dilemmes.map((d) => d.id));
   const listeDe = (v, connus) => Array.isArray(v) && v.every((x) => connus.has(x));
   // La liste des nombres est celle d'une partie neuve : elle reste à jour toute seule.
-  const modele = nouvelEtat(etat.difficulte, 0, undefined, contenu);
+  const modele = nouvelEtat(0, undefined, contenu);
   for (const [cle, v] of Object.entries(modele)) {
     if (typeof v === 'number' && !nombre(etat[cle])) return cle;
     if (typeof v === 'boolean' && typeof etat[cle] !== 'boolean') return cle;
@@ -38,9 +37,14 @@ export function champFautif(etat, contenu, typesEcran) {
   const controles = {
     lieu: etat.lieu === 'ile' || etat.lieu === 'mer',
     ileActuelle: idsIles.has(etat.ileActuelle),
-    destination: etat.destination === null ? etat.lieu !== 'mer' || Boolean(etat.fin) : idsIles.has(etat.destination),
+    destination: etat.destination === null ? etat.lieu !== 'mer' || Boolean(etat.fin) || objet(etat.boss)
+      : idsIles.has(etat.destination),
     inventaire: nombres(etat.inventaire, Object.keys(modele.inventaire)),
     equipage: Array.isArray(etat.equipage) && etat.equipage.every(membre),
+    boss: etat.boss === null || (objet(etat.boss) && idsBoss.has(etat.boss.id) && Array.isArray(etat.boss.utilisees)
+      && nombres(etat.boss, ['manche', 'total', 'penalite', 'taxe', 'perduA'])),
+    bossFaits: listeDe(etat.bossFaits, idsBoss),
+    enAttente: Array.isArray(etat.enAttente) && etat.enAttente.every((x) => objet(x) && x.genre === 'recrue'),
     pioche: listeDe(etat.pioche, ids),
     paquets: objet(p) && listeDe(p.iles, idsIles) && listeDe(p.refuges, idsIles) && p.refuges.length > 0
       && listeDe(p.dilemmes, idsDilemmes) && Array.isArray(p.evenements),
@@ -54,6 +58,10 @@ export function champFautif(etat, contenu, typesEcran) {
       && (e.type !== 'arrivee' || e.ileId === undefined || idsIles.has(e.ileId))
       && (!['soins', 'corps', 'sacrifices'].includes(e.type) || objet(n))
       && (e.type !== 'sacrifices' || nombre(e.max))
+      && (e.type !== 'recrutement' || (Array.isArray(e.candidats) && e.candidats.length === 2
+        && listeDe(e.candidats, ids) && etat.enAttente?.length > 0
+        && objet(e.suite) && typesEcran.includes(e.suite.type) && e.suite.type !== 'recrutement'))
+      && (e.type !== 'epreuve' || (objet(etat.boss) && Array.isArray(e.forces) && e.forces.length > 0))
       && (e.type !== 'fin' || objet(etat.fin)),
     compteurs: nombres(etat.compteurs, Object.keys(modele.compteurs)),
     causes: objet(etat.causes),

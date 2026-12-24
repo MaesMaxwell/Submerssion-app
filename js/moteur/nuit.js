@@ -10,6 +10,7 @@ import { evenementEquipe, momentPositif } from './evenements.js';
 import { inaptes } from './equipage.js';
 import { gagnerXp } from './competences.js';
 import { terminer } from './fin.js';
+import { moralRepasBonus } from './combos.js';
 
 /** Niveau des stocks selon le nombre de repas d'avance [ORIG]. */
 export function niveauStock(etat, contenu) {
@@ -32,9 +33,13 @@ function cloturer(ctx) {
   if (etat.equipage.length) {
     const stock = niveauStock(etat, contenu);
     if (stock.moral) {
-      ctx.ligne(stock.moral > 0 ? 'Réserves confortables : le moral monte.' : 'Réserves maigres : le moral baisse.',
-        stock.moral > 0 ? 'bon' : 'mauvais');
+      const avant = moralEquipe(etat);
       changerMoral(ctx, stock.moral);
+      const ecart = moralEquipe(etat) - avant;
+      // Les deux parts sont dites : le total peut monter malgré les réserves maigres.
+      const repas = etat.nuit.repasMoral > 0 ? ` Le repas avait rendu +${etat.nuit.repasMoral}.` : '';
+      ctx.ligne(stock.moral > 0 ? `Réserves confortables : le moral monte (+${ecart}).`
+        : `Réserves maigres : le moral baisse (−${-ecart}).${repas}`, stock.moral > 0 ? 'bon' : 'mauvais');
     }
     gagnerXp(ctx, REGLES.xp.nuit);
   }
@@ -54,7 +59,9 @@ function manger(ctx) {
   const n = besoin(etat, contenu);
   etat.vivres -= n;
   ctx.ligne(`Le repas du soir : ${n} vivre${n > 1 ? 's' : ''}.`);
-  changerMoral(ctx, REGLES.moralRepas);
+  const avant = moralEquipe(etat);
+  changerMoral(ctx, REGLES.moralRepas + moralRepasBonus(etat, contenu));
+  etat.nuit.repasMoral = moralEquipe(etat) - avant; // redit avec le malus des réserves
 }
 
 /** Disette : la famine si rien n'a changé depuis, puis la clôture. */

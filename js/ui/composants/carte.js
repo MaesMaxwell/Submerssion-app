@@ -168,7 +168,7 @@ export function ajuster(zone, interieur, carte) {
   zone.style.top = '';
   const manque = () => interieur.scrollHeight - interieur.clientHeight;
   // Le HUD et la rangée « cap / route » restent visibles : la carte s'arrête dessous.
-  const hudBas = Math.max(100, ...['#hud', 'button#route', 'button#cap'].map((sel) => {
+  const hudBas = Math.max(100, ...['#hud', 'button#route', 'button#cap', '#reperes'].map((sel) => {
     const n = document.querySelector(sel);
     return n?.offsetHeight ? n.offsetTop + n.offsetHeight + 4 : 0;
   }));

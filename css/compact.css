@@ -8,7 +8,7 @@
 .carte.fete h1 { font-size: var(--t24); }
 #annonce b { font-size: var(--t34); }
 .page h1 { font-size: var(--t24); }
-.page .action { min-height: var(--p44); padding-block: var(--p2); }
+.page .action { padding-block: var(--p2); }
 /* Carte de résultat sur petit écran : tout le bilan d'abord, le décor s'efface. */
 .carte.resultat .type, .carte.resultat .interieur > .art { display: none; }
 .carte.resultat .bilan { font-size: var(--t12); line-height: 1.2; }
@@ -17,3 +17,8 @@
 .carte.resultat .aide { font-size: var(--t12); }
 .carte.resultat .bord { min-height: var(--p48); }
 .carte.resultat .soigner { margin-top: var(--p2); }
+/* Boss sur petit écran : le décor s'efface devant les chiffres. */
+.candidat .art { height: var(--p56); }
+.score b { font-size: var(--t20); }
+.score small { display: none; }
+.annonce-boss { font-size: var(--t12); }

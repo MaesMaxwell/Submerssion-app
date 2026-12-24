@@ -108,6 +108,9 @@ button#cap:empty { display: none; }
 .page .interieur { height: auto; min-height: 0; overflow-y: auto; }
 .page h1 { font-size: var(--t34); margin: var(--p6) 0; }
 .page .actions { display: flex; flex-direction: column; gap: var(--p6); margin-top: var(--p4); }
+.page .lien { min-height: var(--p48); }
+/* Dangers annoncés : tempête après une décision, vivres insuffisants. */
+.danger-mer { font-size: var(--t13); font-weight: 700; color: var(--mal); margin: 0 0 var(--p4); line-height: 1.2; }
 
 /* Boutons hors bords */
 .action { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: var(--p48); padding: var(--p6) var(--p12); border: var(--p2) solid var(--encre); border-bottom-width: var(--p5); border-radius: var(--p10); background: var(--carte-claire); line-height: 1.2; }
@@ -246,3 +249,57 @@ p.retour:empty { display: none; }
 .noeud { width: var(--p10); height: var(--p10); border: var(--p2) solid var(--encre); border-radius: 50%; }
 .noeud.plein { background: var(--encre); }
 progress { width: 100%; }
+
+/* Carnet : les chiffres d'une option ne s'affichent qu'après l'avoir essayée. */
+.carte .carnet { font-size: var(--t13); font-style: italic; color: var(--encre-douce); margin: 0; }
+
+/* Boss et tablées : la pastille et les quatre fanions, sous la route. */
+#reperes { position: absolute; z-index: 4; left: var(--p8); right: var(--p8); top: calc(var(--haut-reperes) + var(--p52) + env(safe-area-inset-top)); display: flex; gap: var(--p4); }
+.hors-jeu #reperes, .en-sequence #reperes, #app.tirage-en-cours #reperes { visibility: hidden; }
+.pastille, .fanion { flex: 1; min-width: 0; min-height: var(--p44); padding: var(--p2); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; border: var(--p2) solid transparent; background: var(--fond-jauge); color: var(--clair); }
+.pastille { flex: 1.5; border-radius: var(--p18); border-color: var(--mal-clair); }
+.pastille.pret { border-color: var(--bon-clair); }
+.pastille b { font: 400 var(--t18) / 1.1 var(--titre); }
+.pastille small, .fanion small { font-size: var(--t11); white-space: nowrap; }
+.fanion { border-radius: var(--p4) var(--p4) var(--p12) var(--p12); color: var(--clair-doux); }
+.fanion b { font-size: var(--t13); }
+.fanion.niveau-1, .fanion.niveau-2 { background: var(--cire); color: var(--encre); border-color: var(--encre); }
+.fanion.niveau-2 { border-color: var(--clair); }
+#route i.boss { width: var(--p18); height: var(--p18); background: var(--mal); }
+#route i.boss.ici { background: var(--cire); }
+
+.score { display: flex; flex-direction: column; align-items: center; gap: var(--p2); margin: var(--p2) 0 var(--p4); }
+.score b { font: 400 var(--t24) / 1 var(--titre); }
+.score.pret b { color: var(--bon); }
+.score.court b { color: var(--mal); }
+.score small { font-size: var(--t12); color: var(--encre-douce); }
+.crans { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--p4); }
+.crans i { width: var(--p14); height: var(--p10); border: var(--p2) solid var(--encre); border-radius: var(--p2); }
+.crans i.plein { background: var(--encre); }
+.pistes, .taxe { font-size: var(--t13); margin: 0 0 var(--p4); line-height: 1.2; }
+.taxe { font-weight: 700; }
+.guichet { font-size: var(--t13); font-style: italic; color: var(--encre-douce); margin: 0 0 var(--p4); line-height: 1.2; }
+.serree .guichet { display: none; }
+.annonce-boss { list-style: none; margin: 0; padding: 0; font-size: var(--t13); line-height: 1.25; text-align: left; }
+.annonce-boss li { padding: var(--p4) 0; border-top: var(--p1) dashed var(--neutre); }
+/* Les points d'une force : le chiffre qui compte, plus gros que le reste. */
+.bord .fx span.gain { font: 400 var(--t18) / 1.2 var(--titre); color: var(--encre); width: 100%; }
+
+.candidats { display: grid; grid-template-columns: 1fr 1fr; gap: var(--p6); margin: var(--p4) 0 0; }
+.candidat { display: flex; flex-direction: column; gap: var(--p2); min-width: 0; padding: var(--p4); border: var(--p2) solid var(--neutre); border-radius: var(--p10); line-height: 1.15; font-size: var(--t12); }
+.candidat.allume { border-color: var(--encre); background: var(--fete); }
+.candidat .art { height: var(--p88); border-radius: var(--p8); background: var(--fond-art); overflow: hidden; }
+.candidat .art svg { object-fit: contain; }
+.candidat strong { font-size: var(--t13); }
+.candidat .tablee { font-weight: 700; font-size: var(--t13); }
+.candidat .effet { font-weight: 700; }
+.candidat .discret { font-size: var(--t11); }
+
+.tablee-change { font-size: var(--t13); font-weight: 700; padding: var(--p4) var(--p6); border: var(--p2) solid var(--encre); border-radius: var(--p8); background: var(--cire); color: var(--encre); }
+.bilan .tablee-change.mauvais { background: var(--carte-claire); color: var(--mal); border-style: dashed; }
+.bilan .tablee-change.bon { color: var(--encre); }
+.contre-boss { font: 400 var(--t16) / 1.3 var(--titre); text-align: center; }
+.fiche-total { font-weight: 700; }
+.forces { list-style: none; margin: 0 0 var(--p12); padding: 0; }
+.forces li { display: flex; flex-direction: column; gap: var(--p2); padding: var(--p6) 0; border-top: var(--p1) solid var(--neutre); }
+.forces li.employee { opacity: 0.55; }

@@ -36,8 +36,7 @@ function danger(ctx, ile) {
   } else if (sorte === 1) {
     // Un équipage réduit à une personne n'est pas tué par ce danger.
     if (ctx.etat.equipage.length > 1) {
-      tuer(ctx, choisirVictime(ctx, 'accident'), 'accident', 'ne revient pas de la fouille.');
-      changerMoral(ctx, -10);
+      if (tuer(ctx, choisirVictime(ctx, 'accident'), 'accident', 'ne revient pas de la fouille.')) changerMoral(ctx, -10);
     } else {
       ctx.ligne('Vous échappez de peu au pire.', 'mauvais');
       changerMoral(ctx, -5);

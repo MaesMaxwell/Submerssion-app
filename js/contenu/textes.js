@@ -12,12 +12,16 @@ export const textes = {
     victoire: 'Le radeau touche au refuge.',
     defaite: 'La traversée s\'arrête ici.',
   },
+  /** Affiché une fois quand une partie d'avant la version 2 est trouvée. */
+  remiseAZero: 'La mer a tout repris : partie, expérience et savoirs. Le jeu a changé, on repart de zéro.',
   avertissement: [
     'Ce jeu parle de survie dans un monde englouti\u00a0: faim, noyades et mort de membres de l\'équipage.',
     'Certaines situations graves, dont le cannibalisme en cas de famine, pourront être évoquées. Il n\'y a aucune image choquante.',
   ],
   /** Panneau « Ce que ça veut dire » : une entrée par notion, `cle` = icône et ancre. */
   regles: [
+    { cle: 'attention', titre: 'Le boss', texte: 'La 3e étape est l\'Octroi : 3 manches, une force différente à chaque fois. Seuil manqué, même d\'un point : la partie s\'arrête. La pastille dit ce que vous pouvez marquer aujourd\'hui.' },
+    { cle: 'ok', titre: 'Tablées', texte: 'Chaque personne appartient à une tablée. Trois à bord l\'allument, quatre la renforcent. Elle ajoute aussi 1 ou 2 points à sa force contre le boss.' },
     { cle: 'refuge', titre: 'Refuge', texte: 'La 5e île est le refuge. L\'atteindre, c\'est gagner, même le dernier jour.' },
     { cle: 'jours', titre: 'Jours', texte: 'Chaque nuit, un jour passe et la mer monte. À zéro, tout est englouti : c\'est perdu.' },
     { cle: 'vivres', titre: 'Vivres', texte: 'Chaque soir, un vivre par personne. S\'il en manque, des gens meurent de faim. On en trouve en fouillant et en mer.' },

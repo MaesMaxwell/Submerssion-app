@@ -6,10 +6,13 @@ import { ok, echec } from '../commun/resultat.js';
 import { logErreur } from '../commun/journal.js';
 
 export const CLES = {
-  partie: 'submerssion.partie.v1',
-  profil: 'submerssion.profil.v1',
-  reglages: 'submerssion.reglages.v1',
+  partie: 'submerssion.partie.v2',
+  profil: 'submerssion.profil.v2',
+  reglages: 'submerssion.reglages.v1', // l'avertissement déjà accepté reste acquis
 };
+
+/** Clés d'avant la version 2 : effacées une fois la remise à zéro annoncée. */
+export const ANCIENNES_CLES = ['submerssion.partie.v1', 'submerssion.profil.v1'];
 
 /** `support` : objet de type localStorage (celui du navigateur par défaut). */
 export function creerStockage(support) {
@@ -42,6 +45,8 @@ export function creerStockage(support) {
       const texte = s.getItem(cle);
       return ok(texte === null || texte === undefined ? null : JSON.parse(texte));
     }),
+    /** data : vrai si une valeur est enregistrée, même illisible. */
+    existe: (cle) => proteger('services.stockage.existe', cle, (s) => ok(s.getItem(cle) !== null && s.getItem(cle) !== undefined)),
     ecrire: (cle, valeur) => proteger('services.stockage.ecrire', cle, (s) => {
       s.setItem(cle, JSON.stringify(valeur));
       return ok();

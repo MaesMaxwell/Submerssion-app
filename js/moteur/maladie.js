@@ -4,6 +4,7 @@ import { chance, entier, choisir } from './hasard.js';
 import { fiche, aTalent, choisirVictime, tuer, souvenir } from './equipage.js';
 import { changerMoral, changerMoralDe } from './moral.js';
 import { mod } from './competences.js';
+import { bonusGuerison, guerisonCertaine } from './combos.js';
 
 /** Des soins sont-ils possibles et utiles ? */
 export const soinsUtiles = (etat) => etat.inventaire.medicaments > 0
@@ -40,9 +41,8 @@ function malades(ctx, medecin) {
   let morts = 0;
   for (const m of etat.equipage.filter((x) => x.estMalade)) {
     if (chance(rng, fiche(contenu, m.id).maladie * REGLES.facteurMortMalade * (medecin ? 0.5 : 1))) {
-      tuer(ctx, m, 'maladie');
-      morts += 1;
-    } else if (chance(rng, REGLES.pGuerisonMalade)) {
+      if (tuer(ctx, m, 'maladie')) morts += 1;
+    } else if (chance(rng, REGLES.pGuerisonMalade * bonusGuerison(etat, contenu))) {
       m.estMalade = false;
       ctx.ligne(`${ctx.nom(m)} n'est plus malade.`, 'bon');
     }
@@ -59,12 +59,13 @@ function blesses(ctx, medecin) {
   const p = (REGLES.infectionBase + (REGLES.infectionParBlesses * liste.length) / etat.equipage.length)
     * (medecin ? 0.5 : 1);
   if (chance(rng, p)) {
-    tuer(ctx, choisirVictime(ctx, 'infection', liste), 'maladie');
-    changerMoral(ctx, REGLES.moralInfection);
-    morts = 1;
+    if (tuer(ctx, choisirVictime(ctx, 'infection', liste), 'maladie')) {
+      changerMoral(ctx, REGLES.moralInfection);
+      morts = 1;
+    }
     liste = etat.equipage.filter((x) => x.estBlesse);
   }
-  if (liste.length && chance(rng, REGLES.pGuerisonBlesses)) {
+  if (liste.length && chance(rng, REGLES.pGuerisonBlesses * bonusGuerison(etat, ctx.contenu))) {
     for (let n = entier(rng, 1, 2); n > 0 && liste.length; n -= 1) {
       const m = choisir(rng, liste);
       m.estBlesse = false;
@@ -92,11 +93,23 @@ function contagion(ctx, medecin, epargnes) {
   }
 }
 
+/** Atelier au complet : une personne guérit à coup sûr, le malade d'abord. */
+function soinDeLAtelier(ctx) {
+  const { etat, contenu } = ctx;
+  if (!guerisonCertaine(etat, contenu)) return;
+  const m = etat.equipage.find((x) => x.estMalade) ?? etat.equipage.find((x) => x.estBlesse);
+  if (!m) return;
+  if (m.estMalade) m.estMalade = false;
+  else m.estBlesse = false;
+  ctx.ligne(`L'Atelier remet ${ctx.nom(m)} sur pied.`, 'bon');
+}
+
 /** Toute la phase de maladie d'une nuit ; renvoie le nombre de morts (les « corps »). */
 export function nuitDesMalades(ctx) {
   const medecin = aTalent(ctx.etat, ctx.contenu, 'Medecin');
   // Ceux qui guérissent cette nuit ne retombent pas malades aussitôt.
   const dejaMalades = new Set(ctx.etat.equipage.filter((m) => m.estMalade).map((m) => m.id));
+  soinDeLAtelier(ctx);
   let morts = malades(ctx, medecin);
   if (ctx.etat.equipage.length) morts += blesses(ctx, medecin);
   if (ctx.etat.equipage.length) contagion(ctx, medecin, dejaMalades);

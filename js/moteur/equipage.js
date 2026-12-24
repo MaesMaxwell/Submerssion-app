@@ -2,8 +2,9 @@
 import { REGLES } from './constantes.js';
 import { entier, reel, chance, choisir, pondere, melanger } from './hasard.js';
 import { mod } from './competences.js';
+import { mortEvitee } from './combos.js';
 
-const RANGS = ['D', 'C', 'B', 'A', 'S', 'SS'];
+export const RANGS = ['D', 'C', 'B', 'A', 'S', 'SS'];
 const AGES = { enfant: 0.6, jeune: 1.1, adulte: 1.2, vieux: 0.9 };
 const rang = (fiche) => RANGS.indexOf(fiche.rang);
 export const aUnTalent = (fiche) => rang(fiche) >= RANGS.indexOf('B');
@@ -35,13 +36,8 @@ export function qualite(etat, contenu) {
     const f = fiche(contenu, m.id);
     return s + f.efficacite * AGES[f.age];
   }, 0);
-  const t = talents(etat, contenu);
-  let synergies = 0;
-  if (t.size >= 3) synergies += 0.5;
-  if (t.size >= 5) synergies += 0.5;
-  if (t.has('Navigateur') && t.has('Marin')) synergies += 0.3;
-  if (t.has('Medecin') && t.has('Cuisinier')) synergies += 0.2;
-  return Math.min(1.5, Math.max(0.7, (somme + synergies) / (0.95 * pop))) * mod(etat, contenu, 'CrewEfficiency');
+  // Les anciennes synergies cachées ont disparu : les combos sont les tablées (combos.js).
+  return Math.min(1.5, Math.max(0.7, somme / (0.95 * pop))) * mod(etat, contenu, 'CrewEfficiency');
 }
 
 /** Ce que mange une personne [ORIG, TeamMate.cs]. */
@@ -61,7 +57,8 @@ export function souvenir(membre, texte) {
   if (membre.souvenirs.length > 10) membre.souvenirs.shift();
 }
 
-function creerMembre(rng, id, jour) {
+/** Membre neuf : moral et caractère tirés au sort. */
+export function creerMembre(rng, id, jour) {
   return {
     id, estBlesse: false, estMalade: false, moral: entier(rng, 45, 64), jourArrivee: jour,
     traits: {
@@ -73,7 +70,7 @@ function creerMembre(rng, id, jour) {
 }
 
 /** Tirage d'origine : chacun passe selon son apparition, puis choix uniforme. */
-function tirerFiche(rng, pioche, contenu, bonusRares = 1) {
+export function tirerFiche(rng, pioche, contenu, bonusRares = 1) {
   const passent = pioche.filter((id) => {
     const f = fiche(contenu, id);
     return rng() < Math.min(1, f.apparition * (aUnTalent(f) ? bonusRares : 1));
@@ -81,19 +78,27 @@ function tirerFiche(rng, pioche, contenu, bonusRares = 1) {
   return passent.length ? choisir(rng, passent) : pioche[0];
 }
 
-/** Équipe de départ sans doublon, avec au moins un talent [DÉC-2]. */
-export function creerEquipe(rng, contenu, taille) {
+/** Places de départ par tablée : aucune n'est allumée, la première recrue peut en allumer une. */
+const REPARTITION = [2, 2, 1, 1];
+
+/** Équipe de départ 2 / 2 / 1 / 1 entre les tablées, sans doublon, avec au moins un talent. */
+export function creerEquipe(rng, contenu) {
   let pioche = melanger(rng, contenu.equipiers.map((e) => e.id));
   const ids = [];
-  while (ids.length < taille && pioche.length) {
-    const id = tirerFiche(rng, pioche, contenu);
-    ids.push(id);
-    pioche = pioche.filter((p) => p !== id);
-  }
+  melanger(rng, contenu.tablees).forEach((tablee, i) => {
+    for (let n = 0; n < REPARTITION[i]; n += 1) {
+      const id = tirerFiche(rng, pioche.filter((p) => tablee.membres.includes(p)), contenu);
+      ids.push(id);
+      pioche = pioche.filter((p) => p !== id);
+    }
+  });
   if (!ids.some((id) => aUnTalent(fiche(contenu, id)))) {
-    const talentueux = pioche.filter((id) => aUnTalent(fiche(contenu, id)));
-    if (talentueux.length) {
-      const elu = pondere(rng, talentueux, (id) => fiche(contenu, id).apparition);
+    // Le remplaçant vient de la même tablée : la répartition ne bouge pas.
+    const tablee = contenu.tablees.find((t) => t.membres.includes(ids[ids.length - 1]));
+    const talentueux = pioche.filter((id) => tablee.membres.includes(id) && aUnTalent(fiche(contenu, id)));
+    const candidats = talentueux.length ? talentueux : pioche.filter((id) => aUnTalent(fiche(contenu, id)));
+    if (candidats.length) {
+      const elu = pondere(rng, candidats, (id) => fiche(contenu, id).apparition);
       const remplace = ids.pop();
       pioche = pioche.filter((p) => p !== elu).concat(remplace);
       ids.push(elu);
@@ -102,26 +107,23 @@ export function creerEquipe(rng, contenu, taille) {
   return { equipage: ids.map((id) => creerMembre(rng, id, 1)), pioche };
 }
 
-/** Ajoute une recrue ; à défaut (équipage plein ou pioche vide), 2 vivres [DÉC-3]. */
-export function recruter(ctx) {
+/**
+ * Une recrue est gagnée : elle attend le choix entre deux candidats (recrutement.js).
+ * Équipage plein ou pioche vide : 2 vivres [DÉC-3].
+ */
+export function recruter(ctx, rangMin) {
   const { etat, contenu, rng } = ctx;
   if (chance(rng, 1 - mod(etat, contenu, 'RecruitEscaping'))) {
     ctx.ligne('La personne préfère repartir de son côté.', 'neutre');
     return;
   }
-  if (etat.equipage.length >= REGLES.equipageMax || !etat.pioche.length) {
+  const libre = etat.equipage.length + etat.enAttente.length < REGLES.equipageMax && etat.pioche.length > etat.enAttente.length;
+  if (!libre) {
     etat.vivres += REGLES.vivresParRecrueImpossible;
     ctx.ligne('Personne ne peut embarquer de plus. Le radeau récupère quelques vivres.', 'neutre');
     return;
   }
-  const id = tirerFiche(rng, melanger(rng, etat.pioche), contenu, 2 * mod(etat, contenu, 'RecruitChance'));
-  etat.pioche = etat.pioche.filter((p) => p !== id);
-  const membre = creerMembre(rng, id, etat.jour);
-  etat.equipage.push(membre);
-  souvenir(membre, `A embarqué le jour ${etat.jour}.`);
-  const mots = contenu.textes.repliques.recrue;
-  ctx.ligne(`${fiche(contenu, id).nom} rejoint l'équipage : « ${mots[etat.compteurs.recrues % mots.length]} »`, 'bon');
-  etat.compteurs.recrues += 1;
+  etat.enAttente.push({ genre: 'recrue', ...(rangMin ? { rangMin } : {}) });
 }
 
 /** Poids d'un équipier comme victime [ORIG] ; la fragilité s'applique aux noyades et accidents [CORR]. */
@@ -147,10 +149,17 @@ export function choisirVictime(ctx, cause, candidats = ctx.etat.equipage) {
   return pondere(ctx.rng, candidats, (m) => poidsVictime(ctx.contenu, m, cause));
 }
 
-/** Retire un équipier et accumule le deuil, appliqué une fois à la fin de l'action. */
+/**
+ * Retire un équipier et accumule le deuil, appliqué une fois à la fin de l'action.
+ * Renvoie false si la mort a été évitée (Rescapés au complet).
+ */
 export function tuer(ctx, membre, cause, phrase) {
   const { etat, contenu } = ctx;
   const f = fiche(contenu, membre.id);
+  if (mortEvitee(etat, contenu, cause)) {
+    ctx.ligne(`Les Rescapés tirent ${f.nom} d'affaire. Une fois, jusqu'à la prochaine île.`, 'bon');
+    return false;
+  }
   etat.equipage = etat.equipage.filter((m) => m.id !== membre.id);
   ctx.deuil += 5 + (membre.traits.sociabilite > 0.7 ? 3 : 0) + (membre.traits.loyaute > 0.8 ? 2 : 0)
     + rang(f) + 0.2 * (etat.jour - membre.jourArrivee);
@@ -161,4 +170,5 @@ export function tuer(ctx, membre, cause, phrase) {
   const variantes = contenu.textes.morts[cause];
   const texte = phrase ?? variantes[(etat.compteurs[compteur] - 1) % variantes.length];
   ctx.ligne(`${f.nom} ${texte}`, 'mauvais');
+  return true;
 }

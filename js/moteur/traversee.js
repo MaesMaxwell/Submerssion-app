@@ -1,13 +1,15 @@
 /** Navigation, météo et arrivée (ARCHI § 6.3). */
 import { REGLES } from './constantes.js';
 import { entier, reel, chance } from './hasard.js';
-import { inaptes, choisirVictime, tuer, qualite, aTalent, souvenir } from './equipage.js';
+import { inaptes, choisirVictime, tuer, qualite, aTalent, souvenir, recruter } from './equipage.js';
 import { mod, recompenserIle } from './competences.js';
 import { moralEquipe, changerMoral } from './moral.js';
 import { terminer } from './fin.js';
+import { bonusVitesse, sansNoyade } from './combos.js';
 
 /** Île ou refuge par identifiant. */
-export const ileParId = (contenu, id) => [...contenu.iles, ...contenu.refuges].find((i) => i.id === id);
+export const ileParId = (contenu, id) => [...contenu.iles, ...contenu.refuges, ...contenu.boss.map((b) => b.ile)]
+  .find((i) => i.id === id);
 
 /** Miles par jour ; alea = 1 donne la moyenne. */
 export function vitesse(etat, contenu, alea = 1) {
@@ -17,7 +19,8 @@ export function vitesse(etat, contenu, alea = 1) {
     * (1 + (moralEquipe(etat) - 50) / 200)
     * (1 - (0.3 * inaptes(etat)) / pop)
     * (0.7 + 0.3 * qualite(etat, contenu)) // [DÉC-7]
-    * (aTalent(etat, contenu, 'Navigateur') ? 1.1 : 1) * mod(etat, contenu, 'NavigationSpeed');
+    * (aTalent(etat, contenu, 'Navigateur') ? 1.1 : 1) * mod(etat, contenu, 'NavigationSpeed')
+    * bonusVitesse(etat, contenu);
 }
 
 /** Durée annoncée, en jours, pour `miles` à la vitesse moyenne [CORR]. */
@@ -61,6 +64,7 @@ function arriver(ctx) {
   etat.destination = null;
   etat.milesRestants = 0;
   etat.recurrence = 1;
+  etat.mortEvitee = false; // une nouvelle chance à chaque île (Rescapés)
   changerMoral(ctx, REGLES.moralArrivee);
   ctx.ligne(`Terre ! Vous atteignez ${ile.nom}.`, 'bon');
   // Réplique d'arrivée [ORIG] : en rotation, sans tirage, donc jamais deux fois la même.
@@ -76,6 +80,11 @@ function arriver(ctx) {
     ctx.ligne(ile.texteArrivee, 'bon');
   }
   recompenserIle(ctx);
+  // Dernière île avant le boss : au moins un recrutement doit avoir eu lieu.
+  if (etat.ilesAtteintes === REGLES.etapeBoss - 1 && !etat.compteurs.recrues && !etat.enAttente.length) {
+    ctx.ligne('Quelqu\'un attend sur l\'île et demande à monter.', 'bon');
+    recruter(ctx);
+  }
   return { type: 'arrivee', ileId: ile.id };
 }
 
@@ -84,6 +93,10 @@ function noyades(ctx) {
   const { etat, contenu } = ctx;
   const n = entier(ctx.rng, 1, 2);
   if (etat.equipage.length <= n) return;
+  if (sansNoyade(etat, contenu)) {
+    ctx.ligne('Les Gens de mer tiennent tout le monde à bord.', 'bon');
+    return;
+  }
   const marin = aTalent(etat, contenu, 'Marin') ? 1 : 0;
   if (marin) ctx.ligne('Votre marin sauve quelqu\'un de la noyade.', 'bon');
   // Les savoirs de prudence laissent une chance d'échapper à la vague.

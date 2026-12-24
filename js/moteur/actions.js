@@ -6,20 +6,37 @@ import { piocherDilemme, resoudreDilemme, dilemmeParId, indisponible } from './d
 import { soigner } from './maladie.js';
 import { encourager } from './evenements.js';
 import { monter } from './competences.js';
+import { embarquer, prochainRecrutement } from './recrutement.js';
+import { affronter, rester, tenter, prendreButin, aLaHalte, bossDeLActe } from './boss.js';
+
+/** Sur une île : la halte devant le boss, ou le choix entre fouiller et partir. */
+function auMatin(ctx) {
+  if (aLaHalte(ctx.etat, ctx.contenu)) return { type: 'halte' };
+  choisirDestination(ctx);
+  return { type: 'planification' };
+}
 
 /** Enchaîne selon l'écran : matin, nuit ou nouvelle journée. */
 function continuer(ctx) {
   const { type } = ctx.etat.ecran;
   if (type === 'rapport' || type === 'arrivee') return passerLaNuit(ctx);
+  // L'acte s'ouvre sur son boss : la carte l'annonce avant la première île.
+  if (type === 'prologue' && bossDeLActe(ctx.etat, ctx.contenu)) return { type: 'annonceBoss' };
   if (ctx.etat.lieu === 'mer') return jourEnMer(ctx); // la traversée reprend seule
-  choisirDestination(ctx);
-  return { type: 'planification' };
+  return auMatin(ctx);
 }
 
 /** Actions d'écran : chacune renvoie l'écran suivant. */
 export const ACTIONS = {
   CONTINUER: continuer,
   EXPLORER: (ctx) => explorer(ctx),
+  AFFRONTER: (ctx) => affronter(ctx),
+  RESTER: (ctx) => rester(ctx),
+  TENTER: (ctx, { force }) => tenter(ctx, force),
+  BUTIN: (ctx, { genre }) => {
+    prendreButin(ctx, genre);
+    return auMatin(ctx);
+  },
   TRAVERSER: (ctx) => partir(ctx),
   APPROCHER: (ctx) => {
     const id = piocherDilemme(ctx);
@@ -36,6 +53,12 @@ export const ACTIONS = {
     return ctx.etat.equipage.length ? finirTraversee(ctx) : { type: 'rapport', titre: 'En mer' };
   },
   PASSER: (ctx) => finDesSoins(ctx),
+  // Choix d'un candidat ; null : la file est vide, l'écran gardé de côté revient.
+  RECRUTER: (ctx, { id }) => {
+    embarquer(ctx, id);
+    ctx.etat.enAttente.shift();
+    return prochainRecrutement(ctx);
+  },
   CORPS: (ctx, { accepter }) => reponseCorps(ctx, accepter),
   SACRIFIER: (ctx, { nombre }) => reponseSacrifices(ctx, nombre),
 };

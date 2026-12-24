@@ -4,6 +4,7 @@
  * sauvegardé, une reprise recommence la pile à sa première carte.
  */
 import { el } from '../dom.js';
+import { portrait } from '../dessins/personnages.js';
 
 const liste = new Intl.ListFormat('fr');
 const NOMS = { vivres: 'vivres', equipage: 'à bord', moral: 'moral', inaptes: 'à soigner', outils: 'outils' };
@@ -18,7 +19,7 @@ export const pileNeuve = () => ({ regle: null, ignores: new Set(), sacrifies: 0,
 const court = (texte) => texte
   .replace(/ \([^)]*\)$/, '')
   .replace(/^des (.+) en plus$/, '+ $1').replace(/^des (.+) en moins$/, '− $1')
-  .replace(/^des personnes en plus$/, '+ à bord')
+  .replace(/^des personnes en plus$/, '+ du monde')
   .replace(/^(.+) personnes? en plus à bord$/, '+$1 à bord')
   .replace(/^moral en hausse$/, '+ moral').replace(/^moral en baisse$/, '− moral')
   .replace(/^acte inhumain : .*/, 'inhumain : moral en chute')
@@ -46,9 +47,13 @@ function prix(a) {
     ...a.sur.filter((e) => e.icone !== 'refuge').map((e) => ({ texte: court(e.texte), ton: e.ton })),
     a.duree ? { texte: a.duree.replace('environ ', '≈ ') } : null,
     ...a.risques.map((r) => ({ texte: `⚠ ${chance(r.chance)}${r.effets.map((e) => court(e.texte)).join(', ')}`, ton: 'mauvais' })),
+    // Le carnet : ces chiffres sont là parce que l'option a déjà été essayée.
+    a.connu ? { texte: '✎ au carnet' } : null,
   ].filter(Boolean);
 }
 
+/** Avertissement en toutes lettres, ou rien. */
+const danger = (texte) => (texte ? el('p', { class: 'danger-mer' }, texte) : null);
 const lien = (texte, clic) => el('button', { type: 'button', class: 'lien', clic }, texte);
 const liens = (...l) => (l.filter(Boolean).length ? el('div', { class: 'liens' }, l.filter(Boolean)) : null);
 
@@ -71,7 +76,14 @@ const puces = (changements, pertes = 0) => [
 const valeurs = (liste) => (liste.length ? el('ul', { class: 'valeurs' }, liste.map((c) => el('li', { class: c.bon ? 'bon' : 'mauvais' },
   el('span', {}, c.nom), el('b', {}, `${c.avant} → ${c.apres}`)))) : null);
 const rubrique = (titre) => el('p', { class: 'rubrique' }, titre);
+/** En tête du bilan : les tablées qui changent et le total contre le boss. */
+const annonces = (r) => [
+  (r.tablees ?? []).map((t) => el('p', { class: `tablee-change ${t.ton}` }, t.texte)),
+  r.boss ? el('p', { class: `contre-boss ${r.boss.vers > r.boss.de ? 'bon' : 'mauvais'}` },
+    `${r.boss.nom} : ${r.boss.de} → ${r.boss.vers} / ${r.boss.seuil}`) : null,
+];
 const bilanDeChoix = (r) => el('div', { class: 'bilan' },
+  annonces(r),
   // Deux rubriques quand la mer a aussi changé quelque chose après le choix.
   r.ensuite?.length ? [rubrique('Votre choix'), valeurs(r.changements) ?? el('p', {}, 'Aucune valeur ne bouge.'),
     rubrique('Ensuite, la mer et la route'), valeurs(r.ensuite)] : valeurs(r.changements),
@@ -158,7 +170,7 @@ export function carte(vue, ctx) {
     case 'apparition': {
       const [approcher, ignorer] = e.actions;
       return {
-        ...base, type: 'En mer', art: e.art, titre: e.titre, recit: e.textes, extra: note,
+        ...base, type: 'En mer', art: e.art, titre: e.titre, recit: e.textes, extra: [note, danger(e.mer)],
         bords: [{ ...bord('g', 'Garder le cap', ignorer), ton: 'gris', puces: [{ texte: 'rien ne change' }] },
           { ...bord('d', 'Aller voir', approcher), ton: 'gris', puces: [{ texte: 'du butin ?', ton: 'bon' }, { texte: '⚠ peut-être un risque', ton: 'mauvais' }] }],
       };
@@ -167,7 +179,9 @@ export function carte(vue, ctx) {
       const [droite, gauche] = e.actions;
       return {
         ...base, type: 'En mer · une décision', art: `mer:${vue.scene.image}:${e.art}`, titre: e.titre, recit: e.textes,
-        extra: note, bords: [bord('g', gauche.court, gauche), bord('d', droite.court, droite)],
+        extra: [note, danger(e.mer), e.actions.every((a) => a.connu) ? null
+          : el('p', { class: 'carnet' }, 'Chiffres inconnus : le carnet les note quand vous choisissez.')],
+        bords: [bord('g', gauche.court, gauche), bord('d', droite.court, droite)],
       };
     }
     case 'rapport':
@@ -178,6 +192,7 @@ export function carte(vue, ctx) {
       // La carte de résultat remplace la carte de récit (absente d'une partie ancienne).
       if (r && !r.note) {
         return resultat(vue, r, suivre, [
+          danger(e.alerte),
           sansRemede(e) ? el('p', { class: 'recit' }, sansRemede(e)) : null,
           soigner,
         ], base);
@@ -193,11 +208,32 @@ export function carte(vue, ctx) {
         extra: [
           el('p', { class: 'fx resultats' }, puces(e.changements, e.pertes).map((p) => el('span', { class: p.ton }, p.texte))),
           sansRemede(e) ? el('p', { class: 'recit' }, sansRemede(e)) : null,
-          note, liens(e.lignes.length ? lien('Tout lire', nav.journal) : null), soigner,
+          danger(e.alerte), note, liens(e.lignes.length ? lien('Tout lire', nav.journal) : null), soigner,
         ],
         bords: [suivre],
       };
     }
+    case 'annonceBoss': {
+      const [a] = e.actions;
+      return {
+        ...base, type: e.surtitre, art: `ile:${e.decorBoss.decor}:${e.decorBoss.id}`, titre: e.titre, recit: e.textes,
+        extra: el('ul', { class: 'annonce-boss' },
+          [e.annonce.seuil, e.annonce.regle, e.annonce.force].map((t) => el('li', {}, t)),
+          el('li', { class: 'discret' }, e.annonce.ou)),
+        bords: [{ cote: 'seul', verbe: a.libelle, choisir: () => envoyer(a.action) }],
+      };
+    }
+    case 'halte': return halte(vue, ctx, base, soigner, note);
+    case 'epreuve': return epreuve(vue, ctx, base);
+    case 'butin': {
+      const [meds, recrue] = e.actions;
+      return {
+        ...base, type: e.surtitre, art: 'mouette', titre: e.titre, recit: e.textes, extra: danger(e.alerte),
+        bords: [{ cote: 'g', verbe: meds.libelle, ton: 'oui', puces: [{ texte: `${meds.note} médicaments`, ton: 'bon' }], choisir: () => envoyer(meds.action) },
+          { cote: 'd', verbe: recrue.libelle, bloque: recrue.indisponible, ton: 'oui', puces: [{ texte: recrue.note, ton: 'bon' }, { texte: '2 candidats' }], choisir: () => envoyer(recrue.action) }],
+      };
+    }
+    case 'recrutement': return recrutement(vue, ctx, base);
     case 'soins': return soins(vue, ctx, base);
     case 'corps': {
       const [sepulture, manger] = e.actions;
@@ -209,6 +245,99 @@ export function carte(vue, ctx) {
     case 'sacrifices': return sacrifices(vue, ctx);
     default: return fin(vue, ctx, base);
   }
+}
+
+/** Total contre le seuil, en grandes pastilles : se lit d'un coup d'œil. */
+const score = (total, seuil, legende) => el('div', { class: `score ${total >= seuil ? 'pret' : 'court'}` },
+  el('b', {}, `${total} / ${seuil}`),
+  el('span', { class: 'crans', 'aria-hidden': 'true' },
+    Array.from({ length: seuil }, (_, i) => el('i', { class: i < total ? 'plein' : '' }))),
+  el('small', {}, legende));
+
+/** Dernière île avant le boss : rester un jour ou affronter, avec le total exact. */
+function halte(vue, { envoyer, nav }, base, soigner, note) {
+  const e = vue.ecran;
+  const h = e.halte;
+  const [rester, affronter] = e.actions;
+  return {
+    ...base, type: e.surtitre, art: `ile:${e.decorBoss.decor}:${e.decorBoss.id}`, titre: e.titre, recit: e.textes,
+    extra: [
+      note,
+      score(h.total, h.seuil, h.manque ? 'points possibles aujourd\'hui' : 'points possibles : il y est'),
+      h.manque && h.pistes.length ? el('p', { class: 'pistes' }, el('strong', {}, 'Chaque piste, seule : '),
+        `${h.pistes.slice(0, 2).join(' ; ou ')}.`, h.reste ? ` Il en manquera encore ${h.reste}.` : '') : null,
+      liens(lien('Mes forces', nav.forces)),
+      soigner,
+    ],
+    bords: [
+      { cote: 'g', verbe: rester.court, bloque: rester.indisponible, ton: h.manque ? 'oui' : 'gris',
+        puces: [{ texte: '−1 jour, 1 repas' }, { texte: `puis ${rester.note}`, ton: rester.total >= h.seuil ? 'bon' : 'mauvais' },
+          h.affame ? { texte: '⚠ rien à manger : des morts', ton: 'mauvais' } : null].filter(Boolean),
+        choisir: () => envoyer(rester.action) },
+      { cote: 'd', verbe: affronter.libelle, ton: h.manque ? 'non' : 'oui',
+        puces: [{ texte: affronter.note, ton: h.manque ? 'mauvais' : 'bon' }, h.manque ? { texte: 'c\'est perdre', ton: 'mauvais' } : { texte: '−1 jour' }],
+        choisir: () => envoyer(affronter.action) },
+    ],
+  };
+}
+
+/** Une manche : chaque bord dit ses points, son prix et le total encore possible. */
+function epreuve(vue, { envoyer }, base) {
+  const e = vue.ecran;
+  const q = e.epreuve;
+  const bords = q.options.map((o, i) => {
+    const a = e.actions[i];
+    const perdu = o.mieux < q.seuil;
+    return {
+      cote: i ? 'd' : 'g', verbe: a.libelle, bloque: a.indisponible, ton: perdu ? 'non' : 'oui',
+      puces: [
+        { texte: `${o.nomForce} +${o.gain}`, ton: 'gain' },
+        { texte: o.detail }, { texte: o.prix },
+        { texte: perdu ? `perdu : ${o.mieux}/${q.seuil} au mieux` : `au mieux ${o.mieux}/${q.seuil}`, ton: perdu ? 'mauvais' : 'bon' },
+      ],
+      choisir: () => envoyer(a.action),
+    };
+  });
+  // La dernière ligne du récit dit ce que la manche précédente a rapporté.
+  const avant = e.lignes.filter((l) => / : (Voile|Bras|Garde-manger|Cœur), \+/.test(l.texte)).at(-1)?.texte;
+  return {
+    type: e.surtitre, art: 'ile:douane:bureau-octroi', titre: e.titre, aide: base.aide,
+    recit: [avant],
+    extra: [
+      e.replique ? el('p', { class: 'guichet' }, `« ${e.replique.replace(/[«»]/g, '"')} »`) : null,
+      score(q.total, q.seuil, 'points marqués'),
+      q.taxe ? el('p', { class: 'taxe' }, q.taxe) : null,
+      q.perdu ? el('button', { type: 'button', class: 'soigner', clic: () => envoyer({ type: 'CONCLURE' }) }, 'C\'est perdu : conclure') : null,
+    ],
+    bords,
+  };
+}
+
+/** « Qui monte ? » : un candidat de chaque côté, avec la tablée qu'il nourrit. */
+function recrutement(vue, { envoyer }, base) {
+  const e = vue.ecran;
+  const colonne = (c) => {
+    const image = el('div', { class: 'art' });
+    image.innerHTML = portrait(c.id); // dessin constant
+    const t = c.tablee;
+    let effet = `encore ${t.manque} pour l'allumer`;
+    if (t.allume) effet = `${t.apres >= 4 ? 'Complète' : 'Allume'} : ${t.effet}`;
+    else if (!t.manque) effet = 'protège contre une perte';
+    return el('div', { class: `candidat${t.allume ? ' allume' : ''}` }, image,
+      el('strong', {}, c.nom),
+      el('span', { class: 'tablee' }, `${t.nom} ${t.avant} → ${t.apres}`),
+      el('span', { class: 'effet' }, effet),
+      el('span', { class: 'discret' }, c.talent),
+      el('span', { class: 'discret' }, c.appetit));
+  };
+  return {
+    ...base, type: 'Une recrue', titre: e.titre, recit: e.textes,
+    extra: el('div', { class: 'candidats' }, e.candidats.map(colonne)),
+    bords: e.actions.map((a, i) => ({
+      cote: i ? 'd' : 'g', verbe: e.candidats[i].nom, ton: e.candidats[i].tablee.allume ? 'oui' : 'gris',
+      choisir: () => envoyer(a.action),
+    })),
+  };
 }
 
 /** Une carte par personne à soigner, puis le radeau ; la nuit suit la dernière réponse. */
@@ -281,7 +410,7 @@ function fin(vue, { nav }, base) {
   return {
     grave: personne, fete: f.victoire, gens: vue.scene.passagers,
     type: f.victoire ? 'Fin · victoire' : 'Fin', art: personne ? null : f.victoire ? 'victoire' : 'mouette', titre: e.titre,
-    replique: personne ? '' : f.victoire ? 'Arrivés. Je dois revoir mes prévisions.' : 'La mer a gagné aux points.',
+    replique: personne || f.sobre ? '' : f.victoire ? 'Arrivés. Je dois revoir mes prévisions.' : 'La mer a gagné aux points.',
     recit: [f.cause, f.conseil], aide: base.aide,
     extra: [
       el('p', { class: 'fx resultats' }, f.chiffres.map((c) => el('span', {}, `${c.nom} : ${c.valeur}`)),

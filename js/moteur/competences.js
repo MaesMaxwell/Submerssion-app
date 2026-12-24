@@ -20,6 +20,8 @@ export const PAS = {
 
 export const profilNeuf = () => ({
   version: 1, xpTotal: 0, xpDisponible: 0, arbreOuvert: false, competences: {}, vus: [],
+  carnet: {}, // « dilemme:option » déjà choisie, dans n'importe quelle partie
+  boss: {}, // rencontres et victoires par boss : la réplique en dépend
 });
 
 const estObjet = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -42,6 +44,10 @@ export function assainirProfil(profil) {
     arbreOuvert: profil?.arbreOuvert === true,
     competences,
     vus: Array.isArray(profil?.vus) ? profil.vus.filter((v) => typeof v === 'string') : [],
+    carnet: Object.fromEntries(Object.keys(estObjet(profil?.carnet) ? profil.carnet : {})
+      .filter((k) => profil.carnet[k] === true).map((k) => [k, true])),
+    boss: Object.fromEntries(Object.entries(estObjet(profil?.boss) ? profil.boss : {})
+      .filter(([, b]) => estObjet(b)).map(([id, b]) => [id, { rencontres: nombre(b.rencontres), victoires: nombre(b.victoires) }])),
   };
 }
 
