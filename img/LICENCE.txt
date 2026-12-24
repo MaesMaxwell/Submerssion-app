@@ -1,0 +1,3 @@
+Images qui remplacent les dessins SVG (design/specs/05-cartes.md § 6).
+Déclarer chaque fichier dans web/js/contenu/images.js et noter ici son origine et ses droits.
+Aucune image pour le moment.

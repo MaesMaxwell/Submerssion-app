@@ -44,7 +44,7 @@ export const iles = [
       { id: 'chiens-sauvages', titre: 'Des chiens sauvages', ton: 'mauvais', poids: 2,
         description: 'Une meute affamée défend la colline. Vous reculez en frappant du bâton.', effets: { blesses: [1, 2], moral: -4 } },
       { id: 'ermite', titre: 'L\'ermite du verger', ton: 'bon', poids: 1,
-        description: 'Un homme seul depuis des mois demande à partir avec vous.', effets: { recrues: 1, moral: 3 } },
+        description: 'On vivait seul ici depuis des mois. On demande à partir avec vous.', effets: { recrues: 1, moral: 3 } },
     ],
   },
   {
@@ -114,7 +114,7 @@ export const iles = [
       { id: 'pierre-tombe', titre: 'Une arche s\'effrite', ton: 'mauvais', poids: 1,
         description: 'Des pierres tombent sur votre équipe.', effets: { blesses: 1, moral: -3 } },
       { id: 'cheminot', titre: 'Le cheminot', ton: 'bon', poids: 1,
-        description: 'Une femme vit dans la locomotive et veut partir avec vous.', effets: { recrues: 1, moral: 2 } },
+        description: 'La locomotive est habitée. Son locataire veut partir avec vous.', effets: { recrues: 1, moral: 2 } },
     ],
   },
   {

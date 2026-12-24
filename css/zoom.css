@@ -1,9 +1,12 @@
-/* Texte très agrandi ou écran très bas : toute la page défile, rien n'est écrasé ni perdu.
-   Chargée par index.html avec la condition de hauteur (en em, donc liée à la taille du texte). */
-html, body { height: auto; }
-#app { height: auto; min-height: var(--hauteur-ecran); }
-.ecran { min-height: auto; }
-.zone { flex: none; overflow: visible; }
-.panneau { overflow-y: auto; }
-.tuiles { grid-template-columns: repeat(auto-fit, minmax(var(--jauge), 1fr)); }
-.barre { flex-wrap: wrap; }
+/* Texte très agrandi ou écran très bas : la carte défile au doigt plutôt que d'être coupée. */
+.interieur { overflow-y: auto; }
+.carte { touch-action: pan-y; }
+.interieur > .art { display: none; }
+/* Jauges sur deux rangs, repères secondaires retirés, bords l'un sous l'autre. */
+#hud { grid-template-columns: 1fr 1fr; }
+.jauge { min-height: 0; }
+#route, #cap { display: none; }
+#plus { top: auto; bottom: 0; right: 0; width: var(--p34); height: var(--p34); }
+.bords { flex-direction: column; }
+.bord { flex: none; }
+#zone { left: var(--p8); right: var(--p8); top: 40%; }

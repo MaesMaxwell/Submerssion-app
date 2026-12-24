@@ -34,7 +34,10 @@ export function appliquerEffets(ctx, effets) {
   }
   atteindre(ctx, v('blesses'), 'estBlesse', 'se blesse.', 'blessure');
   atteindre(ctx, v('malades'), 'estMalade', 'tombe malade.', 'maladie');
+  const stock = etat.vivres;
   etat.vivres = Math.max(0, etat.vivres + v('vivres'));
+  // La perte est dite en clair : le bilan du jour peut rester positif.
+  if (etat.vivres < stock) ctx.ligne(`Vivres en moins : ${stock - etat.vivres}.`, 'mauvais');
   // Premier objet d'un genre : on dit à quoi il sert.
   if (effets.armes) ctx.nouveaute('armes');
   if (effets.artefacts) ctx.nouveaute('artefacts');

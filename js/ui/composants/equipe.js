@@ -1,6 +1,7 @@
 /** Contenu du panneau Équipage : une ligne par personne, dépliable. */
 import { el, bouton, surEvenement } from '../dom.js';
 import { icone } from './icones.js';
+import { visage } from '../dessins/personnages.js';
 
 function jauge(moral) {
   const barre = el('span', { class: 'jauge', 'aria-hidden': 'true' }, el('span', {}));
@@ -19,10 +20,12 @@ export function equipage(membres, ouverts, envoyer) {
   return el('ul', { class: 'equipe' }, membres.map((m) => {
     const fiche = el('details', ouverts.has(m.id) ? { open: '' } : {},
       el('summary', {},
-        el('span', { class: 'membre-nom' }, el('strong', {}, m.nom), m.talent ? ` · ${m.talent}` : ''),
-        el('span', { class: 'membre-etat' },
-          el('span', { class: m.inapte ? 'mauvais' : 'discret' }, m.inapte ? icone('blesse') : null, m.etat),
-          el('span', {}, `Moral ${m.moral}`, jauge(m.moral)))),
+        visage(m.id),
+        el('span', { class: 'membre-texte' },
+          el('span', { class: 'membre-nom' }, el('strong', {}, m.nom), m.talent ? ` · ${m.talent}` : ''),
+          el('span', { class: 'membre-etat' },
+            el('span', { class: m.inapte ? 'mauvais' : 'discret' }, m.inapte ? icone('blesse') : null, m.etat),
+            el('span', {}, `Moral ${m.moral}`, jauge(m.moral))))),
       el('p', {}, m.talentEffet),
       el('p', { class: 'discret' }, `Caractère : ${m.traits}.`),
       m.souvenirs.length ? el('ul', { class: 'lignes' }, m.souvenirs.map((s) => el('li', {}, s))) : null,

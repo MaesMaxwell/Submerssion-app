@@ -1,15 +1,22 @@
-/** Assemble les écrans. L'interface ne parle qu'à la couche service. */
+/**
+ * Assemble l'interface : une scène permanente, un HUD et une carte. L'interface ne
+ * parle qu'à la couche service ; les séquences animées ne sont que de l'affichage.
+ */
 import { ok, echec } from '../commun/resultat.js';
 import { logErreur } from '../commun/journal.js';
 import { el, bouton, surEvenement } from './dom.js';
 import { menu, avertissement, difficulte } from './ecrans/accueil.js';
-import { jeu } from './ecrans/jeu.js';
-import { bandeau } from './composants/bandeau.js';
+import { carte, pileNeuve } from './ecrans/cartes.js';
+import { creerMer, hauteurEau } from './scene/mer.js';
+import { jauges, route } from './composants/hud.js';
+import { poserCarte } from './composants/carte.js';
+import { recruter } from './composants/recrutement.js';
 import { panneau, journal, explications } from './composants/panneau.js';
 import { equipage } from './composants/equipe.js';
 import { savoirs } from './composants/savoirs.js';
-import { icone } from './composants/icones.js';
 import { antirebond } from './composants/antirebond.js';
+import { saluer } from './composants/deuil.js';
+import { attendre, calme, sequence } from './anim.js';
 
 /** Lance l'application dans `racine`. */
 export function demarrerApp(racine, service) {
@@ -18,10 +25,35 @@ export function demarrerApp(racine, service) {
     return echec('Affichage impossible.');
   }
   const garde = antirebond(racine.ownerDocument);
+  // Une touche maintenue ne doit jamais enchaîner des choix (cartes, confirmations, boutons) :
+  // la répétition automatique est arrêtée avant d'atteindre le moindre gestionnaire.
+  racine.ownerDocument.addEventListener('keydown', (e) => {
+    if (!e.repeat || !['Enter', ' ', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
   let page = 'menu';
   let message = '';
-  let avant = null; // bandeau et niveau d'eau précédents, pour animer ce qui change
-  let niveauAvant = 0;
+  let montree = null; // dernière vue de partie affichée : les séquences comparent avec elle
+  let local = pileNeuve();
+  let nuit = null; // nuit sans décision, résumée sur la carte suivante
+  let occupe = false; // une séquence est en cours
+
+  // Structure permanente.
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('id', 'scene');
+  svg.setAttribute('aria-hidden', 'true');
+  const hud = el('header', { id: 'hud' });
+  const chemin = el('button', { type: 'button', id: 'route', 'aria-label': 'Route vers le refuge', clic: () => aide('refuge') });
+  const cap = el('button', { type: 'button', id: 'cap', clic: () => aide('refuge') });
+  const plus = el('button', { type: 'button', id: 'plus', 'aria-label': 'Menu du jeu', clic: () => ouvrirPlus() }, '…');
+  const radeau = el('button', { type: 'button', id: 'radeau', 'aria-label': 'Voir l\'équipage', clic: () => ouvrirEquipe() });
+  const voile = el('div', { id: 'voile', 'aria-hidden': 'true' });
+  const annonce = el('div', { id: 'annonce', role: 'status' });
+  const zone = el('div', { id: 'zone' });
+  const tirage = el('div', { id: 'tirage', role: 'dialog', 'aria-label': 'Nouvelle recrue' });
+  const alerte = el('p', { id: 'message', role: 'status' });
+  let mer = null;
 
   /** Renvoie data, ou affiche le message d'échec sans interrompre la partie. */
   function lire(resultat) {
@@ -31,10 +63,26 @@ export function demarrerApp(racine, service) {
     return null;
   }
 
+  function dire() {
+    alerte.textContent = message;
+    message = '';
+  }
+
+  /** La scène ne doit jamais empêcher de jouer : une panne de dessin est seulement loguée. */
+  const dessiner = (travail) => {
+    try { return mer ? travail(mer) : null; } catch (erreur) {
+      logErreur('ui.scene', 'dessin impossible', null, erreur);
+      return null;
+    }
+  };
+
   function aller(cible) {
     page = cible;
+    if (cible !== 'jeu') montree = null;
     rendre();
   }
+
+  // --- Panneaux ---
 
   let panneauOuvert = null; // { element, fermer }
 
@@ -48,7 +96,7 @@ export function demarrerApp(racine, service) {
       racine.inert = false;
       // Le focus revient au bouton qui a ouvert le panneau, s'il existe encore.
       if (origine?.isConnected) origine.focus({ preventScroll: true });
-      garde.proteger(racine);
+      garde.proteger(racine.querySelector('#hud'));
     };
     const p = panneau(nom, contenu, fermer, boutons?.(fermer));
     surEvenement(p, 'keydown', (e) => { if (e.key === 'Escape') fermer(); });
@@ -62,25 +110,24 @@ export function demarrerApp(racine, service) {
 
   /** Panneau dont le contenu change après une action (équipage, savoirs). */
   function ouvrirVivant(nom, composer) {
-    let zone = null;
-    let message = null;
+    let cadre = null;
+    let retourZone = null;
     const redessiner = (retour = '') => {
       const contenu = composer(redessiner);
-      if (!zone || contenu === null) return;
-      const defilement = zone.scrollTop;
-      const corps = zone.querySelector('.corps');
-      corps.replaceChildren(...[contenu].flat(Infinity).filter(Boolean));
-      message.textContent = retour;
-      zone.scrollTop = defilement;
-      garde.proteger(zone);
+      if (!cadre || contenu === null) return;
+      const defilement = cadre.scrollTop;
+      cadre.querySelector('.corps').replaceChildren(...[contenu].flat(Infinity).filter(Boolean));
+      retourZone.textContent = retour;
+      cadre.scrollTop = defilement;
+      garde.proteger(cadre);
     };
-    message = el('p', { class: 'retour', role: 'status' });
-    const p = ouvrir(nom, [message, el('div', { class: 'corps' })]);
-    zone = p.querySelector('.zone');
+    retourZone = el('p', { class: 'retour', role: 'status' });
+    const p = ouvrir(nom, [retourZone, el('div', { class: 'corps' })]);
+    cadre = p.querySelector('.zone');
     redessiner();
   }
 
-  /** Membres du panneau d'équipe : un geste redessine le jeu puis le panneau. */
+  /** Membres du panneau d'équipe : un geste redessine la carte puis le panneau. */
   function ouvrirEquipe(deplierMalades = false) {
     const ouverts = new Set();
     // Venu du bouton « Soigner » : les fiches à soigner sont déjà ouvertes.
@@ -94,7 +141,7 @@ export function demarrerApp(racine, service) {
         equipage(vue.equipe, ouverts, (action) => {
           const suite = lire(service.envoyer(action));
           const dernier = suite?.journal.at(-1)?.texte ?? message;
-          rendre(false);
+          if (suite) montrer(suite);
           redessiner(dernier);
         })];
     });
@@ -107,11 +154,11 @@ export function demarrerApp(racine, service) {
       if (!v) return null;
       const apres = (resultat, retour) => {
         lire(resultat);
-        rendre(false);
+        if (page === 'jeu') { const vue = lire(service.vue()); if (vue) montrer(vue); }
         redessiner(resultat.ok ? retour : resultat.error);
       };
       const oublier = () => ouvrir('Tout oublier ?', el('p', {}, 'Vos savoirs et votre expérience seront effacés.'),
-        (fermer) => [bouton('Effacer', () => { lire(service.oublier()); fermer(); rendre(false); ouvrirSavoirs(); }),
+        (fermer) => [bouton('Effacer', () => { lire(service.oublier()); fermer(); ouvrirSavoirs(); }),
           bouton('Garder', () => { fermer(); ouvrirSavoirs(); }, '', 'principal')]);
       return savoirs(v, (id) => apres(service.apprendre(id), 'Savoir appris.'), oublier);
     });
@@ -120,20 +167,30 @@ export function demarrerApp(racine, service) {
   /** Données d'accueil ; en cas d'échec, affiche le message et renvoie null. */
   function accueilOuMessage() {
     const accueil = lire(service.accueil());
-    if (!accueil) rendre();
+    if (!accueil) dire();
     return accueil;
   }
 
   /** Explications, placées sur l'entrée `cle` si elle est demandée. */
-  const aide = (cle, bandeauActuel) => {
+  function aide(cle) {
     const accueil = accueilOuMessage();
     if (!accueil) return;
-    const p = ouvrir('Ce que ça veut dire', explications(accueil.regles, bandeauActuel));
+    const p = ouvrir('Ce que ça veut dire', explications(accueil.regles, page === 'jeu' ? montree?.bandeau : null));
     if (typeof cle === 'string') p.querySelector(`[data-cle="${cle}"]`)?.scrollIntoView({ block: 'start' });
-  };
+  }
 
-  const detail = (chiffres) => ouvrir('Détail de la traversée',
-    el('ul', { class: 'lignes' }, chiffres.map((c) => el('li', {}, `${c.nom} : ${c.valeur}`))));
+  /** Entrées qui remplaçaient la barre du bas. */
+  function ouvrirPlus() {
+    if (!montree) return;
+    const vue = montree;
+    const aApprendre = vue.savoirs?.ouvert && vue.savoirs.rangs.some((r) => r.savoirs.some((x) => x.connu && !x.refus));
+    ouvrir('Menu du jeu', el('div', { class: 'liste' },
+      bouton('Équipage', () => ouvrirEquipe()),
+      bouton('Journal', nav.journal),
+      bouton('Savoirs', ouvrirSavoirs, aApprendre ? 'un savoir à apprendre' : ''),
+      bouton('Aide', () => aide()),
+      bouton('Menu principal', () => { panneauOuvert?.fermer(); nav.menu(); })));
+  }
 
   const nouvellePartie = () => {
     const accueil = accueilOuMessage();
@@ -154,66 +211,195 @@ export function demarrerApp(racine, service) {
     equipe: () => ouvrirEquipe(),
     soigner: () => ouvrirEquipe(true),
     savoirs: () => ouvrirSavoirs(),
-    /** Aucun sacrifice en un seul appui. */
-    confirmerSacrifice: (libelle, envoi) => ouvrir('Confirmer', el('p', {}, 'C\'est irréversible.'),
-      (fermer) => [bouton(libelle, () => { fermer(); envoi(); }), bouton('Revenir', fermer, '', 'principal')]),
+    journal: () => { if (montree) ouvrir('Journal', journal(montree.journal)); },
+    detail: (chiffres) => ouvrir('Détail de la traversée',
+      el('ul', { class: 'lignes' }, chiffres.map((c) => el('li', {}, `${c.nom} : ${c.valeur}`)))),
   };
 
-  function commencer(niveau) {
-    if (lire(service.commencer(niveau))) aller('jeu');
-    else rendre();
+  // --- Affichage d'une partie ---
+
+  const poserHud = (vue, prevu = {}, avant = null) => {
+    hud.replaceChildren(...jauges(vue.bandeau, aide, prevu, avant));
+    chemin.replaceChildren(...route(vue.bandeau));
+  };
+
+  const poserAttributs = (vue) => {
+    racine.classList.toggle('fete', Boolean(vue?.ecran.fin?.victoire));
+    racine.dataset.ecran = vue ? vue.ecran.type : page;
+    racine.dataset.lieu = vue?.lieu ?? 'mer';
+    racine.dataset.moment = vue?.moment ?? 'jour';
+    racine.classList.toggle('hors-jeu', !vue);
+    cap.textContent = vue?.scene.destination && !vue.ecran.fin ? `Cap : ${vue.scene.destination.nom}` : '';
+  };
+
+  const etatScene = (vue) => ({
+    decor: vue.scene.decor, cap: vue.scene.destination?.decor ?? null, passagers: vue.scene.passagers,
+    eau: hauteurEau(vue.bandeau.jour, vue.bandeau.joursTotal), nuit: vue.moment === 'nuit',
+    fete: Boolean(vue.ecran.fin?.victoire),
+  });
+
+  function poserLaCarte(vue) {
+    const desc = carte(vue, {
+      envoyer, local, nuit, nav, changer: () => poserLaCarte(montree),
+    });
+    poserCarte(zone, desc, {
+      voile, viser: (prevu) => poserHud(montree, prevu),
+      // La carte peut grandir : le radeau remonte pour ne jamais passer dessous.
+      ajustee: (haut) => dessiner((m) => m.degager(haut)),
+    });
   }
 
-  function envoyer(action) {
-    lire(service.envoyer(action));
-    rendre();
+  /** Affiche la vue sans animation (reprise, geste depuis un panneau). */
+  function montrer(vue) {
+    montree = vue;
+    poserAttributs(vue);
+    poserHud(vue);
+    dessiner((m) => m.montrer(etatScene(vue)));
+    poserLaCarte(vue);
   }
+
+  /** Joue ce qui sépare deux vues : voyage, jour, morts, recrues ; la carte vient ensuite. */
+  async function transition(avant, vue) {
+    occupe = true;
+    racine.classList.add('en-sequence');
+    zone.replaceChildren();
+    poserAttributs(vue);
+    poserHud(vue, {}, avant.bandeau);
+    const passagers = vue.scene.passagers;
+    const morts = avant.scene.passagers.filter((id) => !passagers.includes(id));
+    const neufs = passagers.filter((id) => !avant.scene.passagers.includes(id));
+    const depart = vue.lieu === 'mer' && (avant.lieu === 'ile' || vue.bandeau.progresEtape > avant.bandeau.progresEtape);
+    const accostage = vue.lieu === 'ile' && (avant.lieu === 'mer' || vue.scene.ileId !== avant.scene.ileId);
+    const jours = vue.bandeau.jour > avant.bandeau.jour;
+    const scene = etatScene(vue);
+
+    await sequence(async () => {
+      if (depart || accostage || jours || morts.length) await dessiner((m) => m.cadrer(false));
+      if (depart || accostage) {
+        await dessiner((m) => m.naviguer(annonce, {
+          ...scene,
+          eau: hauteurEau(avant.bandeau.jour, avant.bandeau.joursTotal),
+          titre: accostage ? 'Terre !' : 'En mer',
+          phrase: accostage ? vue.scene.ileNom : `Cap : ${vue.scene.destination?.nom ?? 'le refuge'}`,
+        }));
+      }
+      if (jours) {
+        const phrases = vue.phrases ?? [];
+        await dessiner((m) => m.monter(annonce, {
+          de: avant.bandeau.jour, a: Math.min(vue.bandeau.jour, vue.bandeau.joursTotal), total: vue.bandeau.joursTotal,
+          // Une phrase par jour, sans répétition dans une partie.
+          phrase: phrases[Math.max(0, vue.bandeau.jour - 2) % Math.max(1, phrases.length)] ?? '',
+        }));
+      }
+      if (morts.length) await dessiner((m) => m.effacer(morts));
+      if (vue.ecran.fin && !vue.ecran.fin.victoire && vue.bandeau.equipage) {
+        racine.classList.add('submerge');
+        await attendre(calme() ? 600 : 1800);
+        racine.classList.remove('submerge');
+      }
+    });
+    if (morts.length) {
+      // Les morts ont leur propre moment : portrait, nom, épitaphe.
+      racine.classList.add('tirage-en-cours');
+      await saluer(tirage, (vue.tombes ?? []).filter((t) => morts.includes(t.id)));
+      racine.classList.remove('tirage-en-cours');
+    }
+    if (neufs.length) {
+      racine.classList.add('tirage-en-cours');
+      await recruter(tirage, vue.equipe.filter((m) => neufs.includes(m.id)));
+      racine.classList.remove('tirage-en-cours');
+      await sequence(async () => { await dessiner((m) => m.accueillir(passagers, neufs)); });
+    }
+    annonce.classList.remove('vu');
+    dessiner((m) => m.montrer(scene));
+    await dessiner((m) => m.cadrer(true));
+    occupe = false;
+    racine.classList.remove('en-sequence');
+    if (page === 'jeu' && montree === vue) poserLaCarte(vue);
+  }
+
+  /**
+   * Envoie une action ; `apres()` n'est appelé que si elle a réussi. Un bilan de nuit
+   * sans décision, sans mort ni recrue est replié.
+   */
+  function envoyer(action, { apres } = {}) {
+    if (occupe) return;
+    const avant = montree;
+    try {
+      let vue = lire(service.envoyer(action));
+      nuit = null;
+      if (vue) apres?.();
+      const calmeNuit = vue && vue.ecran.type === 'bilanNuit' && !vue.ecran.aides.length && !vue.ecran.morts.length
+        && vue.scene.passagers.every((id) => avant.scene.passagers.includes(id));
+      if (calmeNuit) {
+        const matin = lire(service.envoyer(vue.ecran.actions[0].action));
+        if (matin) {
+          nuit = { lignes: vue.ecran.lignes, changements: vue.ecran.changements, pertes: vue.ecran.pertes };
+          vue = matin;
+        }
+      }
+      dire();
+      if (!vue) { if (avant) poserLaCarte(avant); return; }
+      if (vue.ecran.type !== avant.ecran.type) local = pileNeuve();
+      montree = vue;
+      transition(avant, vue).catch((erreur) => {
+        logErreur('ui.transition', 'séquence impossible', null, erreur);
+        occupe = false;
+        racine.classList.remove('en-sequence');
+        montrer(vue);
+      });
+    } catch (erreur) {
+      logErreur('ui.envoyer', 'action impossible', action?.type ?? null, erreur);
+      // La carte jetée est reposée : le joueur garde toujours un geste possible.
+      occupe = false;
+      message = 'Une erreur est survenue. Réessayez.';
+      dire();
+      try { if (avant) poserLaCarte(avant); } catch (secours) {
+        logErreur('ui.envoyer', 'carte non reposée', null, secours);
+      }
+    }
+  }
+
+  function commencer(niveau) {
+    const vue = lire(service.commencer(niveau));
+    if (vue) { local = pileNeuve(); nuit = null; aller('jeu'); } else rendre();
+  }
+
+  /** Scène de fond des écrans hors partie. */
+  const FOND = { decor: 'clocher', cap: null, passagers: ['capitaine-dubois', 'marcel', 'emma', 'marguerite', 'paul', 'julie'], eau: 40, nuit: false, neuf: true };
 
   function composer() {
     const accueil = lire(service.accueil());
     // Sans données d'accueil, seul le message d'échec et un nouvel essai restent affichables.
-    if (!accueil) return { noeuds: [el('button', { type: 'button', class: 'action', clic: rendre }, 'Réessayer')] };
-    if (page === 'menu') return { noeuds: [menu(accueil, nav)] };
+    if (!accueil) return { page: el('button', { type: 'button', class: 'action', clic: rendre }, 'Réessayer') };
+    if (page === 'menu') return { page: menu(accueil, nav) };
     if (page === 'avertissement') {
       const accepter = () => { lire(service.accepterAvertissement()); aller('difficulte'); };
-      return { noeuds: [avertissement(accueil, accepter, nav.menu)] };
+      return { page: avertissement(accueil, accepter, nav.menu) };
     }
-    if (page === 'difficulte') return { noeuds: [difficulte(accueil, commencer, nav.menu)] };
+    if (page === 'difficulte') return { page: difficulte(accueil, commencer, nav.menu) };
     const vue = lire(service.vue());
-    if (!vue) return { noeuds: [menu(accueil, nav)] };
-    const outil = (nom, libelle, clic, pastille = false) => el('button', { type: 'button', clic },
-      icone(nom), libelle, pastille ? el('span', { class: 'pastille', 'aria-label': 'nouveau' }) : null);
-    const aApprendre = vue.savoirs?.ouvert && vue.savoirs.rangs.some((r) => r.savoirs.some((x) => x.connu && !x.refus));
-    const barre = el('nav', { class: 'barre' },
-      vue.ecran.type === 'fin' ? null : outil('menu', 'Menu', nav.menu), // la fin a déjà son bouton Menu
-      outil('equipage', 'Équipe', () => ouvrirEquipe()),
-      outil('journal', 'Journal', () => ouvrir('Journal', journal(vue.journal))),
-      outil('savoirs', 'Savoirs', ouvrirSavoirs, aApprendre),
-      outil('aide', 'Aide', () => aide(null, vue.bandeau)));
-    const tete = bandeau(vue.bandeau, (cle) => aide(cle, vue.bandeau), avant);
-    return { noeuds: [tete, jeu(vue, envoyer, nav, detail), barre], vue };
+    return vue ? { vue } : { page: menu(accueil, nav) };
   }
 
-  /** Redessine l'écran ; renvoie false (et logue) si c'est impossible. */
-  function rendre(focaliser = true) {
+  /** Redessine l'écran courant ; renvoie false (et logue) si c'est impossible. */
+  function rendre() {
     try {
-      const { noeuds, vue } = composer();
-      racine.dataset.ecran = vue ? vue.ecran.type : page;
-      racine.dataset.lieu = vue?.lieu ?? 'mer';
-      racine.dataset.moment = vue?.moment ?? 'jour';
-      // L'eau part de son ancien niveau puis monte, une fois le nouvel écran posé.
-      const niveau = vue ? vue.niveauEau : 0.2;
-      racine.style.setProperty('--niveau-eau', String(vue ? Math.min(niveauAvant, niveau) : niveau));
-      racine.replaceChildren(...noeuds);
-      requestAnimationFrame(() => requestAnimationFrame(() => racine.style.setProperty('--niveau-eau', String(niveau))));
-      avant = vue?.bandeau ?? null;
-      niveauAvant = vue ? niveau : 0;
-      if (message) {
-        racine.prepend(el('p', { class: 'message', role: 'status' }, message));
-        message = '';
+      const rendu = composer();
+      annonce.classList.remove('vu');
+      if (rendu.vue) {
+        montrer(rendu.vue);
+      } else {
+        montree = null;
+        poserAttributs(null);
+        voile.style.opacity = '0';
+        zone.style.top = '';
+        dessiner((m) => { m.degager(null); m.montrer(FOND); });
+        zone.replaceChildren(rendu.page);
+        rendu.page.querySelector?.('h1')?.focus({ preventScroll: true });
+        garde.proteger(zone);
       }
-      if (focaliser !== false) racine.querySelector('h1')?.focus({ preventScroll: true });
-      garde.proteger(racine);
+      dire();
       return true;
     } catch (erreur) {
       logErreur('ui.rendre', 'affichage impossible', { page }, erreur);
@@ -221,5 +407,26 @@ export function demarrerApp(racine, service) {
     }
   }
 
+  try {
+    racine.replaceChildren(svg, radeau, hud, chemin, cap, plus, voile, annonce, zone, tirage, alerte);
+    mer = creerMer(racine, svg);
+    dessiner((m) => m.dessiner());
+    let largeur = racine.clientWidth;
+    let hauteur = racine.clientHeight;
+    window.addEventListener('resize', () => {
+      try {
+        if (occupe || (racine.clientWidth === largeur && racine.clientHeight === hauteur)) return;
+        largeur = racine.clientWidth;
+        hauteur = racine.clientHeight;
+        dessiner((m) => m.dessiner());
+        if (montree) poserLaCarte(montree);
+      } catch (erreur) {
+        logErreur('ui.redimensionnement', 'nouvelle mise en page impossible', null, erreur);
+      }
+    });
+  } catch (erreur) {
+    logErreur('ui.demarrerApp', 'structure impossible', null, erreur);
+    return echec('Affichage impossible.');
+  }
   return rendre() ? ok() : echec('Affichage impossible.');
 }

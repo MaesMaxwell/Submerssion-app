@@ -2,21 +2,26 @@
  * Dilemmes (contenu inventé). Les effets sont écrits dans les données et non
  * devinés depuis le texte du bouton (ARCHI § 4.2).
  */
+/** `court` = verbe du bord de carte (18 caractères au plus), `libelle` = l'acte en entier. */
 const choix = (libelle, effets, risques = [], inhumain = false) => ({ libelle, effets, risques, inhumain });
 const risque = (p, effets, texte) => ({ p, effets, texte });
 
 export const dilemmes = [
   {
-    id: 'naufrage', image: 'personne', titre: 'Une femme sur une porte',
-    description: 'Une naufragée dérive, accrochée à une porte. Elle vous appelle d\'une voix faible.',
+    id: 'naufrage', image: 'personne', titre: 'Un appel sur l\'eau',
+    description: 'On vous appelle depuis une porte à la dérive. La porte a l\'air en bon état.',
+    replique: 'La porte n\'a rien demandé non plus.',
+    courts: ['Hisser à bord', 'Prendre le sac'],
     choix: [
-      choix('La hisser à bord', { recrues: 1, moral: 5 }),
-      choix('Lui prendre son sac et repartir', { vivres: [3, 5], moral: -5 }),
+      choix('Hisser à bord qui appelle', { recrues: 1, moral: 5 }),
+      choix('Prendre le sac et repartir', { vivres: [3, 5], moral: -5 }),
     ],
   },
   {
     id: 'epave', image: 'epave', titre: 'Une épave retournée',
-    description: 'La coque d\'un bateau affleure. Quelque chose flotte peut-être à l\'intérieur.',
+    description: 'Une coque affleure, ventre en l\'air. Quelque chose cogne dedans.',
+    replique: 'Personne n\'a frappé pour entrer.',
+    courts: ['Plonger', 'Ramasser autour'],
     choix: [
       choix('Plonger pour fouiller', { vivres: [7, 10] },
         [risque(0.25, { blesses: [1, 2] }, 'La coque bascule et blesse les plongeurs.'),
@@ -25,8 +30,10 @@ export const dilemmes = [
     ],
   },
   {
-    id: 'pecheurs', image: 'barque', titre: 'Deux pêcheurs affamés',
-    description: 'Deux hommes dans une barque vide vous proposent leurs bras contre une place.',
+    id: 'pecheurs', image: 'barque', titre: 'Une barque vide de tout',
+    description: 'Des bras se tendent d\'une barque sans vivres. Ils rament contre une place.',
+    replique: 'Une barque sans poisson. Belle référence.',
+    courts: ['Les accueillir', 'Un repas, adieu'],
     choix: [
       choix('Les accueillir et partager', { recrues: 2, vivres: -3, moral: 4 }),
       choix('Refuser et leur donner un repas', { vivres: -1, moral: 5 }),
@@ -35,6 +42,8 @@ export const dilemmes = [
   {
     id: 'filets', image: 'poissons', titre: 'Un banc de poissons',
     description: 'L\'eau bouillonne de poissons. Des débris tranchants dérivent au milieu.',
+    replique: 'Les poissons, eux, savent où nager.',
+    courts: ['Lancer les filets', 'Pêcher à la ligne'],
     choix: [
       choix('Plonger les filets au plus vite', { vivres: [9, 12] },
         [risque(0.25, { blesses: 1, moral: -3 }, 'Un débris entaille la jambe d\'un pêcheur.')]),
@@ -43,7 +52,9 @@ export const dilemmes = [
   },
   {
     id: 'radeau-pille', image: 'radeau', titre: 'Un radeau chargé',
-    description: 'Une famille endormie dérive sur un radeau couvert de provisions.',
+    description: 'Une famille dort sur un radeau couvert de provisions.',
+    replique: 'Je ne regarde pas. Si, un peu.',
+    courts: ['Les voler', 'Troquer'],
     choix: [
       choix('Les voler pendant leur sommeil', { vivres: [9, 13], moral: -5 },
         [risque(0.25, { blesses: [1, 2] }, 'Ils se réveillent et se défendent.')], true),
@@ -52,17 +63,21 @@ export const dilemmes = [
   },
   {
     id: 'bouteille', image: 'fumee', titre: 'Une fumée sur un récif',
-    description: 'Un filet de fumée monte d\'un récif. Le détour est dangereux.',
+    description: 'Une fumée monte d\'un récif. Le détour est dangereux.',
+    replique: 'Il y a des feux qui invitent. Et les autres.',
+    courts: ['Approcher', 'Garder le cap'],
     choix: [
       choix('Approcher pour secourir', { moral: 5 },
-        [risque(0.7, { recrues: 1, vivres: 3 }, 'Un rescapé vous rejoint avec ses réserves.'),
+        [risque(0.7, { recrues: 1, vivres: 3 }, 'Quelqu\'un vous rejoint avec des réserves.'),
           risque(0.2, { vivres: -4 }, 'Le radeau heurte le récif et perd des provisions.')]),
       choix('Garder le cap', { moral: -3, vivres: 1 }),
     ],
   },
   {
     id: 'tonneau', image: 'tonneau', titre: 'Un tonneau scellé',
-    description: 'Un gros tonneau cogne contre le radeau. Son odeur est étrange.',
+    description: 'Un tonneau scellé cogne contre le radeau. Son odeur est étrange.',
+    replique: 'Millésime inconnu. Très inconnu.',
+    courts: ['Goûter', 'Garder le bois'],
     choix: [
       choix('L\'ouvrir et goûter', { vivres: [6, 10] },
         [risque(0.3, { moral: -6 }, 'La nourriture a tourné. Toute l\'équipe est écœurée.')]),
@@ -71,7 +86,9 @@ export const dilemmes = [
   },
   {
     id: 'dispute', image: 'bord', titre: 'Une dispute à bord',
-    description: 'Deux équipiers s\'accusent d\'avoir volé des vivres. Tous attendent votre décision.',
+    description: 'Deux équipiers s\'accusent d\'avoir volé des vivres. Tous vous regardent.',
+    replique: 'Le voleur, c\'est peut-être moi.',
+    courts: ['Offrir un repas', 'Punir'],
     choix: [
       choix('Partager un repas pour apaiser', { vivres: -3, moral: 7 }),
       choix('Punir et reprendre leurs rations', { vivres: 3, moral: -4 }),
@@ -79,15 +96,19 @@ export const dilemmes = [
   },
   {
     id: 'medecin-isole', image: 'radeau', titre: 'Un radeau à croix rouge',
-    description: 'Un soignant épuisé garde une caisse de médicaments. Il demande à manger.',
+    description: 'Quelqu\'un garde une caisse de médicaments, et meurt de faim à côté.',
+    replique: 'La croix est rouge. Le diplôme a coulé.',
+    courts: ['Troquer des vivres', 'Faire monter'],
     choix: [
-      choix('Échanger des vivres contre ses soins', { vivres: -3, medicaments: 2 }),
-      choix('Lui offrir une place à bord', { recrues: 1, moral: 2 }),
+      choix('Échanger des vivres contre la caisse', { vivres: -3, medicaments: 2 }),
+      choix('Offrir une place à bord', { recrues: 1, moral: 2 }),
     ],
   },
   {
     id: 'canot-militaire', image: 'canot', titre: 'Un canot militaire',
     description: 'Un canot vide dérive. Des coffres métalliques sont fixés au fond.',
+    replique: 'L\'armée a pensé à tout, sauf à rester.',
+    courts: ['Forcer les coffres', 'Prendre les bâches'],
     choix: [
       choix('Forcer les coffres', { armes: 1, vivres: [6, 8] },
         [risque(0.2, { blesses: 1 }, 'Un coffre piégé blesse un équipier.')]),
@@ -96,7 +117,9 @@ export const dilemmes = [
   },
   {
     id: 'cloche-musee', image: 'epave', titre: 'Les caisses d\'un musée',
-    description: 'Des caisses marquées d\'un musée flottent, mêlées à des sacs de grain.',
+    description: 'Des caisses de musée flottent, mêlées à des sacs de grain.',
+    replique: 'La culture flotte mal. Le grain aussi.',
+    courts: ['Sauver les objets', 'Prendre le grain'],
     choix: [
       choix('Sauver les objets du passé', { artefacts: 1, moral: 5 }),
       choix('Ne prendre que le grain', { vivres: [5, 8], moral: -2 }),
@@ -104,7 +127,9 @@ export const dilemmes = [
   },
   {
     id: 'enfant-bouee', image: 'personne', titre: 'Une voix dans la brume',
-    description: 'Quelqu\'un appelle au secours. La brume cache des rochers.',
+    description: 'Une voix appelle dans la brume. La brume cache des rochers.',
+    replique: '',
+    courts: ['Ramer vers elle', 'Lancer un sac'],
     choix: [
       choix('Ramer vers la voix', { moral: 3 },
         [risque(0.7, { recrues: 1, moral: 3, vivres: 3 }, 'Vous hissez la personne à bord, avec son sac.'), risque(0.25, { blesses: 1 }, 'Le radeau heurte un rocher.')]),
@@ -114,6 +139,8 @@ export const dilemmes = [
   {
     id: 'oiseaux', image: 'oiseaux', titre: 'Une nuée d\'oiseaux',
     description: 'Des centaines d\'oiseaux nichent sur une charpente à la dérive.',
+    replique: 'Des cousins. Je préfère ne rien voir.',
+    courts: ['Grimper aux nids', 'Pêcher dessous'],
     choix: [
       choix('Grimper prendre les œufs', { vivres: [6, 10] },
         [risque(0.25, { blesses: 1 }, 'La charpente casse sous un grimpeur.')]),
@@ -122,7 +149,9 @@ export const dilemmes = [
   },
   {
     id: 'marchand', image: 'troc', titre: 'Le marchand des flots',
-    description: 'Un homme propose du troc depuis sa barque chargée.',
+    description: 'Un marchand vous propose du troc depuis sa barque chargée.',
+    replique: 'Ni reprise, ni échange, ni terre ferme.',
+    courts: ['Vendre un outil', 'Acheter un remède'],
     choix: [
       choix('Céder un outil contre des vivres', { outils: -1, vivres: [6, 9] }),
       choix('Payer en vivres un remède', { vivres: -2, medicaments: 1 }),
@@ -131,6 +160,8 @@ export const dilemmes = [
   {
     id: 'meduses', image: 'poissons', titre: 'Un tapis de méduses',
     description: 'La mer est couverte de méduses. Dessous, des poissons se cachent.',
+    replique: 'La soupe est servie, avec piquants.',
+    courts: ['Pêcher au milieu', 'Contourner'],
     choix: [
       choix('Pêcher au milieu des méduses', { vivres: [7, 11] },
         [risque(0.35, { malades: 1, moral: -2 }, 'Des piqûres rendent un pêcheur malade.')]),
@@ -140,6 +171,8 @@ export const dilemmes = [
   {
     id: 'pirates', image: 'voile', titre: 'Une voile noire',
     description: 'Un bateau armé barre votre route. Leur chef réclame un tribut.',
+    replique: 'Un péage en pleine mer. Ils osent tout.',
+    courts: ['Payer', 'Résister'],
     choix: [
       choix('Payer le passage', { vivres: -4, moral: -2 }),
       choix('Résister', { armes: 1, vivres: [4, 7] },
@@ -148,7 +181,9 @@ export const dilemmes = [
   },
   {
     id: 'chanson', image: 'bord', titre: 'Le moral en berne',
-    description: 'La nuit dernière, personne n\'a parlé. Vous sentez l\'équipage flancher.',
+    description: 'Cette nuit, personne n\'a parlé. L\'équipage flanche.',
+    replique: 'Je peux chanter. Vous ne voulez pas.',
+    courts: ['Faire un festin', 'Au travail'],
     choix: [
       choix('Organiser une veillée avec un festin', { vivres: -3, moral: 10 }),
       choix('Mettre chacun au travail', { vivres: [2, 3], moral: -3 }),
@@ -157,6 +192,8 @@ export const dilemmes = [
   {
     id: 'maison-flottante', image: 'maison', titre: 'Une maison flottante',
     description: 'Une maison entière flotte, penchée. La porte bat au vent.',
+    replique: 'Vue sur mer, faibles charges.',
+    courts: ['Entrer', 'Prendre le bois'],
     choix: [
       choix('Entrer par la porte', { vivres: [6, 9] },
         [risque(0.2, { blesses: 1, moral: -3 }, 'Le plancher bascule.'), risque(0.2, { medicaments: 1 }, 'Une pharmacie de salle de bains est intacte.')]),
@@ -166,6 +203,8 @@ export const dilemmes = [
   {
     id: 'chien', image: 'animal', titre: 'Un chien sur un toit',
     description: 'Un chien maigre gémit sur un bout de toiture.',
+    replique: 'Un concurrent sérieux pour les restes.',
+    courts: ['L\'adopter', 'Fouiller dessous'],
     choix: [
       choix('L\'adopter et le nourrir', { vivres: -2, moral: 9 }),
       choix('Fouiller le grenier sous le toit', { vivres: [2, 4], moral: -4 }),
@@ -174,6 +213,8 @@ export const dilemmes = [
   {
     id: 'fiole', image: 'tonneau', titre: 'Une caisse de fioles',
     description: 'Des fioles sans étiquette flottent dans une caisse ouverte.',
+    replique: 'La notice a dû couler la première.',
+    courts: ['Faire essayer', 'Garder le verre'],
     choix: [
       choix('Les faire essayer par un volontaire', {},
         [risque(0.6, { medicaments: 2 }, 'Ce sont bien des médicaments.'), risque(0.4, { malades: 1, moral: -3 }, 'Le volontaire est pris de fièvre.')]),
@@ -181,16 +222,20 @@ export const dilemmes = [
     ],
   },
   {
-    id: 'blesse-inconnu', image: 'personne', titre: 'Un inconnu blessé',
-    description: 'Un homme blessé serre un sac contre lui sur une planche.',
+    id: 'blesse-inconnu', image: 'personne', titre: 'Un sac et des bandages',
+    description: 'Sur une planche, une silhouette blessée serre un sac.',
+    replique: '',
+    courts: ['Soigner', 'Prendre le sac'],
     choix: [
-      choix('Le soigner et l\'embarquer', { recrues: 1, vivres: -1, moral: 4 }),
-      choix('Lui arracher son sac', { vivres: [6, 9], moral: -6 }, [], true),
+      choix('Soigner et embarquer', { recrues: 1, vivres: -1, moral: 4 }),
+      choix('Arracher le sac', { vivres: [6, 9], moral: -6 }, [], true),
     ],
   },
   {
     id: 'statue', image: 'statue', titre: 'Une statue à fleur d\'eau',
-    description: 'Seule la tête d\'une grande statue dépasse. Un coffret est scellé à son pied.',
+    description: 'La tête d\'une statue dépasse. Un coffret est scellé à son pied.',
+    replique: 'Un grand homme. Surtout profond.',
+    courts: ['Plonger', 'Poser des nasses'],
     choix: [
       choix('Plonger chercher le coffret', { artefacts: 1, moral: 4, vivres: [4, 6] },
         [risque(0.3, { blesses: 1 }, 'Un plongeur se coupe sur le métal.')]),
@@ -199,7 +244,9 @@ export const dilemmes = [
   },
   {
     id: 'orage-loin', image: 'fumee', titre: 'Un entrepôt en feu',
-    description: 'Un entrepôt brûle sur un îlot. Une partie n\'est pas encore atteinte.',
+    description: 'Un entrepôt brûle sur un îlot. Une partie tient encore.',
+    replique: 'Le feu au milieu de l\'eau. Bravo.',
+    courts: ['Sauver le stock', 'Attendre'],
     choix: [
       choix('Sauver ce qui peut l\'être', { vivres: [8, 12] },
         [risque(0.35, { blesses: [1, 2], moral: -3 }, 'Le toit s\'effondre.')]),
@@ -207,11 +254,13 @@ export const dilemmes = [
     ],
   },
   {
-    id: 'cartographe', image: 'voile', titre: 'La cartographe',
-    description: 'Une femme seule, avec des cartes, propose de partager son savoir contre un repas.',
+    id: 'cartographe', image: 'voile', titre: 'Des cartes marines',
+    description: 'Quelqu\'un brandit des cartes marines et réclame un repas.',
+    replique: 'Des cartes de la terre. Charmant souvenir.',
+    courts: ['Partager un repas', 'Faire monter'],
     choix: [
-      choix('Partager un repas avec elle', { vivres: -2, moral: 5, artefacts: 1 }),
-      choix('La prendre à bord avec ses cartes', { recrues: 1, vivres: -1 }),
+      choix('Partager un repas contre les cartes', { vivres: -2, moral: 5, artefacts: 1 }),
+      choix('Prendre à bord, cartes comprises', { recrues: 1, vivres: -1 }),
     ],
   },
 ];

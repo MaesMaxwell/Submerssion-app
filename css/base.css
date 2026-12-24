@@ -1,43 +1,30 @@
-/* Mise en page : colonne unique, bandeau, zone qui défile, actions en bas. */
+/* Mise en page : une mer plein écran, le HUD en haut, la carte en bas. */
 *, *::before, *::after { box-sizing: border-box; }
-
-html, body { margin: 0; height: 100%; }
-
-body {
-  background: var(--fond);
-  color: var(--texte);
-  font-family: var(--police);
-  font-size: var(--texte-base);
-  line-height: var(--interligne);
-}
-
-#app, .panneau {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  height: var(--hauteur-ecran);
-  max-width: var(--colonne);
-  margin: 0 auto;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-}
-
-.ecran { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.zone { flex: 1; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; padding: var(--espace-3) var(--espace-4); }
-.actions { display: flex; flex-direction: column; gap: var(--espace-2); padding: var(--espace-2) var(--espace-4); }
-
-h1, h2, h3, strong, .planche-titre, .action-libelle { font-family: var(--police-titre); }
-h1 { font-size: var(--texte-titre); line-height: var(--interligne-serre); margin: 0 0 var(--espace-2); }
-h2 { font-size: var(--texte-titre); margin: 0 0 var(--espace-3); }
-h3 { font-size: var(--texte-fort); margin: var(--espace-3) 0 var(--espace-2); }
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
+body { background: var(--mer-fond); color: var(--encre); font-family: var(--texte); font-size: var(--t16); line-height: 1.3; -webkit-user-select: none; user-select: none; }
+h1, h2, h3 { font-family: var(--titre); font-weight: 400; line-height: 1.15; }
+h2 { font-size: var(--t20); margin: 0 0 var(--p12); }
+h3 { font-size: var(--t16); margin: var(--p12) 0 var(--p8); }
 h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
-p { margin: 0 0 var(--espace-3); }
+p { margin: 0 0 var(--p8); }
 pre { white-space: pre-wrap; }
-:focus-visible { outline: var(--trait-fort) solid var(--accent); outline-offset: var(--trait-fort); }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+:focus-visible { outline: var(--p3) solid var(--cire); outline-offset: var(--p2); }
+
+#app { position: relative; max-width: var(--colonne); height: 100%; height: 100dvh; margin: 0 auto; overflow: hidden; }
+#scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.fatale { position: relative; height: 100%; overflow: auto; padding: var(--p16); background: var(--carte); }
+
+/* Panneaux : par-dessus le jeu. */
+.panneau { position: fixed; z-index: 20; inset: 0; display: flex; flex-direction: column; max-width: var(--colonne); height: var(--haut-panneau); margin: 0 auto; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--carte); }
+.panneau .zone { flex: 1; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; padding: var(--p12) var(--p16); }
+.panneau > .actions { display: flex; flex-direction: column; gap: var(--p8); padding: var(--p8) var(--p16); }
+
+@font-face { font-family: "Alfa Slab One"; font-weight: 400; font-display: swap; src: url("../polices/alfa-slab-one-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible"; font-weight: 400; font-display: swap; src: url("../polices/atkinson-hyperlegible-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible"; font-weight: 400; font-style: italic; font-display: swap; src: url("../polices/atkinson-hyperlegible-latin-400-italic.woff2") format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible"; font-weight: 700; font-display: swap; src: url("../polices/atkinson-hyperlegible-latin-700-normal.woff2") format("woff2"); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
-
-/* Barlow Semi Condensed, SIL OFL 1.1 (polices/LICENCE.txt) ; repli système si absente. */
-@font-face { font-family: "Barlow Semi Condensed"; font-weight: 600; font-display: swap; src: url("../polices/barlow-semi-condensed-latin-600-normal.woff2") format("woff2"); }
-@font-face { font-family: "Barlow Semi Condensed"; font-weight: 700; font-display: swap; src: url("../polices/barlow-semi-condensed-latin-700-normal.woff2") format("woff2"); }

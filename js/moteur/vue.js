@@ -105,8 +105,46 @@ function apercu(choix, affichage) {
 }
 
 const action = (a, libelle, extra = {}) => ({
-  action: a, libelle, duree: '', sur: [], risques: [], note: '', inconnu: false, ...extra,
+  action: a, libelle, court: libelle, duree: '', sur: [], risques: [], note: '', inconnu: false, prevu: {}, ...extra,
 });
+
+/** Réplique de la Mouette, en rotation sur un compteur : aucun tirage du moteur. */
+const mouette = (contenu, genre, n) => {
+  const liste = contenu.textes.mouette?.[genre];
+  return liste?.length ? liste[Math.max(0, n) % liste.length] : '';
+};
+
+/** Décalage propre à la partie, pour que deux parties ne débutent pas pareil. */
+const decalage = (etat) => Math.abs(etat.graine | 0) % 997;
+
+/** Une tombe par disparu : nom, cause et épitaphe (toujours sobre pour un enfant). */
+function tombes(etat, contenu) {
+  const CAUSES = {
+    famine: 'De faim', maladie: 'De maladie', noyade: 'Noyade en mer',
+    accident: 'Accident', cannibalisme: 'Sacrifice, sur votre ordre',
+  };
+  return Object.entries(etat.causes ?? {}).map(([id, cause], rang) => {
+    const f = fiche(contenu, id);
+    const enfant = f?.age === 'enfant';
+    const liste = contenu.textes.epitaphes?.[enfant ? 'enfant' : cause] ?? [];
+    return {
+      id, nom: f?.nom ?? id, enfant,
+      // Tournures sans accord de genre pour un enfant.
+      cause: enfant ? '' : CAUSES[cause] ?? '',
+      epitaphe: liste.length ? liste[(decalage(etat) + rang) % liste.length] : '',
+    };
+  });
+}
+
+/**
+ * Variations certaines annoncées par le HUD pendant le glisser. Seulement quand
+ * les effets sont chiffrés, et jamais pour un intervalle ni un risque.
+ */
+function variations(choix, affichage) {
+  if (affichage !== 'chiffres') return {};
+  const exact = (v) => (Number.isFinite(v) ? v : 0);
+  return { vivres: exact(choix.effets.vivres), moral: exact(choix.effets.moral), equipage: exact(choix.effets.recrues) };
+}
 
 // --- Indicateurs ---
 
@@ -203,13 +241,15 @@ function planification(etat, contenu) {
       { icone: ile.danger ? 'attention' : 'ok', texte: libelleDanger, ton: ile.danger ? 'mauvais' : 'bon' },
     ],
     textes: [ile.description],
+    replique: mouette(contenu, 'planification', decalage(etat) + etat.compteurs.explorations + etat.ilesAtteintes),
     actions: [
       action({ type: 'EXPLORER' }, 'Fouiller l\'île', {
-        duree: '1 jour',
+        court: 'Fouiller', duree: '1 jour', prevu: { jours: -1 },
         sur: [effet('vivres', min === max ? `+${min} vivres` : `+${min} à ${max} vivres`, 'bon')],
         risques: ile.danger > 0 ? [{ chance: chances(ile.danger), effets: [effet('blesse', 'accident', 'mauvais')] }] : [],
       }),
       action({ type: 'TRAVERSER' }, 'Prendre la mer', {
+        prevu: { jours: -jours, vivres: -Math.min(etat.vivres, n * jours) },
         duree: `environ ${pluriel(jours, 'jour')}`,
         sur: [
           effet('vivres', `−${pluriel(n * jours, 'vivre')} environ`, 'mauvais'),
@@ -254,6 +294,7 @@ function soins(etat, contenu) {
     titre: 'Soigner avant la nuit',
     textes: [`Médicaments : ${meds}. Un médicament guérit une personne.`],
     soins: {
+      repas: annonceRepas(etat, contenu),
       personnes: etat.equipage.filter((m) => m.estBlesse || m.estMalade).map((m) => ({
         id: m.id, nom: fiche(contenu, m.id).nom, etat: etatDe(m), possible: meds > 0,
       })),
@@ -270,11 +311,12 @@ function corps(etat, contenu) {
   const n = etat.nuit?.corps ?? 0;
   const manque = besoin(etat, contenu) - etat.vivres;
   return {
+    grave: true,
     titre: 'La faim',
     textes: [`Il manque ${pluriel(manque, 'vivre')} pour ce soir. ${n > 1 ? `${n} personnes sont mortes` : 'Une personne est morte'} de maladie cette nuit.`],
     actions: [
       action({ type: 'CORPS', accepter: false }, n > 1 ? 'Leur donner une sépulture en mer' : 'Lui donner une sépulture en mer',
-        { sur: [effet('moral', 'moral en hausse', 'bon')] }),
+        { court: 'Sépulture en mer', sur: [effet('moral', 'moral en hausse', 'bon')] }),
       action({ type: 'CORPS', accepter: true }, n > 1 ? 'Manger les corps' : 'Manger le corps', {
         sur: [effet('vivres', `+${pluriel(REGLES.vivresParCorps * n, 'vivre')}`, 'bon'),
           effet('moral', 'le moral chute', 'mauvais'), effet('attention', 'risque de maladie en hausse', 'mauvais')],
@@ -287,6 +329,11 @@ function corps(etat, contenu) {
 function sacrifices(etat, contenu) {
   const manque = besoin(etat, contenu) - etat.vivres;
   return {
+    grave: true,
+    // Victimes déjà tirées par le moteur, dans l'ordre où elles seraient sacrifiées.
+    victimes: (etat.nuit?.victimes ?? []).map((id) => ({
+      id, nom: fiche(contenu, id).nom, enfant: fiche(contenu, id).age === 'enfant',
+    })),
     titre: 'La faim',
     textes: [`Il manque ${pluriel(manque, 'vivre')}. Des armes sont à bord et plus personne n'a d'espoir.`,
       'Vous pouvez tuer des membres de l\'équipage pour nourrir les autres. C\'est irréversible.'],
@@ -320,6 +367,9 @@ function equipe(etat, contenu) {
     return {
       id: m.id,
       nom: f.nom,
+      enfant: f.age === 'enfant',
+      rang: f.rang,
+      motRecrue: contenu.textes.motsRecrues?.[m.id] ?? '',
       talent: aUnTalent(f) ? noms[f.talent] ?? f.talent : '',
       talentEffet: aUnTalent(f) ? `${noms[f.talent] ?? f.talent} : ${effets[f.talent]}.` : 'Pas de talent particulier.',
       etat: etatDe(m),
@@ -390,9 +440,10 @@ function fin(etat) {
   let titre = 'La mer a tout recouvert';
   let cause = `Vos ${etat.joursTotal} jours sont écoulés à ${pluriel(reste, 'étape')} du refuge.`;
   if (victoire) {
-    const avance = etat.joursTotal - etat.jour;
+    // Même compte que la jauge « jours restants » au moment d'accoster.
+    const restants = etat.joursTotal - etat.jour + 1;
     titre = 'Le refuge !';
-    cause = `Vous sauvez ${pluriel(survivants, 'personne')}, ${avance > 0 ? `avec ${pluriel(avance, 'jour')} d'avance` : 'le tout dernier jour'}.`;
+    cause = `Vous sauvez ${pluriel(survivants, 'personne')}, ${restants > 1 ? `avec encore ${pluriel(restants, 'jour')} devant vous` : 'le tout dernier jour'}.`;
   } else if (motif === 'population') {
     titre = 'Plus personne à bord';
     const morts = [['La faim a', c.famine], ['La maladie a', c.maladie], ['Les accidents et les noyades ont', c.accident]]
@@ -435,7 +486,10 @@ function resultats(etat, contenu) {
     ['famine', 'Morts de faim'], ['maladie', 'Morts de maladie'], ['noyade', 'Disparus en mer'],
     ['accident', 'Morts par accident'], ['cannibalisme', 'Sacrifiés'],
   ];
+  // Vivres perdus en route : le total seul peut monter et masquer la perte.
+  const pertes = (etat.ecran.lignes ?? []).reduce((s, l) => s + Number(/Vivres (?:perdus|en moins) : (\d+)/.exec(l.texte)?.[1] ?? 0), 0);
   return {
+    pertes,
     deuils: causes.map(([cle, titre]) => ({ titre, noms: noms((b.morts ?? []).filter((id) => etat.causes?.[id] === cle)) }))
       .filter((d) => d.noms.length),
     changements: [
@@ -461,6 +515,7 @@ function contenuEcran(etat, contenu) {
           { icone: 'vivres', titre: 'Chaque soir, on mange.', detail: `Environ ${pluriel(n, 'vivre')} par soir. Sans vivres, des gens meurent.` },
           { icone: 'jours', titre: 'Sur une île, choisissez.', detail: 'Fouiller rapporte des vivres mais coûte un jour. Prendre la mer vous rapproche du refuge.' },
         ],
+        replique: mouette(contenu, 'prologue', 0),
         actions: [action({ type: 'CONTINUER' }, 'Larguer les amarres')],
       };
     case 'planification':
@@ -473,11 +528,14 @@ function contenuEcran(etat, contenu) {
       return sacrifices(etat, contenu);
     case 'apparition': {
       const { apparitions } = contenu.textes;
-      const [titre, phrase] = apparitions[Math.max(0, etat.compteurs.apparitions - 1) % apparitions.length];
+      const rang = (decalage(etat) + Math.max(0, etat.compteurs.apparitions - 1)) % apparitions.length;
+      const [titre, phrase] = apparitions[rang];
       return {
+        art: `loin:${rang % 6}`,
         surtitre: `Jour ${etat.jour} · en mer`,
         titre,
         textes: [phrase],
+        replique: mouette(contenu, 'apparition', decalage(etat) + etat.compteurs.apparitions),
         actions: [
           action({ type: 'APPROCHER' }, 'Aller voir', { note: 'Souvent des vivres ou des compagnons à gagner. Parfois un risque. Vous verrez avant de choisir.' }),
           action({ type: 'IGNORER' }, 'Garder le cap', { note: 'Rien ne change.' }),
@@ -491,7 +549,10 @@ function contenuEcran(etat, contenu) {
         surtitre: 'En mer · une décision',
         titre: d.titre,
         textes: [d.description],
-        actions: d.choix.map((c, i) => action({ type: 'CHOISIR', choix: i }, c.libelle, apercu(c, affichage))),
+        replique: d.replique ?? '',
+        art: d.id,
+        actions: d.choix.map((c, i) => action({ type: 'CHOISIR', choix: i }, c.libelle,
+          { ...apercu(c, affichage), court: d.courts?.[i] ?? c.libelle, prevu: variations(c, affichage) })),
       };
     }
     case 'rapport': {
@@ -572,6 +633,10 @@ export function construireVue(etat, contenu) {
       equipage: etat.equipage.length,
       niveau: niveauEau,
       image: etat.ecran.type === 'dilemme' ? dilemmeParId(contenu, etat.ecran.id)?.image ?? null : null,
+      ileId: etat.lieu === 'ile' ? etat.ileActuelle : null,
+      ileNom: etat.lieu === 'ile' ? ileParId(contenu, etat.ileActuelle)?.nom ?? '' : '',
+      destination: destination ? { id: destination.id, nom: destination.nom, decor: destination.decor ?? 'rocher' } : null,
+      passagers: etat.equipage.map((m) => m.id),
     },
     ecran: {
       type: etat.ecran.type,
@@ -579,11 +644,14 @@ export function construireVue(etat, contenu) {
       changements: [], morts: [], arrivants: [], fin: null,
       lignes,
       deuils: [], soins: null, sacrifices: null, aSoigner: aSoigner(etat),
+      grave: false, replique: '', art: null, victimes: [], pertes: 0,
       aides: (etat.ecran.nouveautes ?? []).map((cle) => contenu.textes.aides[cle]).filter(Boolean),
       ...contenuEcran(etat, contenu),
     },
     equipe: equipe(etat, contenu),
+    tombes: tombes(etat, contenu),
     savoirs: vueSavoirs(etat.profil, contenu),
     journal: etat.journal.map(reformuler),
+    phrases: contenu.textes.joursQuiPassent ?? [],
   };
 }

@@ -1,14 +1,11 @@
-/* Petit téléphone : situation et chiffres d'abord, la scène passe sous le texte des décisions.
-   Chargée par index.html avec la condition de hauteur : aucune taille en dur ici. */
-.zone { display: flex; flex-direction: column; padding-block: var(--espace-1); }
-.zone > * { flex: none; }
-.regles li { padding-block: var(--espace-1); }
-.planche { padding-block: var(--espace-1); gap: 0; }
-.actions { gap: var(--espace-1); padding-block: var(--espace-1); }
-.surtitre { margin: 0; }
-h1 { margin-bottom: var(--espace-1); }
-.scene { margin-top: 0; }
-#app:is([data-ecran="planification"], [data-ecran="dilemme"], [data-ecran="rapport"], [data-ecran="fin"], [data-ecran="prologue"]) .zone > .scene {
-  order: 1;
-  margin: var(--espace-2) calc(-1 * var(--espace-4)) 0;
-}
+/* Petit téléphone (moins de 700 px de haut) : la réplique s'efface, le texte reste entier. */
+.carte:not(.page) .mouette { display: none; }
+.carte h1 { font-size: var(--t18); }
+.recit { font-size: var(--t14); }
+.interieur { padding: var(--p6) var(--p6) var(--p4); }
+#zone { left: var(--p18); right: var(--p18); }
+.carte.fete .interieur > .art { min-height: var(--p88); }
+.carte.fete h1 { font-size: var(--t24); }
+#annonce b { font-size: var(--t34); }
+.page h1 { font-size: var(--t24); }
+.page .action { min-height: var(--p44); padding-block: var(--p2); }

@@ -14,6 +14,8 @@ const MINIMUMS = {
 };
 const MAX_DESCRIPTION = 220;
 const MAX_BOUTON = 45;
+const MAX_COURT = 18;
+const EPITAPHES = ['noyade', 'accident', 'maladie', 'famine', 'cannibalisme', 'enfant'];
 const AGES = ['enfant', 'jeune', 'adulte', 'vieux'];
 const RANGS = ['D', 'C', 'B', 'A', 'S', 'SS'];
 const TALENTS = ['Marin', 'Navigateur', 'Medecin', 'Explorateur', 'Cuisinier', 'Pecheur', 'Ingenieur',
@@ -99,6 +101,8 @@ function verifierDilemme(d, signaler) {
   textesRequis(d, ['titre', 'description'], signaler);
   longueur(d.description, MAX_DESCRIPTION, 'description', signaler);
   if (d.image !== undefined && !IMAGES.includes(d.image)) signaler('image inconnue');
+  if (!Array.isArray(d.courts) || d.courts.length !== 2 || !d.courts.every(estTexte)) signaler('« courts » : deux verbes attendus');
+  else d.courts.forEach((v) => longueur(v, MAX_COURT, 'verbe court', signaler));
   if (!Array.isArray(d.choix) || d.choix.length !== 2) return signaler('il faut exactement deux choix');
   d.choix.forEach((c, i) => {
     const s = (m) => signaler(`choix ${i + 1} : ${m}`);
@@ -211,12 +215,28 @@ export function validerContenu(donnees) {
         }
       });
       if (!estObjet(t.aides)) erreurs.push('textes.js : « aides » manquant');
+      const phrases = (v) => Array.isArray(v) && v.length > 0 && v.every(estTexte);
+      if (!phrases(t.joursQuiPassent)) erreurs.push('textes.js : « joursQuiPassent » doit être une liste de phrases');
+      for (const genre of ['planification', 'apparition']) {
+        if (!phrases(t.mouette?.[genre])) erreurs.push(`textes.js : « mouette.${genre} » manquant`);
+      }
+      for (const cause of EPITAPHES) {
+        if (!phrases(t.epitaphes?.[cause])) erreurs.push(`textes.js : « epitaphes.${cause} » manquant`);
+      }
+      // Un nom et un mot d'arrivée pour chaque équipier.
+      for (const famille of ['noms', 'motsRecrues']) {
+        for (const e of Array.isArray(donnees.equipiers) ? donnees.equipiers : []) {
+          if (!estTexte(t[famille]?.[e?.id])) erreurs.push(`textes.js : « ${famille}.${e?.id} » manquant`);
+        }
+      }
       for (const [famille, cles] of Object.entries(TEXTES_REQUIS)) {
         for (const cle of cles) {
           if (!estTexte(t[famille][cle])) erreurs.push(`textes.js : « ${famille}.${cle} » manquant`);
         }
       }
     }
+    const images = donnees.images ?? {};
+    if (!estObjet(images) || !Object.values(images).every(estTexte)) erreurs.push('images.js : chaque clé doit désigner un fichier');
     return erreurs.length ? echec(erreurs.join('\n')) : ok(donnees);
   } catch (erreur) {
     logErreur('contenu.valider', 'validation impossible', null, erreur);
