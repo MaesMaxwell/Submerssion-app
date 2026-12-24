@@ -1,0 +1,9 @@
+/* Texte très agrandi ou écran très bas : toute la page défile, rien n'est écrasé ni perdu.
+   Chargée par index.html avec la condition de hauteur (en em, donc liée à la taille du texte). */
+html, body { height: auto; }
+#app { height: auto; min-height: var(--hauteur-ecran); }
+.ecran { min-height: auto; }
+.zone { flex: none; overflow: visible; }
+.panneau { overflow-y: auto; }
+.tuiles { grid-template-columns: repeat(auto-fit, minmax(var(--jauge), 1fr)); }
+.barre { flex-wrap: wrap; }

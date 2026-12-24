@@ -1,0 +1,43 @@
+/* Mise en page : colonne unique, bandeau, zone qui défile, actions en bas. */
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { margin: 0; height: 100%; }
+
+body {
+  background: var(--fond);
+  color: var(--texte);
+  font-family: var(--police);
+  font-size: var(--texte-base);
+  line-height: var(--interligne);
+}
+
+#app, .panneau {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  height: var(--hauteur-ecran);
+  max-width: var(--colonne);
+  margin: 0 auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.ecran { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.zone { flex: 1; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; padding: var(--espace-3) var(--espace-4); }
+.actions { display: flex; flex-direction: column; gap: var(--espace-2); padding: var(--espace-2) var(--espace-4); }
+
+h1, h2, h3, strong, .planche-titre, .action-libelle { font-family: var(--police-titre); }
+h1 { font-size: var(--texte-titre); line-height: var(--interligne-serre); margin: 0 0 var(--espace-2); }
+h2 { font-size: var(--texte-titre); margin: 0 0 var(--espace-3); }
+h3 { font-size: var(--texte-fort); margin: var(--espace-3) 0 var(--espace-2); }
+h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
+p { margin: 0 0 var(--espace-3); }
+pre { white-space: pre-wrap; }
+:focus-visible { outline: var(--trait-fort) solid var(--accent); outline-offset: var(--trait-fort); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Barlow Semi Condensed, SIL OFL 1.1 (polices/LICENCE.txt) ; repli système si absente. */
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 600; font-display: swap; src: url("../polices/barlow-semi-condensed-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 700; font-display: swap; src: url("../polices/barlow-semi-condensed-latin-700-normal.woff2") format("woff2"); }

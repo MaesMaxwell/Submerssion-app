@@ -1,0 +1,14 @@
+/* Petit téléphone : situation et chiffres d'abord, la scène passe sous le texte des décisions.
+   Chargée par index.html avec la condition de hauteur : aucune taille en dur ici. */
+.zone { display: flex; flex-direction: column; padding-block: var(--espace-1); }
+.zone > * { flex: none; }
+.regles li { padding-block: var(--espace-1); }
+.planche { padding-block: var(--espace-1); gap: 0; }
+.actions { gap: var(--espace-1); padding-block: var(--espace-1); }
+.surtitre { margin: 0; }
+h1 { margin-bottom: var(--espace-1); }
+.scene { margin-top: 0; }
+#app:is([data-ecran="planification"], [data-ecran="dilemme"], [data-ecran="rapport"], [data-ecran="fin"], [data-ecran="prologue"]) .zone > .scene {
+  order: 1;
+  margin: var(--espace-2) calc(-1 * var(--espace-4)) 0;
+}

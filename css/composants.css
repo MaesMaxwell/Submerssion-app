@@ -1,0 +1,200 @@
+/* Boutons, bandeau, planches, résultats, panneau et scène. */
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+.icone { width: var(--icone); height: var(--icone); flex: none; }
+
+/* Actions : objets peints et cloués, angles presque droits, bord bas épais. */
+.action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--toucher);
+  padding: var(--espace-2) var(--espace-3);
+  border: var(--trait-encre) solid var(--encre);
+  border-bottom-width: var(--relief);
+  border-radius: var(--rayon);
+  background: var(--surface-forte);
+  font-family: var(--police);
+}
+.action:active { border-bottom-width: var(--trait-encre); transform: translateY(var(--trait)); }
+.action-libelle { font-weight: var(--graisse-forte); font-size: var(--texte-fort); }
+.action-detail { font-size: var(--texte-petit); color: var(--texte-doux); }
+.action.principal { background: var(--accent); border-color: var(--encre); color: var(--accent-texte); }
+.action.principal .action-detail { color: var(--accent-texte); }
+.planche { align-items: stretch; text-align: left; gap: var(--espace-1); line-height: var(--interligne-serre); }
+.planche-titre { display: flex; justify-content: space-between; gap: var(--espace-2); font-size: var(--texte-fort); font-weight: var(--graisse-forte); }
+.conseille { color: var(--succes); font-size: var(--texte-petit); }
+.rangee { display: grid; grid-template-columns: var(--colonne-rangee) 1fr; gap: var(--espace-2); }
+.rangee-nom { display: flex; align-items: flex-start; gap: var(--espace-1); color: var(--texte-doux); }
+.rangee.risque .rangee-nom { color: var(--attention); }
+.rangee-effets { display: flex; flex-wrap: wrap; column-gap: var(--espace-3); row-gap: var(--espace-1); }
+.effet { display: inline-flex; align-items: flex-start; gap: var(--espace-1); }
+.effet.chance { color: var(--texte-doux); }
+.bon { color: var(--succes); }
+.mauvais { color: var(--danger); }
+.lien { min-height: var(--toucher); border: 0; background: none; text-decoration: underline; }
+
+.barre { display: flex; border-top: var(--trait-encre) solid var(--encre); }
+.barre button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espace-2);
+  min-height: var(--toucher);
+  border: 0;
+  background: transparent;
+}
+
+/* Bandeau : route, règle des jours, trois tuiles. */
+.bandeau { display: grid; grid-template-columns: 1fr 1.2fr; column-gap: var(--espace-3); background: var(--surface); padding: var(--espace-1) var(--espace-3); border-bottom: var(--trait-encre) solid var(--encre); }
+.trajet, .regle { border: 0; background: none; padding: 0; min-width: 0; min-height: var(--toucher); justify-content: center; }
+.trajet { display: flex; flex-direction: column; align-items: stretch; gap: var(--espace-1); line-height: var(--interligne-serre); }
+.route { position: relative; display: flex; align-items: center; justify-content: space-between; border-bottom: var(--trait-encre) solid var(--bordure); height: var(--espace-3); }
+.bouee, .radeau { width: var(--route-point); height: var(--route-point); border-radius: 50%; }
+.bouee { border: var(--trait-encre) solid var(--encre); background: var(--surface); transform: translateY(var(--espace-1)); }
+.bouee.passee { background: var(--encre); }
+.arrivee { display: flex; color: var(--bouee); }
+.radeau { position: absolute; bottom: 0; background: var(--bouee); border-radius: var(--rayon); width: var(--espace-4); transform: translate(-25%, 50%); }
+.reste { font-size: var(--texte-petit); white-space: nowrap; }
+.regle { display: flex; flex-direction: column; gap: var(--espace-1); margin: 0; }
+.crans { display: flex; gap: var(--trait); height: var(--cran-hauteur); }
+.cran { flex: 1; background: var(--cran-sec); border: var(--trait) solid var(--bordure); }
+.cran.noye { background: var(--eau); border-color: var(--eau); }
+.phrase { display: flex; justify-content: center; text-wrap: balance; gap: var(--espace-1); font-size: var(--texte-petit); line-height: var(--interligne-serre); }
+.regle.juste .phrase { color: var(--attention); }
+.regle.danger .phrase { color: var(--danger); font-weight: var(--graisse-forte); }
+.tuiles { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--espace-1); }
+.tuile { display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: var(--toucher); padding: var(--espace-1); border: var(--trait) solid var(--bordure); border-radius: var(--rayon); background: transparent; line-height: var(--interligne-serre); }
+.tuile-nom { display: flex; align-items: center; gap: var(--espace-1); font-size: var(--texte-petit); color: var(--texte-doux); }
+.tuile strong { font-size: var(--texte-titre); font-variant-numeric: tabular-nums; }
+.tuile-note { font-size: var(--texte-petit); }
+.tuile.juste { background: var(--attention-fond); }
+.tuile.danger { background: var(--danger-fond); }
+.tuile.change { animation: clignote var(--duree) ease-out 1; }
+@keyframes clignote { from { background: var(--ecume); } }
+
+/* Zone de lecture. */
+.surtitre { margin: var(--espace-2) 0 0; font-size: var(--texte-petit); color: var(--texte-doux); }
+.situation { display: flex; gap: var(--espace-2); margin: 0 0 var(--espace-1); padding: var(--espace-1) var(--espace-2); line-height: var(--interligne-serre); }
+.situation.ok { background: var(--succes-fond); }
+.situation.juste { background: var(--attention-fond); }
+.situation.danger { background: var(--danger-fond); }
+.etiquettes, .regles, .lignes { list-style: none; margin: 0 0 var(--espace-3); padding: 0; }
+.etiquettes { display: flex; flex-wrap: wrap; column-gap: var(--espace-4); margin-top: var(--espace-2); }
+.etiquettes li { display: flex; align-items: center; gap: var(--espace-1); }
+.regles { counter-reset: regle; }
+.regles li { display: flex; gap: var(--espace-3); padding: var(--espace-2) 0; border-top: var(--trait) solid var(--bordure); }
+.regles li::before { counter-increment: regle; content: counter(regle); font-family: var(--police-titre); font-weight: var(--graisse-forte); }
+.regles strong { display: block; }
+.resultats { display: flex; flex-wrap: wrap; margin: 0 0 var(--espace-2); border-block: var(--trait-encre) solid var(--encre); }
+.resultat { flex: 1; min-width: 0; padding: var(--espace-1); text-align: center; }
+.resultat dt { font-size: var(--texte-petit); color: var(--texte-doux); }
+.resultat dd { display: flex; flex-direction: column; margin: 0; line-height: var(--interligne-serre); }
+.resultat strong { font-size: var(--texte-chiffre); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.resultats.serres strong { font-size: var(--texte-fort); }
+.deuil { display: flex; gap: var(--espace-2); border: var(--trait-encre) solid var(--danger); padding: var(--espace-2); }
+.lignes li { padding: var(--espace-1) 0 var(--espace-1) var(--espace-6); position: relative; line-height: var(--interligne-serre); }
+.lignes li::before { content: "·"; position: absolute; left: var(--espace-2); font-weight: var(--graisse-forte); }
+.lignes li.bon::before { content: "+"; }
+.lignes li.mauvais::before { content: "!"; }
+.cause { font-size: var(--texte-fort); }
+.conseil { border: var(--trait-encre) solid var(--encre); border-radius: var(--rayon); padding: var(--espace-2) var(--espace-3); }
+.conseil strong { display: block; }
+.discret { color: var(--texte-doux); font-size: var(--texte-petit); }
+.entree h3 { display: flex; align-items: center; gap: var(--espace-2); }
+.message { margin: 0; padding: var(--espace-2) var(--espace-4); background: var(--danger); color: var(--accent-texte); }
+.fatale { padding: var(--espace-4); overflow: auto; }
+.panneau { position: fixed; inset: 0; background: var(--fond); }
+
+/* Planification et soir : la scène absorbe le manque de place avant que le texte soit coupé. */
+#app:is([data-ecran="planification"], [data-ecran="rapport"], [data-ecran="arrivee"], [data-ecran="bilanNuit"]) .zone { display: flex; flex-direction: column; }
+#app:is([data-ecran="planification"], [data-ecran="rapport"], [data-ecran="arrivee"], [data-ecran="bilanNuit"]) .zone > * { flex: none; }
+#app:is([data-ecran="planification"], [data-ecran="rapport"], [data-ecran="arrivee"], [data-ecran="bilanNuit"]) .zone > .scene { flex: 0 1 auto; min-height: var(--scene-min); }
+
+/* Scène : d'un bord à l'autre, ligne de sol en bas. */
+.scene { display: block; width: calc(100% + 2 * var(--espace-4)); height: var(--scene-hauteur); margin: calc(-1 * var(--espace-3)) calc(-1 * var(--espace-4)) var(--espace-2); border-bottom: var(--trait-encre) solid var(--encre); }
+#app[data-ecran="menu"] .zone { display: flex; flex-direction: column; justify-content: center; text-align: center; }
+#app[data-ecran="menu"] .zone > .scene { height: auto; flex: 1 0 var(--scene-menu); }
+#app[data-ecran="menu"] h1 { font-size: var(--texte-geant); }
+.scene-ciel { fill: var(--ciel); }
+.scene-astre { fill: var(--astre); }
+.terre { fill: var(--terre); }
+.roche { fill: var(--roche); }
+.metal { fill: var(--metal); }
+.feuillage { fill: var(--feuillage); }
+.fruit { fill: var(--astre); }
+.voile { fill: var(--bouee); }
+.maison { fill: var(--surface); stroke: var(--encre); }
+.encre { fill: var(--encre); }
+.bord { stroke: var(--encre); stroke-width: 1.5; }
+.serre { fill: var(--ecume); fill-opacity: 0.5; stroke: var(--encre); stroke-width: 2; }
+.poteau { fill: var(--surface); stroke: var(--encre); }
+/* Traits : après les remplissages pour les remplacer. */
+.trait { fill: none; stroke-width: 2; stroke-linecap: round; }
+.trait.encre { stroke: var(--encre); }
+.trait.feuillage { stroke: var(--feuillage); }
+.trait.metal { stroke: var(--metal); }
+.trait.roche { stroke: var(--roche); }
+.trait.fin { stroke-width: 1; }
+.trait.gros { stroke-width: 3; }
+.trait.tres-gros { stroke-width: 5; }
+.onde { fill: var(--eau); stroke: var(--ecume); stroke-width: 2; }
+.scene-eau {
+  transform: translateY(calc(var(--niveau-eau, 0) * var(--montee-max)));
+  transition: transform var(--duree) var(--courbe);
+}
+.houle { animation: houle var(--duree-houle) linear infinite; }
+.tangage { animation: tangage calc(var(--duree-houle) / 2) ease-in-out infinite alternate; }
+@keyframes houle { to { transform: translateX(calc(-1 * var(--pas-houle))); } }
+@keyframes tangage { from { transform: translateY(calc(-1 * var(--pas-tangage))); } to { transform: translateY(var(--pas-tangage)); } }
+[data-moment="nuit"] .scene-ciel { fill: var(--ciel-nuit); }
+[data-moment="nuit"] .scene-astre { fill: var(--astre-nuit); }
+
+/* Fin de partie : deux boutons côte à côte, la cause garde la place. */
+#app[data-ecran="fin"] .actions { flex-direction: row; }
+#app[data-ecran="fin"] .actions .action { flex: 1; }
+
+/* Explication d'une notion nouvelle : un encart de texte, pas un bouton. */
+.aide { margin: 0 0 var(--espace-2); padding: var(--espace-1) var(--espace-2); background: var(--surface); border-block: var(--trait-encre) solid var(--encre); line-height: var(--interligne-serre); }
+.a-soigner { display: flex; align-items: center; gap: var(--espace-2); margin: 0 0 var(--espace-2); line-height: var(--interligne-serre); }
+.a-soigner p { display: flex; flex: 1; gap: var(--espace-2); margin: 0; color: var(--danger); }
+.a-soigner .action { flex: none; }
+:is(.membre-gestes, .savoir) [aria-disabled="true"] { opacity: var(--opacite-inactif); }
+.duo { display: flex; gap: var(--espace-2); }
+.duo > * { flex: 1; }
+
+/* Barre du bas : cinq entrées, icône au-dessus du mot. */
+.barre button { position: relative; flex-direction: column; gap: 0; min-width: 0; padding: var(--espace-1) 0; font-size: var(--texte-petit); line-height: var(--interligne-serre); }
+.pastille { position: absolute; top: var(--espace-1); right: var(--espace-3); width: var(--route-point); height: var(--route-point); border-radius: 50%; background: var(--bouee); }
+
+/* Équipage. */
+.equipe, .soins, .savoirs { list-style: none; margin: 0; padding: 0; }
+.equipe li, .soins li, .savoirs li { border-top: var(--trait) solid var(--bordure); padding: var(--espace-1) 0; }
+.equipe summary { min-height: var(--toucher); cursor: pointer; line-height: var(--interligne-serre); }
+.membre-etat { display: flex; justify-content: space-between; gap: var(--espace-3); }
+.membre-etat > span { display: inline-flex; align-items: center; gap: var(--espace-1); }
+.jauge { display: inline-block; width: var(--jauge); height: var(--espace-2); border: var(--trait) solid var(--encre); }
+.jauge > span { display: block; height: 100%; background: var(--accent); }
+.membre-gestes { display: flex; gap: var(--espace-2); }
+.membre-gestes .action { flex: 1; }
+.retour { margin: 0 0 var(--espace-2); font-weight: var(--graisse-forte); }
+.retour:empty { display: none; }
+
+/* Soins et sacrifices. */
+.soins li { display: flex; align-items: center; justify-content: space-between; gap: var(--espace-2); }
+.soins li > span { display: flex; flex-direction: column; line-height: var(--interligne-serre); }
+.soins li span span { display: inline-flex; gap: var(--espace-1); }
+.compteur { display: flex; align-items: center; justify-content: center; gap: var(--espace-6); margin-bottom: var(--espace-3); }
+.pas { min-width: var(--toucher); font-size: var(--texte-titre); }
+.compte { font-size: var(--texte-geant); }
+.annonce { text-align: center; }
+
+/* Savoirs. */
+.savoir p { margin: 0 0 var(--espace-1); }
+.savoir-nom { display: flex; justify-content: space-between; gap: var(--espace-2); }
+.savoir .action { width: 100%; }
+.noeuds { display: inline-flex; align-items: center; gap: var(--espace-1); }
+.noeud { width: var(--route-point); height: var(--route-point); border: var(--trait-encre) solid var(--encre); border-radius: 50%; }
+.noeud.plein { background: var(--encre); }
+progress { width: 100%; }

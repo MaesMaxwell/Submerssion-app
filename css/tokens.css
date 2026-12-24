@@ -1,0 +1,126 @@
+/*
+ * Submerssion, identité « La ligne de crue ». Remplace web/css/tokens.css tel quel :
+ * tous les noms existants sont conservés, les nouveaux sont ajoutés en dessous.
+ * Seul fichier qui contient des couleurs, tailles et durées (ARCHI § 11).
+ */
+:root {
+  color-scheme: light;
+
+  /* Noms existants */
+  --fond: #e7ece8;
+  --surface: #fafbf9;
+  --surface-forte: #fafbf9;
+  --texte: #14231f;
+  --texte-doux: #48605a;
+  --accent: #14514d;          /* action principale */
+  --accent-texte: #ffffff;
+  --danger: #a3201b;
+  --succes: #1e6b34;
+  --bordure: #6f8880;
+  --ciel: #bfdcd8;
+  --ciel-nuit: #12282c;
+  --astre: #f2c230;
+  --astre-nuit: #dfe9e6;
+  --eau: #1c6b66;
+  --terre: #9a7446;
+  --voile: #fafbf9;
+
+  /* Ajouts : rôles */
+  --encre: #14231f;           /* traits des planches et graduations */
+  --bouee: #c2410c;           /* vous et votre destination, jamais une alerte */
+  --attention: #7a5200;
+  --attention-fond: #f8e7b0;
+  --danger-fond: #f9dcd6;
+  --succes-fond: #d8ecd9;
+  --eau-profonde: #14514d;
+  --ecume: #a9d3cc;
+  --cran-sec: #fafbf9;
+  --feuillage: #2f7a46;
+  --roche: #d9d6c8;
+  --metal: #5d6f73;
+
+  /* Typographie */
+  --police: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --police-titre: "Barlow Semi Condensed", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+  --texte-petit: 0.8125rem;
+  --texte-base: 1rem;
+  --texte-fort: 1.125rem;
+  --texte-titre: 1.625rem;
+  --texte-chiffre: 1.75rem;
+  --texte-geant: 2.5rem;
+  --graisse-forte: 700;
+  --interligne: 1.4;
+  --interligne-serre: 1.15;
+
+  /* Espacement, base 4 */
+  --espace-1: 0.25rem;
+  --espace-2: 0.5rem;
+  --espace-3: 0.75rem;
+  --espace-4: 1rem;
+  --espace-6: 1.5rem;
+  --espace-8: 2rem;
+
+  /* Formes */
+  --rayon: 0.25rem;
+  --trait: 1px;
+  --trait-encre: 2px;
+  --trait-fort: 3px;
+  --relief: 3px;              /* bord bas épais des planches */
+  --toucher: 3rem;
+  --colonne: 30rem;
+  --icone: 1.25rem;
+  --cran-hauteur: 0.625rem;
+
+  /* Scène */
+  --hauteur-ecran: 100dvh;
+  --scene-min: 5rem;
+  --scene-hauteur: clamp(5.5rem, 17dvh, 10rem);
+  --montee-max: -34px;
+  --colonne-rangee: 4.5rem;   /* colonne « Sûr » / « Risque » des planches */
+  --jauge: 4rem;
+  --opacite-inactif: 0.55;
+  --scene-menu: clamp(8rem, 32dvh, 17rem);
+  --route-point: 0.625rem;
+  --pas-houle: 60px;
+  --pas-tangage: 2px;
+
+  /* Mouvement */
+  --duree-courte: 0.15s;
+  --duree: 0.6s;
+  --duree-houle: 7s;
+  --courbe: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* La nuit et les moments graves (corps, sacrifices) sont des états du jeu. */
+:root:has(#app[data-moment="nuit"]) {
+  color-scheme: dark;
+  --fond: #0c1c1d;
+  --surface: #14292a;
+  --surface-forte: #14292a;
+  --texte: #e8f0ec;
+  --texte-doux: #a9c0b9;
+  --accent: #8fd3c6;
+  --accent-texte: #06211e;
+  --danger: #ff9c8f;
+  --succes: #93dba8;
+  --bordure: #5a7f7a;
+  --eau: #0f3f42;
+  --terre: #6f5535;
+  --voile: #cfdcd8;
+  --encre: #8aa9a3;
+  --bouee: #ff8a4c;
+  --attention: #f2c866;
+  --attention-fond: #3a2f10;
+  --danger-fond: #3d1d1a;
+  --succes-fond: #15321f;
+  --eau-profonde: #2b8278;
+  --ecume: #3f7a74;
+  --cran-sec: #25403f;
+  --feuillage: #3f8a57;
+  --roche: #7d8781;
+  --metal: #7f949a;
+}
+
+@media (max-height: 700px) {
+  :root { --scene-hauteur: 5rem; --texte-titre: 1.375rem; --texte-chiffre: 1.5rem; }
+}
