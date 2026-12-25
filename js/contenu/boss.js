@@ -29,6 +29,14 @@ export const boss = [
       retour: 'Ces noms, je les ai déjà. Avec d\'autres visages. Je rouvre le dossier ?',
       battu: 'Un tampon périmé. Je vais devoir tout reprendre depuis le début.',
     },
+    // Textes du sacrifice (§ 6.6) ; `sobre` les remplace tous quand Emma est à bord.
+    halte: {
+      offre: 'Poste à pourvoir. Contrat court, l\'eau monte.',
+      confirmation: 'Le poste est au sec jusqu\'à jeudi.',
+      apres: 'Le radeau est plus léger. Personne ne le fait remarquer.',
+      rencontre: 'Votre collègue apprend vite. Il a déjà refusé deux dossiers.',
+      sobre: 'Quelqu\'un reste au guichet.',
+    },
     victoire: 'Il tamponne. L\'encre coule. Lui, pas encore.',
     defaite: 'Dossier incomplet. Le radeau est retenu. Définitivement.',
     // Jamais de plaisanterie quand l'enfant est à bord.

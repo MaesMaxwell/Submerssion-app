@@ -202,6 +202,7 @@ function verifierBoss(liste, erreurs) {
     }
     if (!FORCES_BOSS.every((f) => estTexte(b.verbesFin?.[f]) && estTexte(b.verbes?.[f]))) s('un verbe par force attendu');
     if (!['premiere', 'retour', 'battu'].every((c) => estTexte(b.repliques?.[c]))) s('répliques incomplètes');
+    if (!['offre', 'confirmation', 'apres', 'rencontre', 'sobre'].every((c) => estTexte(b.halte?.[c]))) s('textes de la halte incomplets');
     if (!estObjet(b.ile)) s('île absente');
     else verifierIle(b.ile, s, new Set());
   }

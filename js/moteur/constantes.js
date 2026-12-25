@@ -28,6 +28,12 @@ export const REGLES = {
   pBlesseBoss: 1 / 3, // prix des Bras, tiré après le boss
   butinMedicaments: 2,
   deuilMax: 15,
+  // Les recours de la halte (PLAN_V3 § 6.6) : prix en vivres et accident des trois
+  // recherches de papiers, puis le départ d'une personne au guichet.
+  halte: {
+    couts: [5, 7, 9], accidents: [0.2, 0.35, 0.5],
+    pointsBase: 2, moralTous: 10, moralTablee: 20, equipageMin: 4,
+  },
   journalMax: 200,
   moralArrivee: 8,
   moralRepas: 2,

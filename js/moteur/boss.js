@@ -14,6 +14,8 @@ import { explorer } from './exploration.js';
 import { recruter } from './equipage.js';
 import { recompenserIle, gagnerXp } from './competences.js';
 import { terminer } from './fin.js';
+import { halteNeuve } from './etat.js';
+import { recoursOuverts } from './halte.js';
 
 export const bossParId = (contenu, id) => contenu.boss.find((b) => b.id === id);
 
@@ -60,9 +62,11 @@ export function affronter(ctx) {
   vu.rencontres += 1;
   // Retenu pour le bilan : le total annoncé à la halte (le meilleur enchaînement).
   const possible = meilleurTotal(etat, contenu, b);
+  // Les recours laissés de côté, pour les rappeler si la partie s'arrête là.
+  const recours = possible < b.seuil ? recoursOuverts(etat, contenu, b) : [];
   payerTraversee(etat);
   etat.lieu = 'mer';
-  etat.boss = { id: b.id, manche: 0, total: 0, utilisees: [], penalite: 0, taxe: 0, perduA: 0, replique, possible };
+  etat.boss = { id: b.id, manche: 0, total: etat.halte?.points ?? 0, utilisees: [], penalite: 0, taxe: 0, perduA: 0, replique, possible, recours };
   ctx.ligne(`Vous traversez ${b.traversee}. ${b.nom} vous attend.`);
   return ouvrirManche(ctx);
 }
@@ -91,6 +95,7 @@ function gagner(ctx, b) {
   etat.mortEvitee = false;
   etat.bossFaits.push(b.id);
   etat.boss = null;
+  etat.halte = halteNeuve(); // le compteur est propre à chaque boss
   ctx.ligne(b.victoire, 'bon');
   changerMoral(ctx, REGLES.moralArrivee);
   // Le blessé des Bras se tire après le verdict : il ne change aucun point.

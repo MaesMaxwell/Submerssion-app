@@ -42,6 +42,7 @@ export function fiche(boss, tablees) {
   const reste = boss ? boss.seuil - boss.total : 0;
   const forces = boss ? [
     el('p', { class: 'fiche-total' }, `${boss.total} / ${boss.seuil} points possibles aujourd'hui.`),
+    boss.halte ? el('p', {}, `Dont ${boss.halte} obtenu${boss.halte > 1 ? 's' : ''} à la halte.`) : null,
     el('p', {}, boss.regle),
     boss.pistes.length ? el('p', {}, el('strong', {}, `Encore ${reste} point${reste > 1 ? 's' : ''} à trouver. Chaque piste compte seule : `),
       `${boss.pistes.join(' ; ou ')}.`) : null,

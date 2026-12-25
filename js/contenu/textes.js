@@ -8,6 +8,7 @@ export const textes = {
     neutre: 'La mer prend note.',
     rien: 'Rien ne change.',
     deuil: 'Il y a des places vides sur le radeau.',
+    depart: 'Une place se libère.',
     recrue: 'L\'équipage s\'agrandit.',
     victoire: 'Le radeau touche au refuge.',
     defaite: 'La traversée s\'arrête ici.',

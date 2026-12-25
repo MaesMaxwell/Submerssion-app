@@ -7,6 +7,7 @@ import { soigner } from './maladie.js';
 import { encourager } from './evenements.js';
 import { monter } from './competences.js';
 import { embarquer, prochainRecrutement } from './recrutement.js';
+import { payer, abandonner } from './halte.js';
 import { affronter, rester, tenter, prendreButin, aLaHalte, bossDeLActe } from './boss.js';
 
 /** Sur une île : la halte devant le boss, ou le choix entre fouiller et partir. */
@@ -32,6 +33,8 @@ export const ACTIONS = {
   EXPLORER: (ctx) => explorer(ctx),
   AFFRONTER: (ctx) => affronter(ctx),
   RESTER: (ctx) => rester(ctx),
+  PAYER: (ctx) => payer(ctx),
+  ABANDONNER: (ctx, { id }) => abandonner(ctx, id),
   TENTER: (ctx, { force }) => tenter(ctx, force),
   BUTIN: (ctx, { genre }) => {
     prendreButin(ctx, genre);

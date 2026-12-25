@@ -44,6 +44,8 @@ export function champFautif(etat, contenu, typesEcran) {
     boss: etat.boss === null || (objet(etat.boss) && idsBoss.has(etat.boss.id) && Array.isArray(etat.boss.utilisees)
       && nombres(etat.boss, ['manche', 'total', 'penalite', 'taxe', 'perduA'])),
     bossFaits: listeDe(etat.bossFaits, idsBoss),
+    halte: objet(etat.halte) && texte(etat.halte.sacrifice) && ['fouilles', 'points']
+      .every((c) => Number.isInteger(etat.halte[c]) && etat.halte[c] >= 0),
     enAttente: Array.isArray(etat.enAttente) && etat.enAttente.every((x) => objet(x) && x.genre === 'recrue'),
     pioche: listeDe(etat.pioche, ids),
     paquets: objet(p) && listeDe(p.iles, idsIles) && listeDe(p.refuges, idsIles) && p.refuges.length > 0

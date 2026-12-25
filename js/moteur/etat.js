@@ -4,6 +4,9 @@ import { suivant, melanger } from './hasard.js';
 import { creerEquipe } from './equipage.js';
 import { assainirProfil } from './competences.js';
 
+/** Recours de la halte (PLAN_V3 § 6.6) : vierge, et propre au boss à battre. */
+export const halteNeuve = () => ({ fouilles: 0, sacrifice: '', points: 0 });
+
 /** Crée l'état initial. Les entrées sont déjà validées par la porte d'entrée. */
 export function nouvelEtat(graine, profil, contenu) {
   const reglage = DEPART;
@@ -20,6 +23,7 @@ export function nouvelEtat(graine, profil, contenu) {
     enAttente: [], // choix dus après l'action en cours (recrutement.js)
     boss: null, // boss en cours : manche, total, forces employées (boss.js)
     bossFaits: [],
+    halte: halteNeuve(),
     paquets: { iles: [], refuges: [], dilemmes: [], evenements: [] },
     encouragementUtilise: false, reserveUtilisee: false, mortEvitee: false,
     nuit: null,

@@ -100,11 +100,25 @@ export function explorerManches(etat, contenu, boss, { manche = 0, utilisees = [
   return meilleur;
 }
 
-/** Meilleur total possible « aujourd'hui », traversée et règle comprises. */
+/** Meilleur total possible « aujourd'hui » : recours de la halte, traversée et règle comprises. */
 export function meilleurTotal(etat, contenu, boss, plus = {}) {
   const e = copie(etat);
   payerTraversee(e);
-  return explorerManches(e, contenu, boss, { plus }).total;
+  return (etat.halte?.points ?? 0) + explorerManches(e, contenu, boss, { plus }).total;
+}
+
+/**
+ * Ce qui reste après le boss le long du meilleur enchaînement, sans le butin :
+ * { soirs, jours }. Le blessé des Bras, tiré ensuite, n'est pas compté.
+ */
+export function apresBoss(etat, contenu, boss) {
+  const e = copie(etat);
+  payerTraversee(e);
+  for (const force of explorerManches(e, contenu, boss).chemin) {
+    payerRegle(e, boss);
+    payerPrix(e, contenu, force);
+  }
+  return { soirs: Math.floor(e.vivres / besoin(e, contenu)), jours: Math.max(0, e.joursTotal - e.jour + 1) };
 }
 
 /** Points par force le long du meilleur enchaînement d'aujourd'hui. */

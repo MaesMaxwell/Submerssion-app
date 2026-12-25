@@ -14,8 +14,11 @@ import { dilemmeParId, indisponible, connue } from './dilemmes.js';
 import { sansNoyade, probaRisque, comptes, niveauDe, tableeDe } from './combos.js';
 import {
   FORCES, mesure, niveauDeForce, bonusTablee, points, copie, payerPrix, forcePossible, forcesDeManche,
-  explorerManches, meilleurTotal, ceQuiManque, enClair,
+  explorerManches, meilleurTotal, ceQuiManque, enClair, apresBoss,
 } from './forces.js';
+import {
+  refusPayer, refusSacrifice, coutFouille, risqueFouille, totalApresPayer, candidats, gainDe, partirAuGuichet,
+} from './halte.js';
 import { bossDeLActe, bossParId, resterPossible } from './boss.js';
 
 const pluriel = (n, mot, mots = `${mot}s`) => `${n} ${Math.abs(n) > 1 ? mots : mot}`;
@@ -477,6 +480,40 @@ function apresRester(etat, contenu, b) {
   return meilleurTotal(e, contenu, b);
 }
 
+/**
+ * Les deux recours de la halte, chacun avec sa raison de refus ou son total.
+ * null quand il ne manque rien : il n'y a plus de recours à offrir.
+ */
+function recours(etat, contenu, b) {
+  const total = meilleurTotal(etat, contenu, b);
+  if (total >= b.seuil) return null;
+  const refus = refusPayer(etat, contenu, b);
+  const sobre = etat.equipage.some((m) => m.id === 'emma');
+  const laisser = candidats(etat, contenu, b).map((id) => {
+    // Le total affiché sort de la même fonction que l'action : il est exact.
+    const essai = copie(etat);
+    partirAuGuichet(essai, contenu, id);
+    const t = tableeDe(contenu, id);
+    const n = comptes(etat, contenu)[t.id];
+    return {
+      id, nom: fiche(contenu, id).nom, tablee: t.nom, avant: n, apres: n - 1, gain: gainDe(etat, contenu, id),
+      total: meilleurTotal(essai, contenu, b),
+    };
+  }).sort((x, y) => y.total - x.total);
+  return {
+    payer: {
+      refus, cout: coutFouille(etat), accident: Math.round(risqueFouille(etat) * 100),
+      total: refus ? total : totalApresPayer(etat, contenu, b),
+    },
+    laisser: {
+      refus: refusSacrifice(etat, contenu, b), candidats: laisser, total,
+      offre: sobre ? b.halte.sobre : b.halte.offre,
+      confirmation: sobre ? b.halte.sobre : b.halte.confirmation,
+      perte: `Moral −${REGLES.halte.moralTous} pour tous, −${REGLES.halte.moralTablee} pour sa tablée. Ne reviendra pas.`,
+    },
+  };
+}
+
 function halte(etat, contenu) {
   const b = bossDeLActe(etat, contenu);
   const { total, manque, pistes, reste } = ceQuiManque(etat, contenu, b);
@@ -490,9 +527,11 @@ function halte(etat, contenu) {
     titre: `Devant ${b.nom.replace(/^L/, 'l')}`,
     textes: [verdict],
     halte: {
-      total, seuil: b.seuil, manque, reste, pistes: pistes.slice(0, 3),
+      nom: b.court, total, seuil: b.seuil, manque, reste, pistes: pistes.slice(0, 3),
       // Rester sur une île déjà fouillée sans repas d'avance, c'est la famine.
       affame: peut && !fouille && etat.vivres < besoin(etat, contenu),
+      recours: recours(etat, contenu, b),
+      apresBoss: apresBoss(etat, contenu, b),
     },
     decorBoss: b.ile,
     actions: [
@@ -504,6 +543,12 @@ function halte(etat, contenu) {
       action({ type: 'AFFRONTER' }, 'Affronter', { total, note: `${total} / ${b.seuil}` }),
     ],
   };
+}
+
+/** À la première manche : l'employé parle du collègue laissé au guichet, sinon du dossier. */
+function repliqueDuGuichet(etat, b) {
+  if (!etat.halte?.sacrifice) return b.repliques[etat.boss.replique] ?? '';
+  return etat.equipage.some((m) => m.id === 'emma') ? b.halte.sobre : b.halte.rencontre;
 }
 
 function epreuve(etat, contenu) {
@@ -532,9 +577,9 @@ function epreuve(etat, contenu) {
     surtitre: `${b.court} · manche ${manche + 1} sur ${b.manches.length}`,
     titre: b.manches[manche].titre,
     textes: [],
-    replique: manche === 0 ? b.repliques[etat.boss.replique] ?? '' : '',
+    replique: manche === 0 ? repliqueDuGuichet(etat, b) : '',
     epreuve: {
-      total, seuil: b.seuil, options,
+      total, seuil: b.seuil, options, halte: etat.halte?.points ?? 0,
       // Seuil hors d'atteinte : l'interface propose de finir d'un geste.
       perdu: Boolean(etat.boss.perdu),
       taxe: penalite ? `${b.nomRegle} impayée : −1 point.` : taxe ? `${b.nomRegle} payée : −${pluriel(taxe, 'vivre')}.` : '',
@@ -572,6 +617,7 @@ function vueBoss(etat, contenu) {
   const pistes = etat.boss || total >= b.seuil ? [] : ceQuiManque(etat, contenu, b).pistes;
   return {
     nom: b.nom, court: b.court, total, seuil: b.seuil, pistes,
+    halte: etat.halte?.points ?? 0, // points acquis à la halte, déjà comptés dans le total
     regle: `${b.nomRegle}. ${b.texteRegle}`,
     forces: Object.entries(FORCES).map(([id, f]) => {
       const valeur = mesure(etat, contenu, id);
@@ -672,9 +718,12 @@ function conseilDefaite(etat) {
 }
 
 /** Pourquoi le score final diffère de l'annonce de la halte (absent des parties anciennes). */
-function bilanDuBoss({ possible, total, perduA }, b) {
+function bilanDuBoss({ possible, total, perduA, recours }, b) {
   if (!Number.isFinite(possible)) return '';
-  if (possible < b.seuil) return ` Perdu avant d'affronter : à la halte, le mieux possible était ${possible}.`;
+  if (possible < b.seuil) {
+    const oublies = recours?.length ? ` Il vous restait : ${recours.join(' ou ')}.` : '';
+    return ` Perdu avant d'affronter : à la halte, le mieux possible était ${possible}.${oublies}`;
+  }
   const quand = perduA ? ` Seuil hors d'atteinte après la manche ${perduA}.` : '';
   return total < possible ? ` À la halte, le meilleur ordre des forces donnait ${possible}.${quand}` : quand;
 }

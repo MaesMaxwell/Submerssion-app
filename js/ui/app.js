@@ -191,6 +191,21 @@ export function demarrerApp(racine, service) {
     ouvrir(b ? `${b.nom} : ${b.total} / ${b.seuil}` : 'Forces et tablées', fiche(b, montree.tablees));
   }
 
+  /** « L'Octroi recrute » : la liste des personnes, puis une confirmation. */
+  function ouvrirGuichet(r, h) {
+    const confirmer = (c) => ouvrir(`Laisser ${c.nom} ?`, el('div', {},
+      el('p', {}, el('em', {}, `« ${r.confirmation} »`)),
+      el('p', { class: 'fiche-total' }, `${h.nom} : ${r.total} → ${c.total} / ${h.seuil}`),
+      el('p', {}, r.perte)),
+    (fermer) => [bouton('Laisser au guichet', () => { fermer(); envoyer({ type: 'ABANDONNER', id: c.id }); }),
+      bouton('Revenir', () => { fermer(); ouvrirGuichet(r, h); }, '', 'principal')]);
+    ouvrir('L\'Octroi recrute', el('div', {},
+      el('p', {}, el('em', {}, `« ${r.offre} »`)),
+      el('p', { class: 'discret' }, r.perte),
+      el('div', { class: 'liste' }, r.candidats.map((c) => bouton(c.nom, () => confirmer(c),
+        `${c.tablee} ${c.avant} → ${c.apres} · +${c.gain} : ${r.total} → ${c.total} / ${h.seuil}`)))));
+  }
+
   /** Entrées qui remplaçaient la barre du bas. */
   function ouvrirPlus() {
     if (!montree) return;
@@ -227,6 +242,7 @@ export function demarrerApp(racine, service) {
     soigner: () => ouvrirEquipe(true),
     savoirs: () => ouvrirSavoirs(),
     forces: () => ouvrirForces(),
+    laisser: (r, h) => ouvrirGuichet(r, h),
     journal: () => { if (montree) ouvrir('Journal', journal(montree.journal)); },
     detail: (chiffres) => ouvrir('Détail de la traversée',
       el('ul', { class: 'lignes' }, chiffres.map((c) => el('li', {}, `${c.nom} : ${c.valeur}`)))),

@@ -67,6 +67,8 @@ function intitule(avant, action, contenu) {
     case 'APPROCHER': return 'Aller voir';
     case 'AFFRONTER': return 'Affronter';
     case 'RESTER': return 'Rester un jour';
+    case 'PAYER': return 'Chercher des papiers';
+    case 'ABANDONNER': return 'L\'Octroi recrute';
     case 'TENTER': {
       const b = contenu.boss.find((x) => x.id === avant.boss.id);
       return (b.manches[avant.boss.manche].forces ? b.verbes : b.verbesFin)[action.force];
@@ -154,6 +156,7 @@ function conclusion(c, contenu) {
   const p = contenu.textes.consequences;
   if (c.fin) return c.fin.victoire ? p.victoire : p.defaite;
   if (c.morts.length) return p.deuil;
+  if (c.departs.length) return p.depart;
   if (c.recrues.length) return p.recrue;
   // Les jours qui passent ne jugent pas le choix.
   const notes = [...c.changements, ...c.ensuite].filter((x) => x.nom !== 'Jours restants');
@@ -169,6 +172,9 @@ export function consequences(avant, apres, action, lignes, contenu, jalon) {
     famine: 'de faim', maladie: 'de maladie', noyade: 'noyade', accident: 'accident',
     cannibalisme: 'sacrifice, sur votre ordre',
   };
+  // Sans cause de mort, la personne est partie vivante : ce n'est pas un deuil.
+  const morts = partis.filter((m) => Object.hasOwn(apres.causes, m.id));
+  const departs = partis.filter((m) => !Object.hasOwn(apres.causes, m.id));
   const c = {
     version: 1,
     choix: intitule(avant, action, contenu),
@@ -179,7 +185,8 @@ export function consequences(avant, apres, action, lignes, contenu, jalon) {
     changements: changements(avant, jalon?.etat ?? apres),
     ensuite: jalon ? changements(jalon.etat, apres) : [],
     causes: causes(avant, apres, action, lignes, contenu),
-    morts: partis.map((m) => ({ nom: fiche(contenu, m.id).nom, cause: DE[apres.causes[m.id]] ?? '' })),
+    departs: departs.map((m) => fiche(contenu, m.id).nom),
+    morts: morts.map((m) => ({ nom: fiche(contenu, m.id).nom, cause: DE[apres.causes[m.id]] ?? '' })),
     recrues: apres.equipage.filter((m) => !avant.equipage.some((x) => x.id === m.id)).map((m) => fiche(contenu, m.id).nom),
   };
   // Le risque de maladie est caché : on dit seulement dans quel sens il a bougé.
@@ -203,6 +210,7 @@ export const resultatLisible = (r) => r !== null && typeof r === 'object' && r.v
   && (r.ensuite === undefined || liste(r.ensuite, (x) => texte(x.nom) && Number.isFinite(x.avant) && Number.isFinite(x.apres)))
   && liste(r.causes, (x) => texte(x.genre) && texte(x.texte))
   && liste(r.morts, (x) => texte(x.nom) && texte(x.cause))
+  && (r.departs === undefined || (Array.isArray(r.departs) && r.departs.every(texte)))
   && Array.isArray(r.recrues) && r.recrues.every(texte)
   && (r.tablees === undefined || liste(r.tablees, (x) => texte(x.texte)))
   && (r.boss === undefined || r.boss === null || (texte(r.boss.nom) && Number.isFinite(r.boss.vers)));

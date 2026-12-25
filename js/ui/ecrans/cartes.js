@@ -89,6 +89,8 @@ const bilanDeChoix = (r) => el('div', { class: 'bilan' },
     rubrique('Ensuite, la mer et la route'), valeurs(r.ensuite)] : valeurs(r.changements),
   r.morts.length ? el('p', { class: 'morts' }, el('strong', {}, r.morts.length > 1 ? 'Disparus : ' : 'Disparu : '),
     liste.format(r.morts.map((m) => (m.cause ? `${m.nom} (${m.cause})` : m.nom))), '.') : null,
+  // Parti vivant : dit à part des disparus.
+  r.departs?.length ? el('p', { class: 'recrues' }, el('strong', {}, 'Reste au guichet : '), liste.format(r.departs), '.') : null,
   r.recrues.length ? el('p', { class: 'recrues' }, el('strong', {}, 'À bord : '), liste.format(r.recrues), '.') : null,
   r.causes.length ? el('ul', { class: 'causes' }, r.causes.map((c) => el('li', {},
     c.genre ? el('strong', { class: c.ton }, `${c.genre} : `) : null, insecables(c.texte)))) : null);
@@ -98,7 +100,7 @@ function resultat(vue, r, bord, extra = [], base = {}) {
   return {
     ...base, resultat: true, grave: r.grave || base.grave, replique: '', type: 'Ce que ça donne', titre: r.choix,
     // Le dessin n'occupe que la place libre : la carte le retire quand le bilan est long.
-    art: r.morts.length ? 'deuil' : vue.ecran.type === 'arrivee' ? `ile:${vue.scene.decor}:${vue.scene.ileId}` : 'nuit',
+    art: r.morts.length ? 'deuil' : r.departs?.length ? 'mouette' : vue.ecran.type === 'arrivee' ? `ile:${vue.scene.decor}:${vue.scene.ileId}` : 'nuit',
     recit: [r.phrase], extra: [bilanDeChoix(r), ...extra], bords: [bord],
   };
 }
@@ -254,6 +256,30 @@ const score = (total, seuil, legende) => el('div', { class: `score ${total >= se
     Array.from({ length: seuil }, (_, i) => el('i', { class: i < total ? 'plein' : '' }))),
   el('small', {}, legende));
 
+/** Un recours sous la carte : toujours montré, avec sa raison quand il est fermé. */
+function recoursBouton(classe, titre, detail, refus, clic) {
+  const contenu = [el('strong', {}, titre), el('span', {}, refus || detail)];
+  return refus ? el('div', { class: `${classe} ferme`, 'aria-disabled': 'true' }, contenu)
+    : el('button', { type: 'button', class: classe, clic }, contenu);
+}
+
+/** « Chercher des papiers » et « Laisser quelqu'un » (PLAN_V3 § 6.6). */
+function recours(h, envoyer, nav) {
+  if (!h.recours) return null;
+  const { payer, laisser } = h.recours;
+  return el('div', { class: 'recours' },
+    recoursBouton('payer', 'Chercher des papiers',
+      `+1 point · −1 jour, −${payer.cout} vivres et repas · ${payer.accident} % blessé · ≈ ${payer.total} / ${h.seuil}`,
+      payer.refus, () => envoyer({ type: 'PAYER' })),
+    recoursBouton('laisser', 'Laisser quelqu\'un',
+      `sans perdre de jour · jusqu'à ${laisser.candidats[0]?.total} / ${h.seuil}`,
+      laisser.refus, () => nav.laisser(laisser, h)));
+}
+
+/** Ce qui restera après le boss : en rouge quand il n'y a plus un repas. */
+const lendemain = ({ nom, apresBoss: a }) => el('p', { class: `lendemain${a.soirs < 1 ? ' vide' : ''}` },
+  `Après l'${nom} : ${a.soirs} soir${a.soirs > 1 ? 's' : ''} de vivres, ${a.jours} jour${a.jours > 1 ? 's' : ''}.`);
+
 /** Dernière île avant le boss : rester un jour ou affronter, avec le total exact. */
 function halte(vue, { envoyer, nav }, base, soigner, note) {
   const e = vue.ecran;
@@ -266,6 +292,8 @@ function halte(vue, { envoyer, nav }, base, soigner, note) {
       score(h.total, h.seuil, h.manque ? 'points possibles aujourd\'hui' : 'points possibles : il y est'),
       h.manque && h.pistes.length ? el('p', { class: 'pistes' }, el('strong', {}, 'Chaque piste, seule : '),
         `${h.pistes.slice(0, 2).join(' ; ou ')}.`, h.reste ? ` Il en manquera encore ${h.reste}.` : '') : null,
+      lendemain(h),
+      recours(h, envoyer, nav),
       liens(lien('Mes forces', nav.forces)),
       soigner,
     ],
@@ -305,7 +333,7 @@ function epreuve(vue, { envoyer }, base) {
     recit: [avant],
     extra: [
       e.replique ? el('p', { class: 'guichet' }, `« ${e.replique.replace(/[«»]/g, '"')} »`) : null,
-      score(q.total, q.seuil, 'points marqués'),
+      score(q.total, q.seuil, q.halte ? `points marqués, dont ${q.halte} à la halte` : 'points marqués'),
       q.taxe ? el('p', { class: 'taxe' }, q.taxe) : null,
       q.perdu ? el('button', { type: 'button', class: 'soigner', clic: () => envoyer({ type: 'CONCLURE' }) }, 'C\'est perdu : conclure') : null,
     ],

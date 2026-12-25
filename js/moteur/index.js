@@ -6,7 +6,7 @@ import { ok, echec } from '../commun/resultat.js';
 import { logErreur } from '../commun/journal.js';
 import { REGLES, ECRANS_FERMES } from './constantes.js';
 import { suivant } from './hasard.js';
-import { nouvelEtat } from './etat.js';
+import { nouvelEtat, halteNeuve } from './etat.js';
 import { fiche } from './equipage.js';
 import { appliquerDeuil } from './moral.js';
 import { verifierPopulation } from './fin.js';
@@ -17,7 +17,8 @@ import { gagnerXp, refusApprentissage, assainirProfil, monter } from './competen
 import { construireVue, vueSavoirs } from './vue.js';
 import { champFautif } from './sauvegarde.js';
 import { prochainRecrutement } from './recrutement.js';
-import { resterPossible } from './boss.js';
+import { resterPossible, bossDeLActe } from './boss.js';
+import { refusPayer, candidats } from './halte.js';
 import { forcePossible } from './forces.js';
 import { consequences, resultatLisible, INFORMATIFS } from './consequences.js';
 
@@ -36,7 +37,13 @@ const PAR_ECRAN = {
   sacrifices: (etat) => Array.from({ length: etat.ecran.max + 1 }, (_, nombre) => ({ type: 'SACRIFIER', nombre })),
   recrutement: (etat) => etat.ecran.candidats.map((id) => ({ type: 'RECRUTER', id })),
   annonceBoss: () => [{ type: 'CONTINUER' }],
-  halte: (etat) => [{ type: 'AFFRONTER' }, ...(resterPossible(etat) ? [{ type: 'RESTER' }] : [])],
+  halte: (etat, contenu) => {
+    // Sans le contenu, les recours ne peuvent pas être jugés : ils ne sont pas offerts.
+    const boss = contenu?.boss ? bossDeLActe(etat, contenu) : null;
+    return [{ type: 'AFFRONTER' }, ...(resterPossible(etat) ? [{ type: 'RESTER' }] : []),
+      ...(boss && !refusPayer(etat, contenu, boss) ? [{ type: 'PAYER' }] : []),
+      ...(boss ? candidats(etat, contenu, boss).map((id) => ({ type: 'ABANDONNER', id })) : [])];
+  },
   epreuve: (etat) => (etat.ecran.forces ?? []).filter((f) => forcePossible(etat, f))
     .map((force) => ({ type: 'TENTER', force })),
   butin: (etat) => [{ type: 'BUTIN', genre: 'medicaments' },
@@ -49,7 +56,7 @@ const EN_PLEINE_NUIT = ['soins', 'corps', 'sacrifices'];
 
 /** Actions autorisées : celles de l'écran, puis les actions libres (hors fin). */
 function permises(etat, contenu) {
-  const liste = PAR_ECRAN[etat.ecran.type](etat);
+  const liste = PAR_ECRAN[etat.ecran.type](etat, contenu);
   if (ECRANS_FERMES.includes(etat.ecran.type)) return liste;
   if (etat.ecran.type === 'dilemme') {
     // `interdits` est noté à l'approche : la liste reste juste même sans le contenu.
@@ -105,9 +112,11 @@ export function creerPartie(options) {
 export function verifierSauvegarde(etat, contenu) {
   return proteger('moteur.verifierSauvegarde', null, () => {
     if (!contenu) return refuser('moteur.verifierSauvegarde', 'contenu absent', null);
-    const champ = champFautif(etat, contenu, Object.keys(PAR_ECRAN));
+    // Partie d'avant les recours de la halte : le champ absent vaut « rien utilisé ».
+    const relu = etat && typeof etat === 'object' && etat.halte === undefined ? { ...etat, halte: halteNeuve() } : etat;
+    const champ = champFautif(relu, contenu, Object.keys(PAR_ECRAN));
     if (champ) return refuser('moteur.verifierSauvegarde', `partie incomplète (${champ})`, champ);
-    const saine = { ...etat, profil: assainirProfil(etat.profil) };
+    const saine = { ...relu, profil: assainirProfil(relu.profil) };
     // Elle doit aussi pouvoir s'afficher en entier.
     const vue = lire(saine, contenu);
     return vue.ok ? ok({ etat: saine }) : vue;
@@ -247,7 +256,8 @@ function bilan(debut, apres) {
   return {
     inaptes: fin.inaptes - debut.inaptes,
     outils: fin.outils - debut.outils,
-    morts: debut.ids.filter((id) => !fin.ids.includes(id)),
+    // Qui n'a pas de cause de mort est parti vivant (le guichet de l'Octroi).
+    morts: debut.ids.filter((id) => !fin.ids.includes(id) && Object.hasOwn(apres.causes, id)),
     arrivants: fin.ids.filter((id) => !debut.ids.includes(id)),
     vivres: fin.vivres - debut.vivres,
     equipage: fin.ids.length - debut.ids.length,
