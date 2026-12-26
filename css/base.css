@@ -10,6 +10,8 @@ p { margin: 0 0 var(--p8); }
 pre { white-space: pre-wrap; }
 button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: var(--p3) solid var(--cire); outline-offset: var(--p2); }
+/* Posé par l'application au toucher : le focus programmé ne dessine pas de cadre jaune. */
+.tactile :focus-visible { outline: none; }
 
 #app { position: relative; max-width: var(--colonne); height: 100%; height: 100dvh; margin: 0 auto; overflow: hidden; }
 #scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }

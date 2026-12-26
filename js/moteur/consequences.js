@@ -66,7 +66,7 @@ function intitule(avant, action, contenu) {
     case 'IGNORER': return 'Garder le cap';
     case 'APPROCHER': return 'Aller voir';
     case 'AFFRONTER': return 'Affronter';
-    case 'RESTER': return 'Rester un jour';
+    case 'RESTER': return 'Fouiller l\'île';
     case 'PAYER': return 'Chercher des papiers';
     case 'ABANDONNER': return 'L\'Octroi recrute';
     case 'TENTER': {
@@ -80,7 +80,11 @@ function intitule(avant, action, contenu) {
     case 'CORPS': return action.accepter ? 'Manger les morts' : 'Sépulture en mer';
     case 'SACRIFIER': return n ? `Sacrifier ${n} personne${n > 1 ? 's' : ''}` : 'Ne tuer personne';
     case 'ENCOURAGER': return 'Encourager';
-    case 'CONTINUER': return avant.ecran.type === 'bilanNuit' ? 'Reprendre la traversée' : 'Passer la nuit';
+    // Le titre reprend le bouton touché (moteur/vue.js).
+    case 'CONTINUER':
+      if (avant.ecran.type === 'arrivee') return 'Monter le camp';
+      if (avant.ecran.type === 'bilanNuit') return avant.lieu === 'mer' ? 'Reprendre la traversée' : 'Commencer la journée';
+      return 'Passer la nuit';
     default: return 'Passer la nuit';
   }
 }

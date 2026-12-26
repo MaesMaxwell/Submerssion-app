@@ -168,7 +168,7 @@ export const iles = [
       { id: 'gradin-effondre', titre: 'Un gradin s\'écroule', ton: 'mauvais', poids: 2,
         description: 'Le béton se fend sous le poids du groupe.', effets: { blesses: [1, 2], moral: -4 } },
       { id: 'infirmerie-stade', titre: 'L\'infirmerie du stade', ton: 'bon', poids: 1,
-        description: 'Une porte marquée d\'une croix, et des médicaments intacts.', effets: { medicaments: 2 } },
+        description: 'Une porte marquée d\'un pansement, et des médicaments intacts.', effets: { medicaments: 2 } },
     ],
   },
   {

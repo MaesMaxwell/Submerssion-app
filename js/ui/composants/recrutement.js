@@ -3,6 +3,7 @@ import { el, surEvenement } from '../dom.js';
 import { calme } from '../anim.js';
 import { portrait } from '../dessins/personnages.js';
 import { logErreur } from '../../commun/journal.js';
+import { fond } from '../scene/pixels.js';
 
 /** Libellé, losanges, couleur et attente de chaque rang (design/specs/05-cartes.md § 5). */
 const RANGS = {
@@ -19,7 +20,8 @@ function une(hote, p, reste) {
   const image = el('div', { class: 'art' });
   image.innerHTML = portrait(p.id);
   const dos = el('div', { class: 'face dos' });
-  dos.innerHTML = DOS;
+  const carteDos = fond('cartes/dos');
+  dos.innerHTML = carteDos ? `<span class="px-dos" style="${carteDos}"></span>` : DOS;
   const recto = el('div', { class: 'face recto' }, image,
     el('div', { class: 'rang', 'aria-hidden': 'true' }, [1, 2, 3, 4, 5, 6].map((i) => el('i', { class: i <= losanges ? 'plein' : '' }))),
     el('p', { class: 'type' }, `Rang ${p.rang} · ${libelle}`),

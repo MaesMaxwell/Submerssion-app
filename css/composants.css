@@ -1,8 +1,8 @@
 /* HUD, voile, carte, annonces, recrutement, scène et panneaux. */
 
 /* HUD */
-#hud { position: absolute; z-index: 5; left: var(--p8); right: var(--p8); top: calc(var(--p8) + env(safe-area-inset-top)); display: grid; grid-template-columns: 1.2fr 1.3fr 1fr 1fr; gap: var(--p6); }
-.jauge { display: block; min-width: 0; min-height: var(--p56); padding: var(--p4) var(--p2); border: 0; border-top: var(--p3) solid var(--laiton); border-radius: var(--p4) var(--p4) var(--p12) var(--p12); background: var(--fond-jauge); color: var(--clair); text-align: center; line-height: 1.2; }
+#hud { position: absolute; z-index: 5; left: var(--p8); right: var(--p8); top: calc(var(--p4) + env(safe-area-inset-top)); display: grid; grid-template-columns: 1.2fr 1.3fr 1fr 1fr; gap: var(--p6); }
+.jauge { display: block; min-width: 0; min-height: var(--p48); padding: var(--p4) var(--p2); border: 0; border-top: var(--p3) solid var(--laiton); border-radius: var(--p4) var(--p4) var(--p12) var(--p12); background: var(--fond-jauge); color: var(--clair); text-align: center; line-height: 1.2; }
 .jauge-valeur { display: flex; align-items: center; justify-content: center; gap: var(--p4); white-space: nowrap; }
 .jauge .icone { width: var(--p16); height: var(--p16); }
 .jauge b { font: 400 var(--t18) / 1.2 var(--titre); font-variant-numeric: tabular-nums; }
@@ -25,7 +25,6 @@ button#cap:empty { display: none; }
 #plus { right: var(--p8); width: var(--p48); height: var(--p48); border-radius: 50%; font: 700 var(--t24) / 1 var(--texte); }
 #radeau { position: absolute; z-index: 1; left: 12%; width: 76%; top: var(--radeau-haut, 35%); height: var(--radeau-taille, 15%); padding: 0; border: 0; background: transparent; }
 .hors-jeu :is(#hud, button#route, button#cap, #plus, #radeau) { display: none; }
-.en-sequence :is(button#cap, #plus) { visibility: hidden; }
 #message { position: absolute; z-index: 12; left: var(--p8); right: var(--p8); top: var(--haut-annonce); padding: var(--p8) var(--p12); border-radius: var(--p8); background: var(--mal); color: var(--clair); }
 #message:empty { display: none; }
 
@@ -37,12 +36,18 @@ button#cap:empty { display: none; }
 #voile:is(.oui, .non)[data-cote="g"] { background: linear-gradient(270deg, transparent 0, var(--teinte) 85%); }
 
 /* Carte : marges latérales larges pour éviter le geste retour du téléphone. */
-#zone { position: absolute; z-index: 3; left: var(--p24); right: var(--p24); top: 52%; bottom: calc(var(--p12) + env(safe-area-inset-bottom)); pointer-events: none; }
-.carte { position: absolute; inset: 0; pointer-events: auto; padding: var(--p6); border-radius: var(--p18); background: var(--carte); box-shadow: 0 var(--p14) var(--p34) var(--ombre); touch-action: none; cursor: grab; transform-origin: 50% 120%; animation: donne 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.15) backwards; transition: transform 0.25s, opacity 0.3s; }
+#zone { position: absolute; z-index: 3; left: var(--p24); right: var(--p24); top: 55%; bottom: calc(var(--p12) + env(safe-area-inset-bottom)); pointer-events: none; }
+.carte { position: absolute; inset: 0; pointer-events: auto; padding: var(--p6); border-radius: var(--p18); background: var(--carte); box-shadow: 0 var(--p14) var(--p34) var(--ombre); overflow: hidden; touch-action: none; cursor: grab; transform-origin: 50% 120%; animation: donne 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.15) backwards; transition: transform 0.25s, opacity 0.3s; }
 .carte::before { content: ""; position: absolute; inset: var(--p6); border: var(--p2) solid var(--encre); border-radius: var(--p12) var(--p12) var(--p10) var(--p14); pointer-events: none; }
 .carte::after { content: ""; position: absolute; left: var(--p10); right: var(--p10); bottom: var(--p8); height: var(--p22); pointer-events: none; border-radius: 0 0 var(--p10) var(--p10); background: radial-gradient(var(--p14) var(--p8) at var(--p12) 0, transparent 96%, var(--trempe) 100%) 0 0 / var(--p34) 100% repeat-x; }
+/* Pendant une séquence, le cadre se réduit à la plaque d'annonce, sans contour de focus. */
+.carte.attente { bottom: auto; height: var(--p96); }
+.carte.attente:focus-visible { outline: none; }
+/* Le cadre est permanent : seul son contenu part et arrive. */
 .carte.posee { animation: none; }
-.carte.jetee { transition: transform 0.3s ease-in, opacity 0.3s; opacity: 0; pointer-events: none; }
+.interieur.arrive { animation: arrive 0.25s ease-out backwards; }
+.interieur.part { transition: transform 0.3s ease-in, opacity 0.3s; opacity: 0; pointer-events: none; }
+@keyframes arrive { from { opacity: 0; transform: translateY(var(--p12)); } }
 .interieur { position: relative; height: 100%; display: flex; flex-direction: column; padding: var(--p8); text-align: center; overflow: hidden; }
 .interieur > * { flex: none; }
 .type { margin: 0; font-size: var(--t11); font-weight: 700; color: var(--encre-douce); }
@@ -55,6 +60,9 @@ button#cap:empty { display: none; }
 .serree .mouette { display: none; }
 .note { font-size: var(--t12); line-height: 1.2; margin-top: var(--p4); padding-top: var(--p4); border-top: var(--p1) dashed var(--encre-douce); }
 .note .fx { display: inline; }
+/* « Juste avant » : sa propre ligne, au-dessus de la note de nuit. */
+.juste-avant { display: block; font-style: italic; color: var(--encre-douce); }
+.juste-avant[hidden] { display: none; }
 .note .fx span { margin-left: var(--p6); }
 .fx { display: flex; flex-wrap: wrap; justify-content: center; column-gap: var(--p6); margin: 0; }
 .fx.resultats { font-size: var(--t13); }
@@ -65,10 +73,12 @@ button#cap:empty { display: none; }
 .lien { min-height: var(--p44); padding: 0 var(--p8); border: 0; background: none; text-decoration: underline; font-size: var(--t13); }
 
 /* Carte de résultat : tout est dit ; une longue nuit se fait défiler du doigt. */
-.carte.resultat { touch-action: pan-y; }
-.carte.resultat .interieur { overflow-y: auto; }
+.carte.resultat, .carte.defile { touch-action: pan-y; }
+.carte.resultat .interieur, .carte.defile .interieur { overflow-y: auto; }
 /* Le bouton reste sous le pouce, même quand le bilan défile. */
-.carte.resultat .bords { position: sticky; bottom: 0; background: var(--carte); }
+.carte.resultat .bords, .carte.defile .bords { position: sticky; bottom: 0; background: var(--carte); }
+/* `display: flex` l'emporterait sur l'attribut `hidden`. */
+.liens[hidden] { display: none; }
 .bilan { text-align: left; font-size: var(--t13); line-height: 1.25; }
 .bilan ul { list-style: none; margin: 0 0 var(--p4); padding: 0; }
 .bilan p { margin: 0 0 var(--p4); }
@@ -123,12 +133,12 @@ button#cap:empty { display: none; }
 .duo > * { flex: 1; }
 .liste { display: flex; flex-direction: column; gap: var(--p8); }
 
-/* Annonces : dans le ciel, jamais sur le radeau. */
-#annonce { position: absolute; z-index: 6; left: var(--p12); right: var(--p12); top: var(--haut-annonce); text-align: center; color: var(--clair); pointer-events: none; opacity: 0; transition: opacity 0.25s; text-shadow: 0 var(--p2) var(--p10) var(--encre), 0 0 var(--p24) var(--encre); }
+/* Annonce : une plaque courte, dans le cadre vidé ; jamais sur le radeau. */
+#annonce { position: absolute; z-index: 6; left: var(--p44); right: var(--p44); top: calc(55% + var(--p16)); padding: var(--p8) var(--p12); border-radius: var(--p12); background: var(--fond-jauge); text-align: center; line-height: 1.25; color: var(--clair); pointer-events: none; opacity: 0; transition: opacity 0.25s; }
 #annonce.vu { opacity: 1; }
-#annonce b { display: block; font: 400 var(--t52) / 1.05 var(--titre); }
-#annonce span { display: block; font-size: var(--t15); font-weight: 700; }
-#annonce em { display: block; font: 400 var(--t18) / 1.6 var(--titre); color: var(--cire); font-style: normal; }
+#annonce b { display: block; font: 400 var(--t20) / 1.25 var(--titre); }
+#annonce span { display: block; font-size: var(--t14); font-weight: 700; }
+#annonce em { display: block; font: 400 var(--t15) / 1.5 var(--titre); color: var(--cire); font-style: normal; }
 #app.submerge::after { content: "L'eau recouvre tout."; position: absolute; z-index: 8; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--fond-jauge); color: var(--clair); font: 400 var(--t24) / 1.2 var(--titre); animation: submerge 1.4s ease-in both; }
 @keyframes submerge { from { transform: translateY(100%); } to { transform: none; } }
 
@@ -204,17 +214,34 @@ button#cap:empty { display: none; }
 @keyframes flotte { 50% { translate: 0 var(--p6); } }
 .pluie { animation: pluie 0.5s linear infinite; }
 @keyframes pluie { to { translate: calc(-1 * var(--p22)) var(--p56); } }
-.tempete #eclair { animation: eclair 4.5s linear infinite; }
+[data-lumiere="tempete"] #eclair { animation: eclair 4.5s linear infinite; }
 @keyframes eclair { 0%, 88%, 92%, 100% { opacity: 0; } 90% { opacity: 0.35; } }
-#ciel-nuit, #etoiles { opacity: 0; transition: opacity 0.8s; }
-.nuit #ciel-nuit { opacity: 0.92; }
-.nuit #etoiles { opacity: 1; }
+#etoiles { opacity: 0; transition: opacity 0.8s; }
+[data-lumiere="nuit"] #etoiles { opacity: 1; }
 .embarquement { animation: embarque 0.9s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
 @keyframes embarque { from { translate: 0 calc(-3 * var(--p56)); } }
 .disparait { animation: disparait 0.6s ease-in forwards; }
 @keyframes disparait { to { opacity: 0; } }
+/* Lumière : ciel et mer changent de couleur en fondu (coupé en mouvement réduit). */
+.ciel-0 { stop-color: var(--ciel-0); }
+.ciel-1 { stop-color: var(--ciel-1); }
+.ciel-2 { stop-color: var(--ciel-2); }
+.ciel-3 { stop-color: var(--ciel-3); }
+.ciel-4 { stop-color: var(--ciel-4); }
+.mer-loin { fill: var(--mer-loin); }
+.mer-1 { fill: var(--mer-1); }
+.mer-2 { fill: var(--mer-2); }
+.mer-3 { fill: var(--mer-3); }
+.mer-4 { fill: var(--mer-4); }
+.mer-5 { fill: var(--mer-5); }
+.mer-6 { fill: var(--mer-6); }
+.mer-7 { fill: var(--mer-7); }
+.ecume { stroke: var(--ecume); }
+.terres-loin { fill: var(--terres-loin); }
+.astre { fill: var(--astre); }
+#scene :is([class^="ciel-"], [class^="mer-"], .ecume, .terres-loin, .astre) { transition: stop-color 0.8s, fill 0.8s, stroke 0.8s; }
 /* Destination à l'horizon : la même silhouette que l'île, d'une seule teinte. */
-.loin * { fill: var(--encre-douce); stroke: var(--encre-douce); }
+.loin * { fill: var(--silhouette); stroke: var(--silhouette); }
 .loin [data-trait] { fill: none; }
 .etiquette-hier { fill: var(--cire); stroke: var(--encre); stroke-width: var(--p3); paint-order: stroke; font-size: var(--t13); font-weight: 700; }
 
@@ -254,8 +281,8 @@ progress { width: 100%; }
 .carte .carnet { font-size: var(--t13); font-style: italic; color: var(--encre-douce); margin: 0; }
 
 /* Boss et tablées : la pastille et les quatre fanions, sous la route. */
-#reperes { position: absolute; z-index: 4; left: var(--p8); right: var(--p8); top: calc(var(--haut-reperes) + var(--p52) + env(safe-area-inset-top)); display: flex; gap: var(--p4); }
-.hors-jeu #reperes, .en-sequence #reperes, #app.tirage-en-cours #reperes { visibility: hidden; }
+#reperes { position: absolute; z-index: 4; left: var(--p8); right: var(--p8); top: calc(var(--haut-reperes) + var(--p48) + var(--p2) + env(safe-area-inset-top)); display: flex; gap: var(--p4); }
+.hors-jeu #reperes, #app.tirage-en-cours #reperes { visibility: hidden; }
 .pastille, .fanion { flex: 1; min-width: 0; min-height: var(--p44); padding: var(--p2); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; border: var(--p2) solid transparent; background: var(--fond-jauge); color: var(--clair); }
 .pastille { flex: 1.5; border-radius: var(--p18); border-color: var(--mal-clair); }
 .pastille.pret { border-color: var(--bon-clair); }
@@ -280,6 +307,8 @@ progress { width: 100%; }
 .recours { display: flex; flex-direction: column; gap: var(--p4); margin: var(--p4) 0; }
 .recours > * { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: var(--p48); padding: var(--p2) var(--p6); font-size: var(--t12); line-height: 1.15; text-align: center; border: var(--p2) solid var(--encre); border-radius: var(--p10); background: var(--carte-claire); color: var(--encre); }
 .recours strong { font-size: var(--t13); }
+/* Total qui ne monte pas : en rouge et en gras, en plus du « ⚠ » et des mots. */
+.sans-gain { display: block; color: var(--mal); font-weight: 700; }
 .recours .ferme { border-style: dashed; border-color: var(--neutre); color: var(--encre-douce); }
 .lendemain { font-size: var(--t12); margin: 0 0 var(--p2); line-height: 1.2; }
 .lendemain.vide { color: var(--mal); font-weight: 700; }

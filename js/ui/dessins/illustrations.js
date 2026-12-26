@@ -1,5 +1,5 @@
 /** Illustrations des cartes (chaînes SVG constantes), remplaçables par les images déclarées. */
-import { images } from '../../contenu/images.js';
+import { fond, image as chargee } from '../scene/pixels.js';
 import { DECORS } from './decors.js';
 import { silhouette } from './personnages.js';
 
@@ -66,7 +66,7 @@ const RENCONTRES = {
   'radeau-pille': () => plein('M24 74h152v10H24Z', BOIS) + caisse(36, 52) + caisse(62, 56, '#c99a3b', 20, 18) + caisse(46, 34, BOIS, 22, 18)
     + plein('M92 74q10-24 42-20t34 20Z', '#a34f3d') + tete(102, 60) + tete(122, 52) + tete(142, 62, 5) + trait('M99 60h6M119 52h6M139 62h5', 1.5)
     + trait('M150 34h10l-10 10h10M166 18h8l-8 8h8', 2.5),
-  'medecin-isole': () => plein('M34 76h132v10H34Z', BOIS) + plein('M46 40h58v36H46Z', MUR) + plein('M69 45h12v9h9v11h-9v9H69v-9h-9V54h9Z', ROUGE) + buste(136, 76, '#7d8a8e')
+  'medecin-isole': () => plein('M34 76h132v10H34Z', BOIS) + plein('M46 40h58v36H46Z', MUR) + plein('M58 66l30-22a5 5 0 0 1 7 1l3 4a5 5 0 0 1-1 7L67 78a5 5 0 0 1-7-1l-3-4a5 5 0 0 1 1-7Z', '#d9b08c') + plein('M71 56l9-7 8 11-9 7Z', '#f2e2b4') + buste(136, 76, '#7d8a8e')
     + trait('M127 60l-20-2', 5) + trait('M133 50q3-3 6 0', 1.5),
   'canot-militaire': () => plein('M36 62h128l-20 26H58Z', '#6d7f3a') + caisse(58, 42, '#8d999c', 32, 20) + caisse(96, 46, '#8d999c', 30, 16) + rond(74, 52, 4, OR) + rond(111, 54, 3, OR)
     + plein('M140 58l3-10 3 7 9 0-7 6 3 9-8-5-8 5 3-9-7-6 9 0Z', MUR) + trait('M30 54l22 26', 4),
@@ -111,24 +111,70 @@ const LOIN = [
   () => plein('M36 78q30-22 92-14q20 2 36 14q-60 18-128 0Z', '#0b2a33') + plein('M96 62l8-22 12 24Z', '#0b2a33') + trait('M26 70q12-6 24-2M164 66q10-3 18 1', 2, MUR),
 ];
 
+/** Le bandeau en pixel art de la clé, ou une chaîne vide s'il n'est pas chargé. */
+function bandeau(cle, dedans = '') {
+  const style = fond(cle);
+  return style ? `<div class="px-art" style="${style}">${dedans}</div>` : '';
+}
+
+/** Les survivants posés sur le bandeau de victoire, aux places prévues par l'image. */
+function arrives(gens = []) {
+  const places = chargee('cartes/victoire')?.places ?? [];
+  return places.slice(0, gens.length).map(([x, y], n) => {
+    const perso = fond(`scene/persos/${gens[n]}`);
+    return perso ? `<span class="px-perso" style="${perso};--x:${x - 12};--y:${y - 27}"></span>` : '';
+  }).join('');
+}
+
+const CIELS = { matin: 'petit_matin', apresMidi: 'fin_apres_midi', tempete: 'tempete', nuit: 'nuit' };
+
+/**
+ * La nuit à bord, composée des images de la scène : sa lumière, sa pluie et ceux qui
+ * sont vraiment là. Chaîne vide si une image manque (le dessin SVG prend le relais).
+ * `scene` : { lumiere, pluie, equipage }.
+ */
+function aBord({ lumiere = 'nuit', pluie = false, equipage = [] }) {
+  const nuit = lumiere === 'nuit';
+  const dossier = `scene/${CIELS[lumiere] ?? 'nuit'}`;
+  // Sous la pluie, pas d'étoiles : le ciel couvert de la tempête, assombri la nuit.
+  const ciel = pluie ? 'scene/tempete' : dossier;
+  const barge = nuit ? 'scene/radeau/nuit' : 'scene/radeau/jour';
+  const places = chargee('scene/radeau/jour')?.places;
+  const cles = [`${ciel}/ciel`, `${dossier}/lointain`, `${dossier}/mer`, barge, ...equipage.slice(0, places?.length ?? 0).map((id) => `scene/persos/${id}`)];
+  if (!places || !cles.every((c) => chargee(c))) return '';
+  const poser = (cle, x, y, { l, classe = '' } = {}) => {
+    const style = fond(cle);
+    return style ? `<span class="px-case ${classe}" style="${style};--x:${x};--y:${y}${l ? `;--l:${l};--n:${chargee(cle).l / l}` : ''}"></span>` : '';
+  };
+  const horizon = 34;
+  const [x0, y0] = [16, 10]; // coin du radeau : sa flottaison (64, 70) au bas du bandeau
+  const gens = equipage.slice(0, places.length).map((id, n) => ({ id, p: places[n] })).sort((a, b) => a.p[1] - b.p[1])
+    .map(({ id, p: [x, y] }) => poser(`scene/persos/${id}`, x0 + x - 12, y0 + y - 27)).join('');
+  const lampes = nuit ? poser('scene/radeau/lanterne', x0 + 57, y0 + 17) + poser('scene/radeau/lanterne', x0 + 115, y0 + 46) : '';
+  const couvert = pluie && nuit ? 'px-nuit' : '';
+  return `<div class="px-art px-bord">${poser(`${ciel}/ciel`, 0, horizon - 320, { l: 160, classe: couvert })}`
+    + `${poser(`${dossier}/lointain`, 0, horizon - 40, { l: 160 })}${poser(`${dossier}/mer`, 0, horizon, { l: 160 })}`
+    + `${poser(barge, x0, y0)}${gens}${lampes}${pluie ? poser('scene/tempete/pluie', 0, 0, { l: 160 }) : ''}</div>`;
+}
+
 /**
  * Dessin d'une carte. `cle` : « mouette », « nuit », « faim », « deuil », « victoire », « loin:<n> »,
  * « ile:<decor>:<id> » ou « mer:<genre>:<id du dilemme> ». Une clé inconnue donne la mouette,
  * jamais un trou. `gens` : ids des survivants, pour la victoire.
  */
-export function illustration(cle, gens) {
+export function illustration(cle, gens, scene = {}) {
   const [famille, genre, id] = String(cle ?? '').split(':');
+  const cleImage = { ile: `cartes/iles/${id}`, mer: `cartes/dilemmes/${id}`, loin: `cartes/loin/${genre}` }[famille]
+    ?? `cartes/${famille}`;
+  const enImage = (famille === 'nuit' && aBord(scene)) || bandeau(cleImage, famille === 'victoire' ? arrives(gens) : '');
+  if (enImage) return enImage;
   if (famille === 'ile') {
-    const image = images[`cartes/iles/${id}`];
-    if (image) return `<img src="${image}" alt="">`;
     // Fond débordant : « meet » montre toujours le dessin entier.
     const haut = ['clocher', 'vergers', 'phare', 'refuge'].includes(genre);
     return cadre(`<circle cx="120" cy="${haut ? -270 : -170}" r="20" fill="#ffe08a"/>${(DECORS[genre] ?? DECORS.rocher)()}${vague(haut ? 6 : -4, '#10555a')}`,
       '#a9c6c4', haut ? '-150 -310 300 320' : '-130 -212 260 220');
   }
   if (famille === 'mer') {
-    const image = images[`cartes/dilemmes/${id}`];
-    if (image) return `<img src="${image}" alt="">`;
     const dessin = RENCONTRES[id] ?? RENCONTRES.epave;
     return cadre(vague(76, '#10555a') + dessin() + vague(90, '#0b3f47'), '#a9c6c4');
   }
@@ -136,7 +182,5 @@ export function illustration(cle, gens) {
     const dessin = LOIN[Number(genre)] ?? LOIN[0];
     return cadre(vague(62, '#10555a') + dessin() + vague(90, '#0b3f47'), '#a9c6c4');
   }
-  const image = images[`cartes/${famille}`];
-  if (image) return `<img src="${image}" alt="">`;
   return (SCENES[famille] ?? SCENES.mouette)(gens);
 }

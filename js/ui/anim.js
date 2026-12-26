@@ -43,10 +43,33 @@ export function animer(ms, f) {
   });
 }
 
+/**
+ * Arrête le clic du toucher en cours : la séquence peut se terminer avant qu'il
+ * n'arrive, et le bouton sous le doigt serait alors actionné.
+ */
+function avalerClic() {
+  const bloquer = (e) => {
+    if (e.detail === 0) return; // clavier
+    e.stopPropagation();
+    e.preventDefault();
+    retirer();
+  };
+  const retirer = () => {
+    document.removeEventListener('click', bloquer, true);
+    document.removeEventListener('pointerdown', retirer, true);
+  };
+  document.addEventListener('click', bloquer, true);
+  // Geste sans clic (glisser) : le blocage tombe au toucher suivant.
+  setTimeout(() => document.addEventListener('pointerdown', retirer, true));
+}
+
 /** Exécute une suite d'animations que le joueur peut sauter ; ne lève jamais. */
 export async function sequence(travail) {
   saute = false;
-  const passer = () => {
+  const passer = (e) => {
+    // Le toucher ou la touche qui passe la séquence ne joue rien d'autre.
+    if (e?.type === 'pointerdown') avalerClic();
+    else if (e?.key === 'Enter' || e?.key === ' ') e.preventDefault();
     saute = true;
     for (const finir of [...enAttente]) finir();
   };

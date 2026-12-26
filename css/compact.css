@@ -3,10 +3,10 @@
 .carte h1 { font-size: var(--t18); }
 .recit { font-size: var(--t14); }
 .interieur { padding: var(--p6) var(--p6) var(--p4); }
-#zone { left: var(--p18); right: var(--p18); }
+#zone { left: var(--p18); right: var(--p18); top: 52%; }
+#annonce { top: calc(52% + var(--p16)); }
 .carte.fete .interieur > .art { min-height: var(--p88); }
 .carte.fete h1 { font-size: var(--t24); }
-#annonce b { font-size: var(--t34); }
 .page h1 { font-size: var(--t24); }
 .page .action { padding-block: var(--p2); }
 /* Carte de résultat sur petit écran : tout le bilan d'abord, le décor s'efface. */
@@ -20,5 +20,9 @@
 /* Boss sur petit écran : le décor s'efface devant les chiffres. */
 .candidat .art { height: var(--p56); }
 .score b { font-size: var(--t20); }
-.score small { display: none; }
+/* La légende du total reste : « possibles » à la halte, « marqués » au boss. */
+.score { gap: 0; }
 .annonce-boss { font-size: var(--t12); }
+/* Halte et épreuve : la carte est haute ; seules les jauges et le menu restent sur la mer,
+   pour que l'équipage se voie. Les forces restent dans le menu et sur la carte. */
+#app[data-ecran="halte"] :is(button#route, button#cap, #reperes), #app[data-ecran="epreuve"] :is(button#route, button#cap, #reperes) { display: none; }

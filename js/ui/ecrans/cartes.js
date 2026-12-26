@@ -72,6 +72,25 @@ const puces = (changements, pertes = 0) => [
   ...(pertes ? [{ texte: `dont ${pertes} vivre${pertes > 1 ? 's' : ''} perdu${pertes > 1 ? 's' : ''}`, ton: 'mauvais' }] : []),
 ];
 
+/**
+ * « Juste avant : … », tiré de la carte de résultat de `avant` pour accompagner la
+ * carte suivante de `vue`. Vide sur une carte grave, devant un autre résultat, ou
+ * sans résultat. N'est pas sauvegardé : un rechargement l'oublie.
+ */
+export function justeAvant(avant, vue) {
+  const r = avant?.resultat;
+  const suite = vue?.resultat;
+  if (!r || r.note || r.grave || avant.ecran.grave || vue.ecran.grave || vue.ecran.morts?.length || (suite && !suite.note)) return '';
+  // Les jours qui passent se lisent déjà dans le bandeau.
+  const faits = [...r.changements, ...(r.ensuite ?? [])].filter((c) => c.nom !== 'Jours restants').slice(0, 2)
+    .map((c) => `${c.nom.toLowerCase()} ${c.avant} → ${c.apres}`);
+  // « Passer la nuit » et les autres boutons pour avancer n'apprennent rien : on garde les valeurs.
+  if (['Passer la nuit', 'Monter le camp', 'Reprendre la traversée', 'Commencer la journée'].includes(r.choix)) {
+    return faits.length ? `Juste avant : ${faits.join(', ')}` : '';
+  }
+  return `Juste avant : ${r.choix}${faits.length ? ` (${faits.join(', ')})` : ''}`;
+}
+
 /** Contenu d'une carte de résultat : valeurs avant → après, causes, morts, recrues. */
 const valeurs = (liste) => (liste.length ? el('ul', { class: 'valeurs' }, liste.map((c) => el('li', { class: c.bon ? 'bon' : 'mauvais' },
   el('span', {}, c.nom), el('b', {}, `${c.avant} → ${c.apres}`)))) : null);
@@ -113,7 +132,7 @@ const deuil = (e) => {
 
 /**
  * Carte à afficher. `ctx` : { envoyer(action), changer() (même écran, carte suivante),
- * local, nuit (nuit sans décision repliée), nav }.
+ * local, nuit (nuit sans décision repliée), nav, avant (ligne « Juste avant ») }.
  */
 export function carte(vue, ctx) {
   const e = vue.ecran;
@@ -124,11 +143,12 @@ export function carte(vue, ctx) {
   });
   const soigner = e.aSoigner?.bouton
     ? el('button', { type: 'button', class: 'soigner', clic: nav.soigner }, `✚ Soigner (${vue.bandeau.inaptes})`) : null;
-  // La nuit passée sans histoire se résume sur la carte suivante.
-  const note = r?.note ? el('div', { class: 'note' },
-    el('strong', {}, 'Cette nuit : '), saillante(r.causes),
+  // Le passé proche accompagne la carte : ce qu'on vient de faire, puis la nuit sans histoire.
+  const nuit = r?.note ? [el('strong', {}, 'Cette nuit : '), saillante(r.causes),
     el('span', { class: 'fx' }, [...r.changements, ...(r.ensuite ?? [])].map((c) => el('span', { class: c.bon ? 'bon' : 'mauvais' },
-      `${c.nom.toLowerCase()} ${c.avant} → ${c.apres}`)))) : null;
+      `${c.nom.toLowerCase()} ${c.avant} → ${c.apres}`)))] : null;
+  const passe = ctx.avant && !e.grave ? el('span', { class: 'juste-avant' }, ctx.avant) : null;
+  const note = nuit || passe ? el('div', { class: 'note' }, passe, nuit) : null;
   const base = { aide: e.aides.join(' '), replique: e.replique, grave: e.grave };
   // Le résultat d'un choix passe avant la carte suivante ; les explications restent pour celle-ci.
   if (r?.attente) {
@@ -267,12 +287,22 @@ function recoursBouton(classe, titre, detail, refus, clic) {
 function recours(h, envoyer, nav) {
   if (!h.recours) return null;
   const { payer, laisser } = h.recours;
+  // Un total qui ne monte pas est dit avec « ⚠ » et des mots, pas seulement en couleur.
+  const monte = payer.total > h.total;
+  const meilleur = laisser.candidats[0]?.total;
+  const chercher = () => (monte ? envoyer({ type: 'PAYER' }) : nav.confirmer({
+    titre: 'Payer quand même ?', textes: [`Total : ${h.total} → ${payer.total} / ${h.seuil}.`],
+    garder: 'Ne pas payer', agir: 'Payer quand même', action: { type: 'PAYER' },
+  }));
   return el('div', { class: 'recours' },
     recoursBouton('payer', 'Chercher des papiers',
-      `+1 point · −1 jour, −${payer.cout} vivres et repas · ${payer.accident} % blessé · ≈ ${payer.total} / ${h.seuil}`,
-      payer.refus, () => envoyer({ type: 'PAYER' })),
+      [`+1 point · −1 jour, −${payer.cout} vivres et repas · ${payer.accident} % blessé`,
+        monte ? ` · ≈ ${payer.total} / ${h.seuil}` : el('b', { class: 'sans-gain' }, payer.total === h.total
+          ? `⚠ Sans effet : reste à ${h.total} / ${h.seuil}` : `⚠ Le total baisse : ${h.total} → ${payer.total} / ${h.seuil}`)],
+      payer.refus, chercher),
     recoursBouton('laisser', 'Laisser quelqu\'un',
-      `sans perdre de jour · jusqu'à ${laisser.candidats[0]?.total} / ${h.seuil}`,
+      meilleur > h.total ? `sans perdre de jour · jusqu'à ${meilleur} / ${h.seuil}`
+        : ['sans perdre de jour', el('b', { class: 'sans-gain' }, '⚠ ne fait pas monter le total')],
       laisser.refus, () => nav.laisser(laisser, h)));
 }
 
@@ -280,13 +310,35 @@ function recours(h, envoyer, nav) {
 const lendemain = ({ nom, apresBoss: a }) => el('p', { class: `lendemain${a.soirs < 1 ? ' vide' : ''}` },
   `Après l'${nom} : ${a.soirs} soir${a.soirs > 1 ? 's' : ''} de vivres, ${a.jours} jour${a.jours > 1 ? 's' : ''}.`);
 
-/** Dernière île avant le boss : rester un jour ou affronter, avec le total exact. */
-function halte(vue, { envoyer, nav }, base, soigner, note) {
+/** Dernière île avant le boss : fouiller ou affronter, avec le total exact. */
+function halte(vue, { envoyer, nav, changer }, base, soigner, note) {
   const e = vue.ecran;
   const h = e.halte;
   const [rester, affronter] = e.actions;
+  /** Un bord a déjà jeté la carte : on la repose avant d'ouvrir le panneau. */
+  const confirmer = (demande) => { changer(); nav.confirmer(demande); };
+  // Seuil atteint, mais la fouille (repas, jour) le ferait repasser dessous.
+  const repasse = !h.manque && !rester.indisponible && rester.total < h.seuil;
+
+  const fouiller = () => (repasse ? confirmer({
+    titre: 'Fouiller quand même ?', textes: [`Total : ${h.total} → ≈ ${rester.total} / ${h.seuil}.`],
+    garder: 'Ne pas fouiller', agir: 'Fouiller quand même', action: rester.action,
+  }) : envoyer(rester.action));
+
+  const affronterOuDemander = () => {
+    if (!h.manque) return envoyer(affronter.action);
+    // Les recours encore ouverts sont rappelés tant qu'il est temps de les prendre.
+    const ouverts = [h.recours?.payer.refus === '' ? 'chercher des papiers' : '',
+      h.recours?.laisser.refus === '' ? 'laisser quelqu\'un au guichet' : ''].filter(Boolean);
+    return confirmer({
+      titre: `Affronter à ${h.total} sur ${h.seuil} ?`,
+      textes: ['La partie s\'arrêtera.', ouverts.length ? `Il vous reste : ${ouverts.join(' ou ')}.` : ''],
+      garder: 'Rester à la halte', agir: 'Affronter et perdre', action: affronter.action,
+    });
+  };
+
   return {
-    ...base, type: e.surtitre, art: `ile:${e.decorBoss.decor}:${e.decorBoss.id}`, titre: e.titre, recit: e.textes,
+    ...base, halte: true, type: e.surtitre, art: `ile:${e.decorBoss.decor}:${e.decorBoss.id}`, titre: e.titre, recit: e.textes,
     extra: [
       note,
       score(h.total, h.seuil, h.manque ? 'points possibles aujourd\'hui' : 'points possibles : il y est'),
@@ -294,25 +346,37 @@ function halte(vue, { envoyer, nav }, base, soigner, note) {
         `${h.pistes.slice(0, 2).join(' ; ou ')}.`, h.reste ? ` Il en manquera encore ${h.reste}.` : '') : null,
       lendemain(h),
       recours(h, envoyer, nav),
-      liens(lien('Mes forces', nav.forces)),
+      el('div', { class: 'liens mes-forces' }, lien('Mes forces', nav.forces)),
       soigner,
     ],
     bords: [
       { cote: 'g', verbe: rester.court, bloque: rester.indisponible, ton: h.manque ? 'oui' : 'gris',
         puces: [{ texte: '−1 jour, 1 repas' }, { texte: `puis ${rester.note}`, ton: rester.total >= h.seuil ? 'bon' : 'mauvais' },
-          h.affame ? { texte: '⚠ rien à manger : des morts', ton: 'mauvais' } : null].filter(Boolean),
-        choisir: () => envoyer(rester.action) },
+          repasse ? { texte: '⚠ repasse sous le seuil', ton: 'mauvais' } : null].filter(Boolean),
+        choisir: fouiller },
       { cote: 'd', verbe: affronter.libelle, ton: h.manque ? 'non' : 'oui',
         puces: [{ texte: affronter.note, ton: h.manque ? 'mauvais' : 'bon' }, h.manque ? { texte: 'c\'est perdre', ton: 'mauvais' } : { texte: '−1 jour' }],
-        choisir: () => envoyer(affronter.action) },
+        choisir: affronterOuDemander },
     ],
   };
 }
 
 /** Une manche : chaque bord dit ses points, son prix et le total encore possible. */
-function epreuve(vue, { envoyer }, base) {
+function epreuve(vue, { envoyer, changer, nav }, base) {
   const e = vue.ecran;
   const q = e.epreuve;
+  /** Un choix perdant n'est confirmé que si l'autre permettait encore de gagner. */
+  const jouer = (i) => {
+    const o = q.options[i];
+    const autre = q.options[1 - i];
+    const evitable = o.mieux < q.seuil && autre?.possible && autre.mieux >= q.seuil;
+    if (!evitable) return envoyer(e.actions[i].action);
+    changer(); // la carte jetée est reposée avant d'ouvrir le panneau
+    return nav.confirmer({
+      titre: 'Ce choix ne permet plus de gagner.', textes: [`Au mieux ${o.mieux}/${q.seuil}.`],
+      garder: 'Choisir autrement', agir: 'Choisir quand même', action: e.actions[i].action,
+    });
+  };
   const bords = q.options.map((o, i) => {
     const a = e.actions[i];
     const perdu = o.mieux < q.seuil;
@@ -323,7 +387,7 @@ function epreuve(vue, { envoyer }, base) {
         { texte: o.detail }, { texte: o.prix },
         { texte: perdu ? `perdu : ${o.mieux}/${q.seuil} au mieux` : `au mieux ${o.mieux}/${q.seuil}`, ton: perdu ? 'mauvais' : 'bon' },
       ],
-      choisir: () => envoyer(a.action),
+      choisir: () => jouer(i),
     };
   });
   // La dernière ligne du récit dit ce que la manche précédente a rapporté.

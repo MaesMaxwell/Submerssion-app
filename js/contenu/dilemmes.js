@@ -95,9 +95,9 @@ export const dilemmes = [
     ],
   },
   {
-    id: 'medecin-isole', image: 'radeau', titre: 'Un radeau à croix rouge',
+    id: 'medecin-isole', image: 'radeau', titre: 'Un radeau au pansement',
     description: 'Quelqu\'un garde une caisse de médicaments, et meurt de faim à côté.',
-    replique: 'La croix est rouge. Le diplôme a coulé.',
+    replique: 'Le pansement est bien peint. Le diplôme a coulé.',
     courts: ['Troquer des vivres', 'Faire monter'],
     choix: [
       choix('Échanger des vivres contre la caisse', { vivres: -3, medicaments: 2 }),

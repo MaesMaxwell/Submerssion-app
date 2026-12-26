@@ -125,7 +125,9 @@ function meteo(ctx) {
   const textes = [contenu.textes.meteo[m.cle], ...(contenu.textes.meteoBis?.[m.cle] ?? [])];
   const texte = textes[etat.compteurs.meteos % textes.length];
   etat.compteurs.meteos += 1;
-  ctx.ligne(`${texte} ${m.sens > 0 ? `Vous perdez ${ecart} miles.` : `Vous gagnez ${ecart} miles.`}`, m.ton);
+  // La tempête est marquée pour l'affichage seul (`scene.meteo`) : aucune règle ne la lit.
+  ctx.ligne(`${texte} ${m.sens > 0 ? `Vous perdez ${ecart} miles.` : `Vous gagnez ${ecart} miles.`}`, m.ton,
+    m.cle === 'tempete' ? { meteo: 'tempete' } : undefined);
   m.avant?.(ctx);
   etat.milesRestants = Math.max(0, etat.milesRestants + m.sens * ecart);
   changerMoral(ctx, m.moral);

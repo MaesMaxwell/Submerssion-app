@@ -24,9 +24,10 @@ export const risqueFouille = (etat) => REGLES.halte.accidents[faite(etat).fouill
 export function refusPayer(etat, contenu, boss) {
   if (!boss) return 'Aucun boss à préparer';
   if (meilleurTotal(etat, contenu, boss) >= boss.seuil) return 'Le seuil est atteint';
+  // Sans jour de reste, fouiller ne servirait à rien : c'est la seule raison à donner.
+  if (etat.joursTotal - etat.jour + 1 < 2) return 'Plus de jour à perdre';
   if (etat.recurrence === 1) return 'Fouillez d\'abord l\'île';
   if (faite(etat).fouilles >= REGLES.halte.couts.length) return 'Trois recherches, c\'est le maximum';
-  if (etat.joursTotal - etat.jour + 1 < 2) return 'Plus de jour à perdre';
   // Le repas du soir compte : on ne peut pas s'affamer en payant.
   const n = coutFouille(etat) + besoin(etat, contenu);
   return etat.vivres < n ? `Il faut ${n} vivres, repas compris` : '';

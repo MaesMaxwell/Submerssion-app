@@ -24,7 +24,6 @@ export const REGLES = {
   vivresParRecrueImpossible: 2,
   vivresParRecrue: 4, // ce qu'apporte la personne choisie (PLAN_V3 § 3.3)
   etapeBoss: 3, // le boss de l'acte remplace la 3e étape (lot 1)
-  moralRepos: 8, // un jour à la halte sur une île déjà fouillée
   pBlesseBoss: 1 / 3, // prix des Bras, tiré après le boss
   butinMedicaments: 2,
   deuilMax: 15,

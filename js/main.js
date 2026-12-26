@@ -24,6 +24,10 @@ try {
   } else {
     const { creerService } = await import('./services/partie.js');
     const { demarrerApp } = await import('./ui/app.js');
+    // Ne rejette jamais et n'attend pas plus de quelques secondes : sans image, on joue en SVG.
+    const { precharger, habiller } = await import('./ui/scene/pixels.js');
+    await precharger();
+    habiller();
     const graine = Number.parseInt(new URLSearchParams(location.search).get('graine'), 10);
     const lancement = demarrerApp(racine, creerService(charge.data, Number.isInteger(graine) ? { graine } : {}));
     if (!lancement.ok) erreurFatale(racine, lancement.error);

@@ -6,16 +6,18 @@ import { ok, echec } from '../commun/resultat.js';
 import { logErreur } from '../commun/journal.js';
 import { el, bouton, surEvenement } from './dom.js';
 import { menu, avertissement, remise } from './ecrans/accueil.js';
-import { carte, pileNeuve } from './ecrans/cartes.js';
+import { carte, pileNeuve, justeAvant } from './ecrans/cartes.js';
 import { creerMer, hauteurEau } from './scene/mer.js';
+import { trajet, lumiere, rencontre } from './scene/monde.js';
 import { jauges, route, reperes } from './composants/hud.js';
-import { poserCarte } from './composants/carte.js';
+import { poserCarte, attendreCarte } from './composants/carte.js';
 import { recruter } from './composants/recrutement.js';
 import { panneau, journal, explications, itineraire, fiche } from './composants/panneau.js';
 import { equipage } from './composants/equipe.js';
 import { savoirs } from './composants/savoirs.js';
 import { antirebond } from './composants/antirebond.js';
 import { saluer } from './composants/deuil.js';
+import { quandCharge, habiller } from './scene/pixels.js';
 import { attendre, calme, sequence } from './anim.js';
 
 /** Lance l'application dans `racine`. */
@@ -32,9 +34,16 @@ export function demarrerApp(racine, service) {
     e.preventDefault();
     e.stopImmediatePropagation();
   }, true);
+  // Au doigt, pas de contour de focus ; il revient à la première touche du clavier.
+  const marque = racine.ownerDocument.documentElement.classList;
+  racine.ownerDocument.addEventListener('pointerdown', () => marque.add('tactile'), true);
+  racine.ownerDocument.addEventListener('keydown', () => marque.remove('tactile'), true);
   let page = 'menu';
   let message = '';
   let montree = null; // dernière vue de partie affichée : les séquences comparent avec elle
+  let passe = ''; // ligne « Juste avant » de la carte en cours (perdue au rechargement)
+  let objet = null; // objet de rencontre posé sur la mer (mémoire seulement)
+  let eclairage = null; // lumière de la scène, gardée d'une vue à l'autre (§ 3.2)
   let local = pileNeuve();
   let occupe = false; // une séquence est en cours
 
@@ -67,6 +76,13 @@ export function demarrerApp(racine, service) {
     alerte.textContent = message;
     message = '';
   }
+
+  /** Pendant une séquence, les repères restent visibles mais ne répondent pas. */
+  const figer = (oui) => {
+    occupe = oui;
+    racine.classList.toggle('en-sequence', oui);
+    for (const n of [hud, chemin, cap, plus, rangee, radeau]) n.inert = oui;
+  };
 
   /** La scène ne doit jamais empêcher de jouer : une panne de dessin est seulement loguée. */
   const dessiner = (travail) => {
@@ -191,6 +207,17 @@ export function demarrerApp(racine, service) {
     ouvrir(b ? `${b.nom} : ${b.total} / ${b.seuil}` : 'Forces et tablées', fiche(b, montree.tablees));
   }
 
+  /**
+   * Confirmation d'un geste coûteux : `garder` (le bouton qui ne change rien) a le
+   * focus, `Échap` revient aussi. Aucun balayage n'y répond : le jeu derrière est inerte.
+   */
+  function confirmer({ titre, textes = [], garder, agir: libelle, action }) {
+    const p = ouvrir(titre, el('div', {}, textes.filter(Boolean).map((t) => el('p', {}, t))),
+      (fermer) => [bouton(libelle, () => { fermer(); envoyer(action); }),
+        bouton(garder, fermer, '', 'principal')]);
+    p.querySelector('.actions .principal')?.focus({ preventScroll: true });
+  }
+
   /** « L'Octroi recrute » : la liste des personnes, puis une confirmation. */
   function ouvrirGuichet(r, h) {
     const confirmer = (c) => ouvrir(`Laisser ${c.nom} ?`, el('div', {},
@@ -203,7 +230,8 @@ export function demarrerApp(racine, service) {
       el('p', {}, el('em', {}, `« ${r.offre} »`)),
       el('p', { class: 'discret' }, r.perte),
       el('div', { class: 'liste' }, r.candidats.map((c) => bouton(c.nom, () => confirmer(c),
-        `${c.tablee} ${c.avant} → ${c.apres} · +${c.gain} : ${r.total} → ${c.total} / ${h.seuil}`)))));
+        [`${c.tablee} ${c.avant} → ${c.apres} · +${c.gain} : ${r.total} → ${c.total} / ${h.seuil}`,
+          c.total > r.total ? null : el('b', { class: 'sans-gain' }, c.total === r.total ? ' ⚠ sans effet' : ' ⚠ baisse')])))));
   }
 
   /** Entrées qui remplaçaient la barre du bas. */
@@ -243,6 +271,7 @@ export function demarrerApp(racine, service) {
     savoirs: () => ouvrirSavoirs(),
     forces: () => ouvrirForces(),
     laisser: (r, h) => ouvrirGuichet(r, h),
+    confirmer: (demande) => confirmer(demande),
     journal: () => { if (montree) ouvrir('Journal', journal(montree.journal)); },
     detail: (chiffres) => ouvrir('Détail de la traversée',
       el('ul', { class: 'lignes' }, chiffres.map((c) => el('li', {}, `${c.nom} : ${c.valeur}`)))),
@@ -269,18 +298,29 @@ export function demarrerApp(racine, service) {
 
   const etatScene = (vue) => ({
     decor: vue.scene.decor, cap: vue.scene.destination?.decor ?? null, passagers: vue.scene.passagers,
-    eau: hauteurEau(vue.bandeau.jour, vue.bandeau.joursTotal), nuit: vue.moment === 'nuit',
+    approche: vue.bandeau.progresEtape,
+    eau: hauteurEau(vue.bandeau.jour, vue.bandeau.joursTotal), lumiere: eclairage, objet,
     fete: Boolean(vue.ecran.fin?.victoire),
+    lieuId: vue.scene.ileId ?? null, capId: vue.scene.destination?.id ?? null,
   });
 
   function poserLaCarte(vue) {
     const desc = carte(vue, {
-      envoyer, jeter, local, nav, changer: () => poserLaCarte(montree),
+      envoyer, jeter, local, nav, avant: passe, changer: () => poserLaCarte(montree),
     });
+    const pluie = eclairage === 'tempete' || hauteurEau(vue.bandeau.jour, vue.bandeau.joursTotal) / hauteurEau(2, 2) > 0.4;
     poserCarte(zone, desc, {
       voile, viser: (prevu) => poserHud(montree, prevu),
+      scene: { lumiere: eclairage, pluie, equipage: vue.scene.passagers },
       // La carte peut grandir : le radeau remonte pour ne jamais passer dessous.
-      ajustee: (haut) => dessiner((m) => m.degager(haut)),
+      ajustee: (haut) => {
+        dessiner((m) => m.degager(haut));
+        // L'île déjà en grand dans le décor n'est pas répétée sur la carte.
+        const art = zone.querySelector('.interieur > .art');
+        const redite = vue.scene.ileId && desc.art?.startsWith('ile:') && desc.art.endsWith(`:${vue.scene.ileId}`)
+          && dessiner((m) => m.ileEnGrand());
+        if (art && redite) art.hidden = true;
+      },
     });
   }
 
@@ -289,43 +329,41 @@ export function demarrerApp(racine, service) {
     montree = vue;
     poserAttributs(vue);
     poserHud(vue);
+    eclairage = lumiere(vue, eclairage);
+    objet = rencontre(objet, vue);
     dessiner((m) => m.montrer(etatScene(vue)));
     poserLaCarte(vue);
   }
 
   /** Joue ce qui sépare deux vues : voyage, jour, morts, recrues ; la carte vient ensuite. */
   async function transition(avant, vue) {
-    occupe = true;
-    racine.classList.add('en-sequence');
-    zone.replaceChildren();
+    figer(true);
+    attendreCarte(zone);
+    voile.style.opacity = '0';
+    // Le cadre reprend sa hauteur normale : le radeau retrouve sa place.
+    dessiner((m) => m.degager(zone.offsetTop));
     poserAttributs(vue);
     poserHud(vue, {}, avant.bandeau);
     const passagers = vue.scene.passagers;
     const morts = avant.scene.passagers.filter((id) => !passagers.includes(id));
     const neufs = passagers.filter((id) => !avant.scene.passagers.includes(id));
-    const depart = vue.lieu === 'mer' && (avant.lieu === 'ile' || vue.bandeau.progresEtape > avant.bandeau.progresEtape);
-    const accostage = vue.lieu === 'ile' && (avant.lieu === 'mer' || vue.scene.ileId !== avant.scene.ileId);
-    const jours = vue.bandeau.jour > avant.bandeau.jour;
+    const segments = trajet(avant, vue);
+    const accoste = segments.some((x) => x.type === 'accoster');
+    eclairage = lumiere(vue, eclairage);
+    // Sur un deuil ou une carte grave, l'objet disparaît d'un coup, sans mouvement.
+    const grave = morts.length > 0 || vue.ecran.grave;
+    if (grave) dessiner((m) => m.retirerObjet());
+    objet = grave ? null : rencontre(objet, vue, true);
     const scene = etatScene(vue);
 
     await sequence(async () => {
-      if (depart || accostage || jours || morts.length) await dessiner((m) => m.cadrer(false));
-      if (depart || accostage) {
-        await dessiner((m) => m.naviguer(annonce, {
-          ...scene,
-          eau: hauteurEau(avant.bandeau.jour, avant.bandeau.joursTotal),
-          titre: accostage ? 'Terre !' : 'En mer',
-          phrase: accostage ? vue.scene.ileNom : `Cap : ${vue.scene.destination?.nom ?? 'le refuge'}`,
-        }));
-      }
-      if (jours) {
-        const phrases = vue.phrases ?? [];
-        await dessiner((m) => m.monter(annonce, {
-          de: avant.bandeau.jour, a: Math.min(vue.bandeau.jour, vue.bandeau.joursTotal), total: vue.bandeau.joursTotal,
-          // Une phrase par jour, sans répétition dans une partie.
-          phrase: phrases[Math.max(0, vue.bandeau.jour - 2) % Math.max(1, phrases.length)] ?? '',
-        }));
-      }
+      const phrases = vue.phrases ?? [];
+      await dessiner((m) => m.jouer(segments, {
+        annonce, apres: scene,
+        trajetDit: { titre: accoste ? 'Terre !' : 'En mer', phrase: accoste ? vue.scene.ileNom : `Cap : ${vue.scene.destination?.nom ?? 'le refuge'}` },
+        // Une phrase par jour, sans répétition dans une partie.
+        jourDit: { total: vue.bandeau.joursTotal, phrase: phrases[Math.max(0, vue.bandeau.jour - 2) % Math.max(1, phrases.length)] ?? '' },
+      }));
       if (morts.length) await dessiner((m) => m.effacer(morts));
       if (vue.ecran.fin && !vue.ecran.fin.victoire && vue.bandeau.equipage) {
         racine.classList.add('submerge');
@@ -347,9 +385,7 @@ export function demarrerApp(racine, service) {
     }
     annonce.classList.remove('vu');
     dessiner((m) => m.montrer(scene));
-    await dessiner((m) => m.cadrer(true));
-    occupe = false;
-    racine.classList.remove('en-sequence');
+    figer(false);
     if (page === 'jeu' && montree === vue) poserLaCarte(vue);
   }
 
@@ -363,11 +399,11 @@ export function demarrerApp(racine, service) {
       dire();
       if (!vue) { if (avant) poserLaCarte(avant); return; }
       if (vue.ecran.type !== avant.ecran.type) local = pileNeuve();
+      passe = justeAvant(avant, vue);
       montree = vue;
       transition(avant, vue).catch((erreur) => {
         logErreur('ui.transition', 'séquence impossible', null, erreur);
-        occupe = false;
-        racine.classList.remove('en-sequence');
+        figer(false);
         montrer(vue);
       });
     } catch (erreur) {
@@ -391,7 +427,7 @@ export function demarrerApp(racine, service) {
   }
 
   /** Scène de fond des écrans hors partie. */
-  const FOND = { decor: 'clocher', cap: null, passagers: ['capitaine-dubois', 'marcel', 'emma', 'marguerite', 'paul', 'julie'], eau: 40, nuit: false, neuf: true };
+  const FOND = { decor: 'clocher', lieuId: 'clocher-noye', cap: null, passagers: ['capitaine-dubois', 'marcel', 'emma', 'marguerite', 'paul', 'julie'], eau: 40, neuf: true };
 
   function composer() {
     const accueil = lire(service.accueil());
@@ -419,6 +455,9 @@ export function demarrerApp(racine, service) {
         montrer(rendu.vue);
       } else {
         montree = null;
+        eclairage = null;
+        passe = '';
+        objet = null;
         poserAttributs(null);
         voile.style.opacity = '0';
         zone.style.top = '';
@@ -439,6 +478,13 @@ export function demarrerApp(racine, service) {
     racine.replaceChildren(svg, radeau, hud, chemin, cap, plus, rangee, voile, annonce, zone, tirage, alerte);
     mer = creerMer(racine, svg);
     dessiner((m) => m.dessiner());
+    // Images arrivées après le démarrage : la scène et la carte passent au pixel art.
+    quandCharge(() => {
+      habiller();
+      if (occupe) return;
+      dessiner((m) => m.dessiner());
+      if (montree) poserLaCarte(montree);
+    });
     let largeur = racine.clientWidth;
     let hauteur = racine.clientHeight;
     window.addEventListener('resize', () => {
@@ -446,6 +492,7 @@ export function demarrerApp(racine, service) {
         if (occupe || (racine.clientWidth === largeur && racine.clientHeight === hauteur)) return;
         largeur = racine.clientWidth;
         hauteur = racine.clientHeight;
+        habiller(); // un changement de zoom change aussi la taille du pixel d'art
         dessiner((m) => m.dessiner());
         if (montree) poserLaCarte(montree);
       } catch (erreur) {

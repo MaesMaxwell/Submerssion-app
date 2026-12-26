@@ -287,7 +287,12 @@ export function validerContenu(donnees) {
     verifierTablees(donnees.tablees, donnees.equipiers, erreurs);
     verifierBoss(donnees.boss, erreurs);
     const images = donnees.images ?? {};
-    if (!estObjet(images) || !Object.values(images).every(estTexte)) erreurs.push('images.js : chaque clé doit désigner un fichier');
+    const imageLisible = (i) => estObjet(i) && estTexte(i.src) && [i.l, i.h, i.n].every((v) => Number.isInteger(v) && v > 0)
+      && Number.isFinite(i.ax) && Number.isFinite(i.ay);
+    if (!estObjet(images) || !Object.values(images).every(imageLisible)) erreurs.push('images.js : chaque clé doit donner un fichier, sa taille et son ancrage (relancer outils/copier-images.mjs)');
+    // Sans places, l'équipage ne serait pas dessiné.
+    const barge = images?.['scene/radeau/jour'];
+    if (barge && !(Array.isArray(barge.places) && barge.places.length >= 12)) erreurs.push('images.js : le radeau doit donner 12 places d\'équipage');
     return erreurs.length ? echec(erreurs.join('\n')) : ok(donnees);
   } catch (erreur) {
     logErreur('contenu.valider', 'validation impossible', null, erreur);

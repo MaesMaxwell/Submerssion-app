@@ -64,14 +64,29 @@
   --p56: 56px;
   --p64: 64px;
   --p88: 88px;
+  --p96: 96px;
   --p140: 140px;
 
   --colonne: 430px;
   --haut-route: 68px;
-  --haut-reperes: 68px;
+  --haut-reperes: 56px;
   --haut-annonce: 124px;
   --largeur-pile: min(250px, 70vw);
   --hauteur-pile: min(360px, 54vh);
   --rayons: 600px;
   --haut-panneau: 100dvh;
 }
+
+/* Les quatre lumières de la scène (art/palette.json ; PLAN_REFONTE § 3.2). */
+#app { --ciel-0: #2f5674; --ciel-1: #4a6c7a; --ciel-2: #7a8570; --ciel-3: #b59c68; --ciel-4: #f0c766;
+  --mer-loin: #3a7f85; --mer-1: #1d6b70; --mer-2: #155b61; --mer-3: #10555a; --mer-4: #0c4a52; --mer-5: #09404a; --mer-6: #07343d; --mer-7: #062a32;
+  --ecume: #bfe3d8; --terres-loin: #59706c; --silhouette: #46585c; --astre: #ffe08a; }
+#app[data-lumiere="matin"] { --ciel-0: #8fa6c8; --ciel-1: #b7b0cc; --ciel-2: #e3b8bc; --ciel-3: #f6cfae; --ciel-4: #ffe8c4;
+  --mer-loin: #6bb5ae; --mer-1: #41919a; --mer-2: #36808f; --mer-3: #30788a; --mer-4: #2b6f84; --mer-5: #27647b; --mer-6: #235973; --mer-7: #1f4e6a;
+  --ecume: #eaf7ee; --terres-loin: #a89cbb; --silhouette: #7d7596; --astre: #ffe8c4; }
+#app[data-lumiere="tempete"] { --ciel-0: #1b1a2e; --ciel-1: #2c2c48; --ciel-2: #434566; --ciel-3: #62687f; --ciel-4: #98a0a6;
+  --mer-loin: #3d6a66; --mer-1: #25504e; --mer-2: #1e4444; --mer-3: #1b3d3f; --mer-4: #18373a; --mer-5: #132b2f; --mer-6: #0f2024; --mer-7: #0a1418;
+  --ecume: #c2d4cc; --terres-loin: #4a5068; --silhouette: #2c2c48; --astre: #98a0a6; }
+#app[data-lumiere="nuit"] { --ciel-0: #070d1c; --ciel-1: #0b1a2e; --ciel-2: #12263f; --ciel-3: #1a3450; --ciel-4: #2a4a63;
+  --mer-loin: #183a4e; --mer-1: #102c40; --mer-2: #0d2638; --mer-3: #0c2234; --mer-4: #0a1f30; --mer-5: #081b2b; --mer-6: #071725; --mer-7: #051320;
+  --ecume: #8fb3c4; --terres-loin: #0f2236; --silhouette: #0f2236; --astre: #f6f8f3; }

@@ -142,8 +142,9 @@ function contexte(etat, contenu, tirage, lignes, nouveautes) {
       this.jalon = { etat: photoEtat, lignes: lignes.length };
     },
     rng: tirage ?? (() => suivant(etat)),
-    ligne(texte, ton = 'neutre') {
-      lignes.push({ texte, ton });
+    /** `marque` : repère d'affichage gardé sur la ligne de l'écran, pas dans le journal. */
+    ligne(texte, ton = 'neutre', marque) {
+      lignes.push({ texte, ton, ...marque });
       // La nuit du dernier jour fait passer `jour` au-delà : le journal reste daté dans la partie.
       etat.journal.push({ jour: Math.min(etat.jour, etat.joursTotal), type: ton, texte });
     },

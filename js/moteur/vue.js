@@ -468,13 +468,13 @@ function annonceBoss(etat, contenu) {
   };
 }
 
-/** Total « si l'on reste un jour » : sans accident, avec la récolte moyenne et le repas. */
+/** Total « après la fouille » : sans accident, avec la récolte moyenne et le repas. */
 function apresRester(etat, contenu, b) {
   const e = copie(etat);
   if (e.recurrence === 1) {
     const ile = ileParId(contenu, e.ileActuelle);
     e.vivres += recolte(e, contenu, Math.round((ile.recolteMin + ile.recolteMax) / 2));
-  } else e.equipage.forEach((m) => { m.moral = Math.min(100, m.moral + REGLES.moralRepos); });
+  }
   e.vivres = Math.max(0, e.vivres - besoin(e, contenu));
   e.jour += 1;
   return meilleurTotal(e, contenu, b);
@@ -514,31 +514,39 @@ function recours(etat, contenu, b) {
   };
 }
 
+/**
+ * Ce qui manque, vu de la halte : sur une île déjà fouillée, plus rien ne fournit
+ * vivres, monde ou moral. Seule reste la piste « soigner », si le bouton est offert.
+ */
+const manqueALaHalte = (etat, contenu, b) => ceQuiManque(etat, contenu, b, etat.recurrence === 1
+  ? {} : { ajouts: false, soins: etat.inventaire.medicaments > 0 });
+
 function halte(etat, contenu) {
   const b = bossDeLActe(etat, contenu);
-  const { total, manque, pistes, reste } = ceQuiManque(etat, contenu, b);
+  const { total, manque, pistes, reste } = manqueALaHalte(etat, contenu, b);
   const peut = resterPossible(etat);
-  const fouille = etat.recurrence === 1;
+  // La raison du bord barré : le jour d'abord, comme pour la recherche payante.
+  const barre = etat.joursTotal - etat.jour + 1 < 2 ? 'Plus de jour à perdre' : 'Île déjà fouillée';
+  const offerts = recours(etat, contenu, b);
+  const plusRien = Boolean(offerts && !peut && offerts.payer.refus && offerts.laisser.refus);
   const apres = peut ? apresRester(etat, contenu, b) : total;
   const verdict = manque ? `Il manque ${pluriel(manque, 'point')} : affronter, c'est perdre.`
     : `Prêt : ${total} points sur ${b.seuil}.`;
   return {
     surtitre: `Jour ${etat.jour} · la halte`,
     titre: `Devant ${b.nom.replace(/^L/, 'l')}`,
-    textes: [verdict],
+    textes: plusRien ? [verdict, 'Plus rien à tenter.'] : [verdict],
     halte: {
       nom: b.court, total, seuil: b.seuil, manque, reste, pistes: pistes.slice(0, 3),
-      // Rester sur une île déjà fouillée sans repas d'avance, c'est la famine.
-      affame: peut && !fouille && etat.vivres < besoin(etat, contenu),
-      recours: recours(etat, contenu, b),
+      recours: offerts,
       apresBoss: apresBoss(etat, contenu, b),
     },
     decorBoss: b.ile,
     actions: [
-      action({ type: 'RESTER' }, fouille ? 'Rester et fouiller' : 'Se reposer', {
-        court: fouille ? 'Fouiller' : 'Se reposer', total: apres,
+      action({ type: 'RESTER' }, 'Fouiller', {
+        court: 'Fouiller', total: apres,
         // « ≈ » toujours : la nuit qui suit a des tirages.
-        note: `≈ ${apres} / ${b.seuil}`, indisponible: peut ? '' : 'Plus de jour à perdre',
+        note: `≈ ${apres} / ${b.seuil}`, indisponible: peut ? '' : barre,
       }),
       action({ type: 'AFFRONTER' }, 'Affronter', { total, note: `${total} / ${b.seuil}` }),
     ],
@@ -614,7 +622,9 @@ function vueBoss(etat, contenu) {
     const { manche, utilisees, penalite } = etat.boss;
     total = etat.boss.total + explorerManches(etat, contenu, b, { manche, utilisees, taxee: true, penalite }).total;
   } else total = meilleurTotal(etat, contenu, b);
-  const pistes = etat.boss || total >= b.seuil ? [] : ceQuiManque(etat, contenu, b).pistes;
+  // À la halte, la fiche ne propose pas plus que la carte.
+  const manqueIci = etat.ecran.type === 'halte' ? manqueALaHalte : ceQuiManque;
+  const pistes = etat.boss || total >= b.seuil ? [] : manqueIci(etat, contenu, b).pistes;
   return {
     nom: b.nom, court: b.court, total, seuil: b.seuil, pistes,
     halte: etat.halte?.points ?? 0, // points acquis à la halte, déjà comptés dans le total
@@ -969,6 +979,8 @@ export function construireVue(etat, contenu) {
       ileNom: etat.lieu === 'ile' ? ileParId(contenu, etat.ileActuelle)?.nom ?? '' : '',
       destination: destination ? { id: destination.id, nom: destination.nom, decor: destination.decor ?? 'rocher' } : null,
       passagers: etat.equipage.map((m) => m.id),
+      // La carte qui annonce une tempête montre son ciel ; la marque part avec ses lignes.
+      meteo: (etat.ecran.lignes ?? []).some((l) => l.meteo === 'tempete') ? 'tempete' : null,
     },
     ecran: {
       type: etat.ecran.type,

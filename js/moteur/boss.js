@@ -9,7 +9,7 @@ import {
 } from './forces.js';
 import { chance } from './hasard.js';
 import { appliquerEffets } from './effets.js';
-import { changerMoral, changerMoralDe } from './moral.js';
+import { changerMoral } from './moral.js';
 import { explorer } from './exploration.js';
 import { recruter } from './equipage.js';
 import { recompenserIle, gagnerXp } from './competences.js';
@@ -26,8 +26,11 @@ export const bossDeLActe = (etat, contenu) => contenu.boss.find((b) => !etat.bos
 export const aLaHalte = (etat, contenu) => etat.lieu === 'ile' && etat.ilesAtteintes === REGLES.etapeBoss - 1
   && Boolean(bossDeLActe(etat, contenu));
 
-/** On ne peut rester que si la mer laisse un jour de plus. */
-export const resterPossible = (etat) => etat.joursTotal - etat.jour + 1 >= 2;
+/**
+ * Rester à la halte, c'est fouiller : l'île doit être intacte et la mer doit laisser
+ * un jour de plus. Il n'y a plus de repos devant un boss (design/specs/07, C1).
+ */
+export const resterPossible = (etat) => etat.recurrence === 1 && etat.joursTotal - etat.jour + 1 >= 2;
 
 /** Ce que le joueur a vécu avec ce boss, toutes parties confondues. */
 function memoire(etat, id) {
@@ -71,14 +74,9 @@ export function affronter(ctx) {
   return ouvrirManche(ctx);
 }
 
-/** Un jour de plus à la halte : la fouille si l'île est intacte, sinon du repos. */
+/** Un jour de plus à la halte : la fouille de l'île (permise par `resterPossible` seulement). */
 export function rester(ctx) {
-  const { etat } = ctx;
-  if (etat.recurrence === 1) return explorer(ctx);
-  // Repos sans hasard et sans caractère : le gain annoncé est le gain obtenu.
-  for (const m of etat.equipage) changerMoralDe(m, REGLES.moralRepos);
-  ctx.ligne(`Un jour de repos : +${REGLES.moralRepos} de moral.`, 'bon');
-  return { type: 'rapport', titre: 'Un jour à quai' };
+  return explorer(ctx);
 }
 
 /** Victoire : on débarque au bureau du boss. */

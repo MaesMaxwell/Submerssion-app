@@ -10,7 +10,7 @@ const titre = (texte) => el('h1', { tabindex: '-1' }, texte);
 export function menu(accueil, nav) {
   const r = accueil.resume;
   return page(
-    [titre('Submerssion'),
+    [el('h1', { tabindex: '-1', class: 'titre-jeu' }, 'Submerssion'),
       el('p', { class: 'recit' }, 'La mer monte. Menez votre équipage au refuge.'),
       accueil.alerte ? el('p', { class: 'aide' }, accueil.alerte) : null],
     [accueil.enCours ? bouton('Reprendre la partie', nav.reprendre,

@@ -3,7 +3,7 @@
  * Chacun a sa carrure, son visage et un objet à lui : on les distingue sans le chapeau.
  * Les chaînes SVG sont des constantes : aucune donnée saisie n'y entre.
  */
-import { images } from '../../contenu/images.js';
+import { fond } from '../scene/pixels.js';
 import { el } from '../dom.js';
 import { logErreur } from '../../commun/journal.js';
 
@@ -47,8 +47,8 @@ const ALLURES = {
   'capitaine-dubois': ['#24424e', 1.06, 1.1, () => casquette('#f6f7f2') + barbe('#2e2a26', -11) + t('M4-18l7 2', '#6b4a2e', 1.5) + p('M10-19h4v4h-3Z', '#6b4a2e')],
   // Marinière et lunettes de nage.
   'marin-leclerc': ['#e9eee6', 1.02, 0.95, () => t('M-6-12h12M-6.5-7h13M-7-2h14', '#1d4f73', 2.5) + t('M-7-26h14', E, 1) + o(-3, -27, 2.3, '#6fb6dd') + o(3, -27, 2.3, '#6fb6dd') + sourire],
-  // Lunettes, croix rouge, stéthoscope.
-  'dr-martin': ['#f6f7f2', 1, 0.95, () => p('M-6.5-25q4-9 13 0q-7-3-13 0Z', '#5a3a22') + lunettes + moue + t('M-4-15q-1 9 5 9', E, 1) + o(2, -6, 2, '#9fb0b4') + p('M2-13h3v3h3v3h-3v3h-3v-3h-3v-3h3Z', '#b4302a', 0)],
+  // Lunettes, pansement, stéthoscope.
+  'dr-martin': ['#f6f7f2', 1, 0.95, () => p('M-6.5-25q4-9 13 0q-7-3-13 0Z', '#5a3a22') + lunettes + moue + t('M-4-15q-1 9 5 9', E, 1) + o(2, -6, 2, '#9fb0b4') + p('M-1-7l7-6 3 3-7 6Z', '#d9b08c', 0)],
   // Chapeau à larges bords et carte à la main.
   'explorer-morgan': ['#b08a5a', 1.04, 1, () => p('M-12-26q12 4 24 0l-6-2q-1-8-6-6q-5-2-6 6Z', '#6b4a2e') + sourire + p('M5-13l13-3v11l-13 3Z', '#f2e2b4') + t('M8-9l3 1 4-4', '#b4302a', 1)],
   // Toque haute et louche.
@@ -79,8 +79,8 @@ export function silhouette(id, x, y, { neuf = false, parti = false } = {}) {
 
 /** Portrait (chaîne) pour les cartes de recrue, la liste d'équipage et les disparus. */
 export function portrait(id) {
-  const image = images[`persos/${id}`];
-  if (image) return `<img src="${image}" alt="">`;
+  const style = fond(`persos/${id}`);
+  if (style) return `<span class="px-portrait" style="${style}"></span>`;
   return '<svg viewBox="-22 -47 44 49" preserveAspectRatio="xMidYMax meet" aria-hidden="true">'
     + `<circle cy="-21" r="20" fill="#d9b45c" opacity=".55"/>${silhouette(id, 0, 1)}</svg>`;
 }

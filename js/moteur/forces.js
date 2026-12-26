@@ -147,8 +147,10 @@ function ajoutUtile(etat, contenu, boss, total, maximum, ajouter) {
 /**
  * Ce qui manque contre un boss : { total, manque, pistes }. Chaque piste rapporte
  * au moins un point de plus ; la liste est vide quand le seuil est atteint.
+ * `ajouts: false` écarte ce qu'il faudrait aller chercher (vivres, monde, moral, vent) ;
+ * `soins: false` écarte la piste « soigner ».
  */
-export function ceQuiManque(etat, contenu, boss) {
+export function ceQuiManque(etat, contenu, boss, { ajouts = true, soins = true } = {}) {
   const total = meilleurTotal(etat, contenu, boss);
   const manque = Math.max(0, boss.seuil - total);
   if (!manque) return { total, manque, pistes: [], reste: 0 };
@@ -166,11 +168,14 @@ export function ceQuiManque(etat, contenu, boss) {
   const gagne = (force) => meilleurTotal(etat, contenu, boss, { [force]: 1 }) > total;
   const prochain = (force) => FORCES[force].seuils.find((s) => s > mesure(etat, contenu, force));
 
-  if (inaptes(etat)) {
+  if (soins && inaptes(etat)) {
     const soigne = copie(etat);
     soigne.equipage.forEach((m) => { m.estBlesse = false; m.estMalade = false; });
     if (meilleurTotal(soigne, contenu, boss) > total) noter('soigner blessés et malades', soigne);
   }
+  // `reste` : ce qui manquerait encore après la meilleure piste, prise seule.
+  const bilan = () => ({ total, manque, pistes, reste: Math.max(0, manque - meilleurGain) });
+  if (!ajouts) return bilan();
   const vivres = ajoutUtile(etat, contenu, boss, total, 80, (e, k) => { e.vivres += k; });
   if (vivres) {
     const e = copie(etat);
@@ -192,6 +197,5 @@ export function ceQuiManque(etat, contenu, boss) {
   }
   const vent = prochain('voile') - mesure(etat, contenu, 'voile');
   if (vent > 0 && gagne('voile')) noter(`${vent} miles par jour de plus`, etat, { voile: 1 });
-  // `reste` : ce qui manquerait encore après la meilleure piste, prise seule.
-  return { total, manque, pistes, reste: Math.max(0, manque - meilleurGain) };
+  return bilan();
 }

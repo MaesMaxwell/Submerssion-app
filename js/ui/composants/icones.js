@@ -1,4 +1,6 @@
 /** Icônes maison, trait 2 px sur une grille de 24 (design/specs/01-comprendre.md). */
+import { fond } from '../scene/pixels.js';
+
 const NS = 'http://www.w3.org/2000/svg';
 
 const CHEMINS = {
@@ -10,7 +12,7 @@ const CHEMINS = {
   ok: 'M4 12.5l5 5L20 6.5',
   attention: 'M12 3l10 18H2zM12 10v5M12 18v.5',
   danger: 'M8 3h8l5 5v8l-5 5H8l-5-5V8zM12 7v6M12 17v.5',
-  blesse: 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',
+  blesse: 'M4 14L14 4a4 4 0 0 1 6 6L10 20a4 4 0 0 1-6-6zM9 11l4 4',
   objet: 'M4 20l9-9M13 11a5 5 0 0 0 7-6l-3 3-3-3 3-3a5 5 0 0 0-6 7',
   journal: 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3',
   aide: 'M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2M12 18v.5',
@@ -18,8 +20,19 @@ const CHEMINS = {
   savoirs: 'M12 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 9v4M12 13a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
 };
 
-/** SVG décoratif ; un nom inconnu donne une icône vide plutôt qu'une erreur. */
+/**
+ * Icône décorative : l'image en pixel art, sinon le SVG de secours.
+ * Un nom inconnu donne une icône vide plutôt qu'une erreur.
+ */
 export function icone(nom) {
+  const style = fond(`icones/${nom}`);
+  if (style) {
+    const span = document.createElement('span');
+    span.className = 'icone px-icone';
+    span.setAttribute('aria-hidden', 'true');
+    span.setAttribute('style', style);
+    return span;
+  }
   const svg = document.createElementNS(NS, 'svg');
   const attrs = {
     class: 'icone', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2',

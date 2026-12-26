@@ -1,0 +1,78 @@
+/*
+ * Le pixel art : rien n'est lissé ni étiré. Une taille = un nombre de pixels d'art
+ * multiplié par --p-art (ou --p-un pour les petites images), posés par pixels.js.
+ */
+#scene image, .px-art, .px-perso, .px-portrait, .px-icone, .px-dos { image-rendering: pixelated; }
+
+/* Scène : repos, puis défilement pendant que le radeau avance. */
+.px-repos { animation: px-repos 1.4s steps(1) infinite; }
+.px-aile { animation: px-bande 0.48s steps(3) infinite; }
+.px-boucle3 { animation: px-bande 0.96s steps(3) infinite; }
+.px-boucle4 { animation: px-bande 0.72s steps(4) infinite; }
+.px-boucle-pluie { animation: px-bande 0.28s steps(4) infinite; }
+.vogue .px-voile, .houleux .px-voile { animation: px-bande 0.96s steps(4) infinite; }
+.vogue .px-sillage, .houleux .px-sillage { animation: px-bande 0.8s steps(4) infinite; }
+.vogue .px-derive, .houleux .px-derive { animation: px-derive var(--duree) linear infinite; animation-duration: calc(var(--duree) / 6); }
+.px-tangue { animation: px-tangue 3.6s steps(1) infinite; }
+.vogue .px-tangue { animation-duration: 1.3s; }
+.houleux .px-tangue { animation-duration: 0.8s; }
+@keyframes px-repos { 0% { translate: 0; } 64.3% { translate: var(--case) 0; } }
+@keyframes px-bande { to { translate: var(--bande) 0; } }
+@keyframes px-derive { to { translate: var(--bande) 0; } }
+/* Le radeau monte et descend d'un pixel d'art, sans rotation. */
+@keyframes px-tangue { 0%, 50% { translate: 0; } 50.1%, 100% { translate: 0 var(--p1); } }
+.px-nuit { filter: brightness(0.55) saturate(0.8); }
+.px-ombre { filter: brightness(0.35); opacity: 0.7; }
+.ecume-px { fill: var(--ecume); }
+.px-fondu { animation: px-fondu 0.4s ease-out forwards; pointer-events: none; }
+@keyframes px-fondu { to { opacity: 0; } }
+
+/* Bandeaux des cartes : une case entière, rognée par le cadre si la place manque. */
+.px-art { position: absolute; left: calc(50% - 80 * var(--p-art)); top: min(0px, max(100% - 88 * var(--p-art), 50% - var(--c, 42) * var(--p-art))); width: calc(160 * var(--p-art)); height: calc(88 * var(--p-art)); background-size: 100% 100%; }
+.interieur > .art.pixel { position: relative; flex: 0 1 calc(88 * var(--p-art)); align-self: center; width: min(100%, calc(160 * var(--p-art))); margin-block: auto var(--p4); }
+.art.pixel ~ .bords { margin-top: auto; }
+.carte.fete .interieur > .art.pixel { min-height: var(--p140); }
+.px-perso { position: absolute; left: calc(var(--x) * var(--p-art)); top: calc(var(--y) * var(--p-art)); width: calc(24 * var(--p-art)); height: calc(28 * var(--p-art)); background-size: calc(48 * var(--p-art)) calc(28 * var(--p-art)); }
+
+/* Le bandeau composé à bord : des cases posées en pixels d'art, sujet en bas. */
+.px-bord { --c: 52; overflow: hidden; image-rendering: pixelated; }
+.px-case { position: absolute; left: calc(var(--x) * var(--p-art)); top: calc(var(--y) * var(--p-art)); width: calc(var(--l) * var(--p-art)); height: calc(var(--h) * var(--p-art)); background-size: calc(var(--l) * var(--n) * var(--p-art)) calc(var(--h) * var(--p-art)); image-rendering: pixelated; }
+/* Sans bandeau, le texte se centre dans la carte. */
+.interieur:has(> .art[hidden]) > :nth-child(1) { margin-top: auto; }
+
+/* Portraits : 48 pixels d'art, agrandis d'un nombre entier selon l'endroit. */
+.px-portrait { display: block; margin: auto; width: calc(48 * var(--s)); height: calc(48 * var(--s)); background-size: 100% 100%; --s: var(--p-un); }
+.tombes:not(.plusieurs) .px-portrait { --s: var(--p-art); }
+.recto .px-portrait { --s: calc(3 * var(--p-un)); }
+.candidat .px-portrait { --s: var(--p-titre); }
+@media (max-height: 700px) { .candidat .px-portrait { --s: var(--p-un); } }
+.recto > .art:has(.px-portrait), .candidat .art:has(.px-portrait), .visage:has(.px-portrait) { display: flex; overflow: hidden; }
+.px-dos { display: block; width: calc(48 * var(--p-art)); height: calc(64 * var(--p-art)); background-size: 100% 100%; }
+
+/* Icônes : 12 pixels d'art. */
+.icone.px-icone { display: inline-block; width: calc(12 * var(--p-art)); height: calc(12 * var(--p-art)); background-size: 100% 100%; }
+.jauge .icone.px-icone { width: calc(12 * var(--p-art)); height: calc(12 * var(--p-art)); }
+
+/* Cadres en neuf tranches, posés derrière le texte, qui reste net. */
+.px-ui .carte { isolation: isolate; background: transparent; box-shadow: none; }
+.px-ui .carte::after { display: none; }
+.px-ui .carte::before { inset: 0; z-index: -1; border: calc(8 * var(--p-art)) solid transparent; border-radius: 0; border-image: var(--ui-carte) 8 fill / calc(8 * var(--p-art)) stretch; image-rendering: pixelated; }
+.px-ui .carte.fete { background: var(--fete); }
+.px-ui .carte.fete::before { display: none; }
+.px-ui .carte.resultat .bords, .px-ui .carte.defile .bords { background: var(--carte); }
+.px-ui :is(.bord, .action, .bloque, .jauge, .pastille, .embarque) { border: var(--p3) solid transparent; border-radius: 0; background: transparent; border-image: var(--ui-bouton) 8 fill / calc(8 * var(--p-art)) stretch; image-rendering: pixelated; }
+.px-ui :is(.bord, .action):active { border-image-source: var(--ui-bouton-appuye); }
+.px-ui .bloque { border-image-source: var(--ui-bouton-bloque); outline: var(--p2) dashed var(--encre-douce); outline-offset: calc(-1 * var(--p5)); }
+.px-ui :is(.bord.seul, .action.principal, .jauge, .pastille) { border-image-source: var(--ui-plaque); color: var(--clair); }
+/* Jauges étroites : le cadre ne prend rien sur les côtés, la légende reste entière à 320 px. */
+.px-ui button.jauge { border-width: var(--p3) 0; }
+.px-ui .equipe .jauge { border: var(--p1) solid var(--encre); border-image: none; background: var(--carte-claire); }
+.px-ui .jauge.alerte { outline: var(--p2) solid var(--mal-clair); }
+.px-ui .pastille.court { outline: var(--p2) solid var(--mal-clair); }
+.px-ui .pastille.pret { outline: var(--p2) solid var(--bon-clair); }
+.px-ui .page h1:first-of-type.titre-jeu { min-height: calc(32 * var(--p-titre)); background: var(--ui-titre) center / calc(156 * var(--p-titre)) calc(32 * var(--p-titre)) no-repeat; color: transparent; image-rendering: pixelated; }
+/* Écrans de 320 : « ! jours restants » passe sur deux lignes au lieu d'être rogné. */
+@media (max-width: 340px) {
+  #app { --haut-reperes: var(--p64); }
+  #hud .jauge small { white-space: normal; line-height: 1; }
+}

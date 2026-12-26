@@ -2,26 +2,36 @@
  * La scène plein écran : ciel, terres fixes, mer qui monte, radeau et équipage
  * (design/specs/06-mer-et-radeau.md). La caméra suit le radeau : quand l'eau monte,
  * les terres descendent à l'écran. Unités de référence : écran de 844 de haut.
+ * Deux dessins pour un même état : le pixel art (peintre-pixel.js) quand ses images
+ * sont chargées, sinon le SVG de secours défini ici.
  */
 import { DECORS, maison } from '../dessins/decors.js';
 import { silhouette } from '../dessins/personnages.js';
 import { animer, attendre, calme } from '../anim.js';
 import { el } from '../dom.js';
+import { approche } from './monde.js';
+import { FLOTTANTS } from '../dessins/flottants.js';
+import { logErreur } from '../../commun/journal.js';
+import { creerPeintre } from './peintre-pixel.js';
 
 const E = '#10222a';
 const MONTEE_MAX = 283;
 const PLACES = 14;
+/** Décors hauts : dessinés plus petits au loin, et à quai plus à droite. */
+const HAUTS = ['clocher', 'vergers', 'phare', 'refuge'];
+const melange = (a, b, k) => a + (b - a) * k;
 
 /** Hauteur d'eau gagnée au jour `jour` sur `total`. */
 export const hauteurEau = (jour, total) => Math.min(1, Math.max(0, (jour - 1) / Math.max(1, total - 1))) * MONTEE_MAX;
 
-const onde = (W, H, y, amp, couleur, classe = '', ecume = 0) => {
+const onde = (W, H, y, amp, teinte, classe = '', ecume = 0) => {
   const d = `M-240 ${y}q30 ${-amp} 60 0${'t60 0'.repeat(Math.ceil((W + 480) / 60))}`;
-  return `<g class="houle ${classe}"><path d="${d}V${y + H + 300}H-240Z" fill="${couleur}"/>${ecume ? `<path d="${d}" fill="none" stroke="#d5efe6" stroke-width="${ecume}" stroke-dasharray="34 26" stroke-linecap="round" opacity=".75"/>` : ''}</g>`;
+  return `<g class="houle ${classe}"><path class="${teinte}" d="${d}V${y + H + 300}H-240Z"/>${ecume ? `<path class="ecume" d="${d}" fill="none" stroke-width="${ecume}" stroke-dasharray="34 26" stroke-linecap="round" opacity=".75"/>` : ''}</g>`;
 };
 
 function radeau(passagers, neufs, partis) {
-  const tous = [...passagers, ...partis].slice(0, PLACES);
+  // `partis` désigne des passagers qui s'effacent : chacun n'est dessiné qu'une fois, à sa place.
+  const tous = [...new Set([...passagers, ...partis])].slice(0, PLACES);
   const n = tous.length;
   const gens = tous.map((id, i) => {
     const arriere = i % 2;
@@ -41,181 +51,316 @@ function radeau(passagers, neufs, partis) {
 export function creerMer(racine, svg) {
   let W = 390;
   let H = 844;
-  const V = { zoom: 0, eau: 0, houle: 0, veille: null, glisse: 0 };
-  const s = { passagers: [], neufs: [], partis: [], decor: null, decalage: 0, cap: null, plafond: null, fete: false };
+  // glisse : l'île à quai s'éloigne ; quai : de l'horizon (0) à sa place à quai (1) ;
+  // defile : chemin parcouru par les toits engloutis, jamais remis à zéro (pas de saut).
+  const V = { eau: 0, houle: 0, veille: null, glisse: 0, quai: 1, defile: 0, objet: 0 };
+  // q : avancée vers la destination, de 0 (au loin) à 1 (devant).
+  const s = { passagers: [], neufs: [], partis: [], decor: null, decalage: 0, cap: null, q: 0, plafond: null, fete: false, lumiere: 'apresMidi', objet: null, lieuId: null, capId: null };
+  const peintre = creerPeintre(racine, svg, s, V);
+  let pixel = false; // dessin en place : pixel art ou SVG
   const $ = (id) => svg.querySelector(`#${id}`);
   const poser = (id, x, y, ech) => $(id)?.setAttribute('transform', `translate(${x} ${y})${ech ? ` scale(${ech})` : ''}`);
 
-  const embarquer = () => { const g = $('gens'); if (g) g.innerHTML = radeau(s.passagers, s.neufs, s.partis); };
+  const embarquer = () => {
+    if (pixel) { peintre.embarquer(); return; }
+    const g = $('gens');
+    if (g) g.innerHTML = radeau(s.passagers, s.neufs, s.partis);
+  };
 
+  /** Change la lumière : les couleurs viennent de tokens.css, le fondu de composants.css. */
+  function eclairer(nom) {
+    const change = s.lumiere !== nom;
+    s.lumiere = nom;
+    racine.dataset.lumiere = nom;
+    // En pixel art, chaque lumière a ses propres images : la scène est reconstruite.
+    if (change && $('gens') && (pixel || peintre.pret())) peintre.changer(dessiner);
+  }
+
+  /** L'île à quai ; sa place est donnée par placer(). */
   function decor() {
+    if (pixel) { peintre.decor(); return; }
     const lieu = $('t-ile');
     if (!lieu) return;
-    const haut = ['clocher', 'vergers', 'phare', 'refuge'].includes(s.decor);
-    // Une île abordée tard est plus haute : on la voit, puis elle s'enfonce à son tour.
-    lieu.innerHTML = s.decor ? `<g transform="translate(${W * (haut ? 0.83 : 0.76)} ${-s.decalage})">${(DECORS[s.decor] ?? DECORS.rocher)()}</g>` : '';
+    lieu.innerHTML = s.decor ? `<g id="ile-quai">${(DECORS[s.decor] ?? DECORS.rocher)()}</g>` : '';
   }
 
+  /** La destination sur l'horizon ; taille et teinte sont données par placer(). */
   function horizon() {
+    if (pixel) { peintre.horizon(); return; }
     const g = $('horizon');
     if (!g) return;
-    const haut = ['clocher', 'vergers', 'phare', 'refuge'].includes(s.cap);
     g.innerHTML = s.cap
-      ? `<g class="loin" clip-path="url(#sous-horizon)"><g transform="scale(${haut ? 0.22 : 0.45})">${(DECORS[s.cap] ?? DECORS.rocher)()}</g></g>` : '';
+      ? `<g id="cap-teinte" clip-path="url(#sous-horizon)"><g id="cap-ile">${(DECORS[s.cap] ?? DECORS.rocher)()}</g></g>` : '';
   }
+
+  /** Le dessin de l'objet de rencontre ; sa place est donnée par placer(). */
+  function poserObjet() {
+    if (pixel) { peintre.objet(); return; }
+    const g = $('objet');
+    if (g) g.innerHTML = s.objet ? `<g class="flotte">${(FLOTTANTS[s.objet.rang] ?? FLOTTANTS[0])()}</g>` : '';
+  }
+
+  /** Abscisse de l'objet : près du radeau, dépassé, ou hors de l'écran (null). */
+  function abscisse(place) {
+    if (pixel) return peintre.abscisse(place);
+    const demi = 112 * (W / 390) * 1.14 * Math.min(1, 0.45 + H / 1400); // demi-radeau
+    if (place === 'devant') return Math.min(W - 30, W / 2 + demi + 34);
+    if (place === 'derriere') return Math.max(30, W / 2 - demi - 34);
+    return -60;
+  }
+
+  /** L'objet arrive par la droite, passe derrière le radeau ou s'en va par la gauche. */
+  async function deplacerObjet(neuf) {
+    const ancien = s.objet;
+    if (!neuf && !ancien) return;
+    const arrive = neuf && (!ancien || ancien.rang !== neuf.rang);
+    const de = arrive ? W + 60 : V.objet;
+    if (neuf) s.objet = neuf;
+    const a = abscisse(neuf?.place);
+    // Redessiné aussi quand on découvre ce que c'était (même objet, identifiant connu).
+    if (neuf && (arrive || ancien.id !== neuf.id)) { if (arrive) V.objet = de; poserObjet(); }
+    if (!calme() && de !== a) await animer(600, (k) => { V.objet = melange(de, a, k); placer(); });
+    V.objet = a;
+    if (!neuf) { s.objet = null; poserObjet(); }
+    placer();
+  }
+
+  /** Taille sur l'horizon d'un décor, à l'avancée `q`. */
+  const taille = (nom, q) => (HAUTS.includes(nom) ? 0.36 : 0.7) * approche(q).taille * Math.min(1, (H / 844) * 1.05);
 
   /** Reconstruit tout le dessin (démarrage et changement de taille). */
   function dessiner() {
     W = racine.clientWidth || 390;
     H = racine.clientHeight || 844;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    pixel = peintre.pret();
+    if (pixel) {
+      try {
+        peintre.construire(W, H);
+        embarquer(); decor(); horizon(); poserObjet(); placer();
+        return;
+      } catch (erreur) {
+        logErreur('ui.mer', 'scène en images impossible', null, erreur);
+        pixel = false;
+      }
+    }
     const hasard = (i, m) => (i * 137 + i * i * 31) % m;
     const pluie = Array.from({ length: 45 }, (_, i) => `M${hasard(i + 3, W + 80)} ${hasard(i + 11, H) - 80}l-4 16`).join('');
     const reflets = Array.from({ length: 18 }, (_, i) => `M${hasard(i + 2, W)} ${10 + hasard(i + 5, 70)}h${14 + hasard(i, 26)}`).join('');
     const graduations = Array.from({ length: 18 }, (_, i) => `<path d="M-9 ${-((i + 1) / 18) * MONTEE_MAX}h${(i + 1) % 5 ? 9 : 18}" stroke="${E}" stroke-width="2.5"/>`).join('');
+    const toits = `${maison(W * 0.2, 74, 40, '#46585c')}${maison(W * 0.31, 150, 52, '#8a4b3c')}${maison(W * 0.45, 46, 48, '#a34f3d')}${maison(W * 0.57, 104, 36, '#7a3d33')}`;
     svg.innerHTML = `
-      <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f5674"/><stop offset=".6" stop-color="#f0c766"/></linearGradient>
+      <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">${[0, 0.15, 0.3, 0.45, 0.6].map((o, i) => `<stop class="ciel-${i}" offset="${o}"/>`).join('')}</linearGradient>
         <clipPath id="sous-horizon"><rect x="-200" y="-200" width="400" height="202"/></clipPath></defs>
       <rect width="${W}" height="${H}" fill="url(#g)"/>
-      <circle id="soleil" cx="${W * 0.3}" cy="${H * 0.21}" r="24" fill="#ffe08a"/>
+      <circle id="soleil" class="astre" cx="${W * 0.3}" cy="${H * 0.21}" r="24"/>
       <rect id="orage" width="${W}" height="${H}" fill="#14141f" opacity="0"/>
-      <rect id="ciel-nuit" width="${W}" height="${H}" fill="#0b1a26"/>
       <path id="etoiles" d="M40 130v1M110 180v1M190 118v1M260 200v1M330 140v1M80 240v1M300 250v1M160 290v1" stroke="#f2f5ee" stroke-width="3" stroke-linecap="round"/>
       <rect id="eclair" width="${W}" height="${H}" fill="#dfe8ff" opacity="0"/>
-      <g id="lointain"><path d="M-20 30q60-108 130 0ZM${W * 0.72} 30q50-84 140 0Z" fill="#39596a"/></g>
-      <g id="mer-loin"><rect width="${W}" height="${H * 1.5}" fill="#3a7f85"/><path d="${reflets}" stroke="#bfe3d8" stroke-width="2" opacity=".55"/></g>
+      <g id="lointain"><path d="M-20 30q60-108 130 0ZM${W * 0.72} 30q50-84 140 0Z" class="terres-loin"/></g>
+      <g id="mer-loin"><rect class="mer-loin" width="${W}" height="${H * 1.5}"/><path class="ecume" d="${reflets}" stroke-width="2" opacity=".55"/></g>
       <g id="horizon"></g>
       <g id="terres"><g id="lieu">
-        <g transform="translate(${W * 0.085} 0)"><path d="M-9 320V${-MONTEE_MAX - 18}H9V320Z" fill="#e9eee6" stroke="${E}" stroke-width="2"/>${graduations}</g>
-        <g>${maison(W * 0.2, 74, 40, '#46585c')}${maison(W * 0.31, 150, 52, '#8a4b3c')}${maison(W * 0.45, 46, 48, '#a34f3d')}${maison(W * 0.57, 104, 36, '#7a3d33')}</g>
+        <g id="toits">${[-1, 0, 1].map((n) => `<g transform="translate(${n * W} 0)">${toits}</g>`).join('')}</g>
+        <g id="pieu" transform="translate(${W * 0.085} 0)"><path d="M-9 320V${-MONTEE_MAX - 18}H9V320Z" fill="#e9eee6" stroke="${E}" stroke-width="2"/>${graduations}</g>
         <g id="t-ile"></g>
       </g></g>
-      <g id="mer-milieu">${onde(W, H, 0, 15, '#1d6b70', 'lente', 3)}${onde(W, H, 18, 10, '#155b61')}</g>
+      <g id="mer-milieu">${onde(W, H, 0, 15, 'mer-1', 'lente', 3)}${onde(W, H, 18, 10, 'mer-2')}</g>
+      <g id="objet"></g>
       <g id="bateau"><ellipse cy="30" rx="112" ry="11" fill="#04222a" opacity=".45"/><g class="tangue" id="gens"></g>
         <g class="sillage"><path d="M-170 26h54M-150 40h40M116 30h60" stroke="#d5efe6" stroke-width="3" stroke-linecap="round"/></g></g>
       <g id="devant">
-        ${onde(W, H, 20, 9, '#10555a', '', 2.5)}
+        ${onde(W, H, 20, 9, 'mer-3', '', 2.5)}
         <g class="flotte"><path d="M${W * 0.08} 62l46-9 3 11-46 9Z" fill="#a27a4a" stroke="${E}" stroke-width="2"/></g>
-        ${onde(W, H, 72, 13, '#0c4a52', 'lente', 2.5)}
+        ${onde(W, H, 72, 13, 'mer-4', 'lente', 2.5)}
         <g class="flotte tard"><g transform="translate(${W * 0.76} 112) rotate(-18)"><path d="M0 0h24v-30M0 0v18M24 0v18M0-14h24" stroke="#d9b45c" stroke-width="5" fill="none"/></g></g>
-        ${onde(W, H, 128, 15, '#09404a', '', 2)}
-        ${onde(W, H, 214, 17, '#07343d', 'lente', 1.5)}${onde(W, H, 300, 20, '#062a32', '', 1.5)}
+        ${onde(W, H, 128, 15, 'mer-5', '', 2)}
+        ${onde(W, H, 214, 17, 'mer-6', 'lente', 1.5)}${onde(W, H, 300, 20, 'mer-7', '', 1.5)}
       </g>
       <g id="hier"><path d="M0 0H${W * 0.14}M${W * 0.86} 0H${W}" stroke="#ffc928" stroke-width="3" stroke-dasharray="9 6"/>
         <text x="${W - 6}" y="-7" text-anchor="end" class="etiquette-hier">hier</text></g>
       <g id="pluie" opacity="0"><path class="pluie" d="${pluie}" stroke="#dce8ee" stroke-width="1.5"/></g>`;
-    embarquer(); decor(); horizon(); placer();
+    embarquer(); decor(); horizon(); poserObjet(); placer();
   }
 
   /** Seul endroit qui positionne la scène à partir de V. */
   function placer() {
+    if (pixel) { peintre.placer(); return; }
     const k = H / 844;
-    const z = V.zoom;
-    const fixe = H * (0.46 + 0.19 * z);
-    const ech = (W / 390) * (1.14 + 0.58 * z) * Math.min(1, 0.45 + H / 1400);
+    const fixe = H * 0.46;
+    const ech = (W / 390) * 1.14 * Math.min(1, 0.45 + H / 1400);
     let Y = fixe - V.houle * k; // flottaison du radeau
     // Sous une carte haute, le radeau (coque et tangage compris) reste au-dessus d'elle.
-    if (s.plafond) Y -= Math.max(0, fixe - (s.plafond - 28 * ech + 4)) * (1 - z);
+    if (s.plafond) Y -= Math.max(0, fixe - (s.plafond - 28 * ech + 4));
     // Jour de victoire : ciel dégagé, quelle que soit la hauteur de l'eau.
     const t = s.fete ? 0 : Math.min(1, (V.eau + V.houle) / MONTEE_MAX); // gravité : 0 au jour 1, 1 au dernier
+    const orage = s.lumiere === 'tempete';
     poser('lointain', 0, fixe - 96 * k + V.eau * k * 0.4);
     poser('mer-loin', 0, Y - 96 * k);
-    poser('horizon', W * 0.66, Y - 96 * k + 2);
-    $('terres')?.setAttribute('transform', `translate(0 ${fixe - 44 * k + V.eau * k}) scale(1 ${k})`);
-    poser('lieu', V.glisse, 0);
+    // Les toits se répètent tous les W : le reste de la division suffit à les placer.
+    poser('toits', -(((V.defile % W) + W) % W), 0);
+    const vise = approche(s.q);
+    const horizonY = Y - 96 * k + 2;
+    const terresY = fixe - 44 * k + V.eau * k;
+    poser('horizon', W * vise.x, horizonY);
+    $('cap-ile')?.setAttribute('transform', `scale(${taille(s.cap, s.q)})`);
+    // Au loin : une silhouette d'une teinte ; à mi-distance, les couleurs apparaissent.
+    $('cap-teinte')?.classList.toggle('loin', vise.palier === 'loin');
+    if ($('horizon')) $('horizon').style.display = V.quai < 1 ? 'none' : '';
+    $('terres')?.setAttribute('transform', `translate(0 ${terresY}) scale(1 ${k})`);
+    if ($('ile-quai')) {
+      // Accostage : l'île passe de l'horizon à sa place, sans saut de taille.
+      const q = V.quai;
+      const depart = taille(s.decor, 1);
+      const x = melange(W * approche(1).x, W * (HAUTS.includes(s.decor) ? 0.83 : 0.76), q) + V.glisse;
+      const y = melange((horizonY - terresY) / k, -s.decalage, q);
+      $('ile-quai').setAttribute('transform', `translate(${x} ${y}) scale(${melange(depart, 1, q)} ${melange(depart / k, 1, q)})`);
+    }
     poser('mer-milieu', 0, Y - 44 * k);
+    // Derrière le radeau dans le dessin : il ne le masque jamais.
+    poser('objet', V.objet, Y + 2, Math.min(1, k * 1.1));
     poser('bateau', W / 2, Y - 8, ech);
     poser('devant', 0, Y);
     const hier = $('hier');
     if (hier) hier.style.display = V.veille === null ? 'none' : '';
     if (V.veille !== null) poser('hier', 0, fixe - 44 * k + (V.eau - V.veille) * k);
-    $('orage')?.setAttribute('opacity', t * 0.68);
-    $('soleil')?.setAttribute('opacity', Math.max(0, 1 - t * 1.8));
-    $('pluie')?.setAttribute('opacity', Math.max(0, (t - 0.4) * 1.3));
-    racine.classList.toggle('tempete', t > 0.65);
+    // Les heures alternent jusqu'au bout : la montée assombrit seulement le ciel et amène la pluie.
+    $('orage')?.setAttribute('opacity', t * 0.45);
+    $('soleil')?.setAttribute('opacity', orage ? 0 : Math.max(0, 1 - t * 1.8));
+    $('pluie')?.setAttribute('opacity', orage ? 1 : Math.max(0, (t - 0.4) * 1.3));
     // Zone touchable posée sur le radeau.
     racine.style.setProperty('--radeau-haut', `${Y - 8 - 75 * ech}px`);
     racine.style.setProperty('--radeau-taille', `${105 * ech}px`);
   }
 
-  /** Texte d'annonce en haut de l'écran : titre géant, phrase, compteur. */
+  /** Plaque d'annonce du trajet ou du jour : titre, phrase, compteur. */
   function annoncer(annonce, titre, phrase = '', compteur = '') {
     annonce.replaceChildren(...[el('b', {}, titre), phrase && el('span', {}, phrase), compteur && el('em', {}, compteur)].filter(Boolean));
     annonce.classList.add('vu');
   }
 
+  /** « Jour N », la mer monte avec le radeau, puis les terres le rejoignent. */
+  async function monter(annonce, { de, a, total, phrase, lumiere }) {
+    const depart = hauteurEau(de, total);
+    const delta = hauteurEau(a, total) - depart;
+    V.eau = depart; V.veille = depart; V.houle = 0;
+    const dire = (jour) => annoncer(annonce, `Jour ${jour}`, phrase, `la mer : +${Math.round(((jour - 1) / Math.max(1, total - 1)) * 51)} m`);
+    if (calme()) {
+      eclairer(lumiere);
+      dire(a); V.eau = depart + delta; placer();
+      await attendre(800);
+    } else {
+      // La nuit tombe, puis le jour revient pendant que les terres s'enfoncent.
+      eclairer('nuit'); placer();
+      racine.classList.add('houleux');
+      dire(de);
+      await attendre(200);
+      await animer(1300, (k) => { V.houle = delta * k; placer(); if (k > 0.6) dire(a); });
+      await attendre(250);
+      eclairer(lumiere);
+      await animer(600, (k) => { V.eau = depart + delta * k; V.houle = delta * (1 - k); placer(); });
+      dire(a);
+      await attendre(250);
+      racine.classList.remove('houleux');
+    }
+    eclairer(lumiere);
+    V.eau = depart + delta; V.houle = 0; placer();
+    annonce.classList.remove('vu');
+  }
+
+  /** Le monde glisse : l'île quittée s'éloigne, la destination grandit, puis vient à quai. */
+  async function naviguer(annonce, segments, apres, { titre, phrase }) {
+    const accoste = segments.some((x) => x.type === 'accoster');
+    const immobile = calme();
+    V.veille = null;
+    annoncer(annonce, titre, phrase);
+    if (immobile) await attendre(700);
+    else racine.classList.add('vogue');
+    for (const segment of segments) {
+      if (segment.type === 'quitter') {
+        const d0 = V.defile;
+        if (!immobile) await animer(450, (k) => { V.glisse = -W * 1.4 * k; V.defile = d0 + W * 0.3 * k; placer(); });
+        s.decor = null; s.lieuId = null; V.glisse = 0; decor();
+      } else if (segment.type === 'avancer') {
+        const cap = accoste ? apres.decor : apres.cap;
+        const capId = accoste ? apres.lieuId : apres.capId;
+        if (cap !== s.cap || capId !== s.capId) { s.cap = cap; s.capId = capId; horizon(); }
+        const { de, a } = segment;
+        // Un petit trajet se voit aussi ; un recul fait repartir les toits à l'envers.
+        let chemin = Math.sign(a - de) * W * (0.25 + 0.7 * Math.abs(a - de));
+        const d0 = V.defile;
+        // En images, les toits ne s'arrêtent pas avec le clocher derrière la destination.
+        if (pixel) chemin = peintre.defileSur(d0 + chemin) - d0;
+        if (!immobile) await animer(750, (k) => { s.q = melange(de, a, k); V.defile = d0 + chemin * k; placer(); });
+        s.q = a; placer();
+      } else if (segment.type === 'accoster') {
+        s.decor = apres.decor; s.lieuId = apres.lieuId; s.decalage = V.eau * 0.8; decor();
+        if (!immobile) await animer(450, (k) => { V.quai = k; placer(); });
+        V.quai = 1; s.cap = apres.cap; s.capId = apres.capId; s.q = apres.approche; horizon(); placer();
+      }
+    }
+    if (!immobile) await attendre(150);
+    racine.classList.remove('vogue');
+    annonce.classList.remove('vu');
+  }
+
   return {
     dessiner,
+    /** L'île à quai est-elle dessinée en grand (images seulement) ? */
+    ileEnGrand: () => pixel && Boolean(s.decor) && peintre.enGrand(),
     /** `haut` = ordonnée du bord supérieur de la carte affichée (null : aucune). */
     degager(haut) {
       s.plafond = haut;
       placer();
     },
     /**
-     * Pose un état sans animation : { decor, cap, passagers, eau, nuit }. `neuf`
-     * oublie la veille et la hauteur de l'île (hors partie, nouvelle partie).
+     * Pose un état sans animation : { decor, cap, approche, passagers, eau, lumiere, objet }.
+     * `neuf` oublie la veille et la hauteur de l'île (hors partie, nouvelle partie).
      */
-    montrer({ decor: lieu, cap, passagers, eau, nuit, neuf = false, fete = false }) {
+    montrer({ decor: lieu, cap, approche: q = 0, passagers, eau, lumiere = 'apresMidi', neuf = false, fete = false, objet = null, lieuId = null, capId = null }) {
       s.fete = fete;
       if (neuf) { V.veille = null; s.decor = null; }
-      if (lieu !== s.decor) { s.decor = lieu; s.decalage = eau * 0.8; decor(); }
-      if (cap !== s.cap) { s.cap = cap; horizon(); }
+      // Une île abordée tard est plus haute : on la voit, puis elle s'enfonce à son tour.
+      if (lieu !== s.decor || lieuId !== s.lieuId) { s.decor = lieu; s.lieuId = lieuId; s.decalage = eau * 0.8; decor(); }
+      if (cap !== s.cap || capId !== s.capId) { s.cap = cap; s.capId = capId; horizon(); }
+      s.q = q;
+      s.objet = objet;
       s.passagers = passagers; s.neufs = []; s.partis = [];
-      V.eau = eau; V.houle = 0; V.glisse = 0;
-      racine.classList.toggle('nuit', nuit);
+      V.eau = eau; V.houle = 0; V.glisse = 0; V.quai = 1;
+      eclairer(lumiere);
+      // Des images arrivées entre-temps, ou une autre densité d'écran : on reconstruit.
+      if (pixel !== peintre.pret() || (pixel && peintre.perime())) dessiner();
+      V.objet = abscisse(objet?.place); poserObjet();
       embarquer(); placer();
     },
-    /** La caméra recule quand une carte arrive, s'approche quand elle part. */
-    cadrer(carte) {
-      const de = V.zoom;
-      const a = carte ? 0 : 1;
-      if (de === a) return Promise.resolve();
-      return animer(450, (k) => { V.zoom = de + (a - de) * k; placer(); });
+    /**
+     * Joue les segments de `trajet` (monde.js) jusqu'à la scène `apres` ; `trajetDit`
+     * et `jourDit` sont les textes des plaques. Ne lève jamais.
+     */
+    async jouer(segments, { annonce, apres, trajetDit, jourDit }) {
+      try {
+        const voyage = segments.filter((x) => x.type !== 'jour');
+        const jour = segments.find((x) => x.type === 'jour');
+        // Sans jour qui passe, la lumière change pendant le trajet.
+        if (!jour) { eclairer(apres.lumiere); placer(); }
+        const objet = apres.objet ?? null;
+        // Un objet qui arrive attend la fin du trajet ; un objet dépassé part avec le monde.
+        const arrive = objet?.place === 'devant';
+        const depasse = arrive ? null : deplacerObjet(objet);
+        if (voyage.length) await naviguer(annonce, voyage, apres, trajetDit);
+        await depasse;
+        if (arrive) await deplacerObjet(objet);
+        if (jour) await monter(annonce, { ...jourDit, de: jour.de, a: jour.a, lumiere: apres.lumiere });
+      } catch (erreur) {
+        logErreur('ui.mer', 'trajet non joué', segments, erreur);
+        racine.classList.remove('vogue', 'houleux');
+        annonce.classList.remove('vu');
+      }
     },
-    /** « Jour N », la mer monte avec le radeau, puis la caméra le rejoint. */
-    async monter(annonce, { de, a, total, phrase }) {
-      const depart = hauteurEau(de, total);
-      const delta = hauteurEau(a, total) - depart;
-      racine.classList.remove('nuit');
-      V.eau = depart; V.veille = depart; V.houle = 0; placer();
-      const dire = (jour) => annoncer(annonce, `Jour ${jour}`, phrase, `la mer : +${Math.round(((jour - 1) / Math.max(1, total - 1)) * 51)} m`);
-      if (calme()) {
-        dire(a); V.eau = depart + delta; placer();
-        await attendre(800);
-      } else {
-        racine.classList.add('houleux');
-        dire(de);
-        await attendre(200);
-        await animer(1300, (k) => { V.houle = delta * k; placer(); if (k > 0.6) dire(a); });
-        await attendre(250);
-        await animer(600, (k) => { V.eau = depart + delta * k; V.houle = delta * (1 - k); placer(); });
-        dire(a);
-        await attendre(250);
-        racine.classList.remove('houleux');
-      }
-      V.eau = depart + delta; V.houle = 0; placer();
-      annonce.classList.remove('vu');
-    },
-    /** L'ancienne île s'éloigne ; la nouvelle (s'il y en a une) entre par la droite. */
-    async naviguer(annonce, { decor: lieu, cap, titre, phrase, eau }) {
-      racine.classList.remove('nuit');
-      V.veille = null;
-      annoncer(annonce, titre, phrase);
-      if (calme()) {
-        await attendre(700);
-      } else {
-        racine.classList.add('vogue');
-        if (s.decor) await animer(600, (k) => { V.glisse = -W * 1.4 * k; placer(); });
-        V.glisse = W * 1.4;
-      }
-      s.decor = lieu; s.decalage = eau * 0.8; s.cap = cap; decor(); horizon(); placer();
-      if (!calme()) {
-        await animer(700, (k) => { V.glisse = W * 1.4 * (1 - k); placer(); });
-        await attendre(250);
-        racine.classList.remove('vogue');
-      }
-      V.glisse = 0; placer();
-      annonce.classList.remove('vu');
+    /** Enlève l'objet de rencontre sans mouvement. */
+    retirerObjet() {
+      s.objet = null;
+      poserObjet();
     },
     /** Les silhouettes des disparus s'effacent, sans autre effet. */
     async effacer(morts) {
