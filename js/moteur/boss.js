@@ -46,8 +46,8 @@ function ouvrirManche(ctx) {
   const { cout, penalite } = payerRegle(etat, b);
   etat.boss.penalite = penalite;
   etat.boss.taxe = cout;
-  if (cout) ctx.ligne(`${b.nomRegle} : ${cout} vivre${cout > 1 ? 's' : ''}.`);
-  if (penalite) ctx.ligne(`${b.nomRegle} impayée : −1 point pour cette manche.`, 'mauvais');
+  if (cout) ctx.ligne(`${b.nomRegle} : ${cout} ration${cout > 1 ? 's' : ''}.`);
+  if (penalite) ctx.ligne(`${b.nomRegle} impayé : −1 point pour cette manche.`, 'mauvais');
   // Plus aucun enchaînement n'atteint le seuil : on pourra conclure d'un geste.
   etat.boss.perdu = etat.boss.total + explorerManches(etat, contenu, b, {
     manche: etat.boss.manche, utilisees: etat.boss.utilisees, taxee: true, penalite,

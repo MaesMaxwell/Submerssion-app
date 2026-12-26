@@ -12,14 +12,16 @@ import { besoin } from './famine.js';
 import { niveau as niveauTablee } from './combos.js';
 
 export const FORCES = {
-  voile: { nom: 'Voile', unite: 'miles par jour', un: 'mile par jour', seuils: SEUILS_FORCES.voile, prix: 'un jour de moins' },
-  bras: { nom: 'Bras', unite: 'personnes valides', un: 'personne valide', seuils: SEUILS_FORCES.bras, prix: '1 chance sur 3 d\'un blessé' },
-  vivres: { nom: 'Garde-manger', unite: 'soirs de vivres', un: 'soir de vivres', seuils: SEUILS_FORCES.vivres, prix: 'un repas' },
-  coeur: { nom: 'Cœur', unite: 'de moral', un: 'de moral', seuils: SEUILS_FORCES.coeur, prix: '−10 de moral' },
+  // Affichées comme des « atouts » ; `compte` et `cout` remplissent le tableau des règles du boss.
+  voile: { nom: 'Vitesse', unite: 'de vitesse', un: 'de vitesse', compte: 'vitesse du radeau', seuils: SEUILS_FORCES.voile, prix: '1 jour' },
+  bras: { nom: 'Équipage', unite: 'personnes en forme', un: 'personne en forme', compte: 'personnes ni blessées ni malades', seuils: SEUILS_FORCES.bras, prix: 'risque de blessé (1 sur 3)', quand: ', si vous passez' },
+  vivres: { nom: 'Nourriture', unite: 'repas d\'avance', un: 'repas d\'avance', compte: 'repas d\'avance', seuils: SEUILS_FORCES.vivres, prix: '1 repas' },
+  coeur: { nom: 'Moral', unite: 'de moral', un: 'de moral', compte: 'jauge Moral', seuils: SEUILS_FORCES.coeur, prix: '10 de moral' },
 };
 
-/** « 1 soir de vivres », « 3 soirs de vivres ». */
-export const enClair = (force, valeur) => `${valeur} ${valeur > 1 ? FORCES[force].unite : FORCES[force].un}`;
+/** « vitesse 64 », « 1 personne en forme », « 3 repas d'avance ». */
+export const enClair = (force, valeur) => (force === 'voile' ? `vitesse ${valeur}`
+  : `${valeur} ${valeur > 1 ? FORCES[force].unite : FORCES[force].un}`);
 
 /** La mesure brute d'une force, telle qu'elle se compare aux seuils. */
 export function mesure(etat, contenu, force) {
@@ -180,10 +182,10 @@ export function ceQuiManque(etat, contenu, boss, { ajouts = true, soins = true }
   if (vivres) {
     const e = copie(etat);
     e.vivres += vivres;
-    noter(`${vivres} vivre${vivres > 1 ? 's' : ''} de plus`, e);
+    noter(`${vivres} ration${vivres > 1 ? 's' : ''} de plus`, e);
   }
   const bras = prochain('bras') - mesure(etat, contenu, 'bras');
-  if (bras > 0 && gagne('bras')) noter(`${bras} valide${bras > 1 ? 's' : ''} de plus`, etat, { bras: 1 });
+  if (bras > 0 && gagne('bras')) noter(`${bras} personne${bras > 1 ? 's' : ''} en forme de plus`, etat, { bras: 1 });
   for (const t of contenu.tablees) {
     const n = etat.equipage.filter((m) => t.membres.includes(m.id)).length;
     if ((n === 2 || n === 3) && gagne(t.force)) noter(`une ${n === 2 ? '3e' : '4e'} personne ${t.de}`, etat, { [t.force]: 1 });
@@ -196,6 +198,6 @@ export function ceQuiManque(etat, contenu, boss, { ajouts = true, soins = true }
     noter(`+${moral} de moral`, e);
   }
   const vent = prochain('voile') - mesure(etat, contenu, 'voile');
-  if (vent > 0 && gagne('voile')) noter(`${vent} miles par jour de plus`, etat, { voile: 1 });
+  if (vent > 0 && gagne('voile')) noter(`+${vent} de vitesse`, etat, { voile: 1 });
   return bilan();
 }

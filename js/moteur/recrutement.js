@@ -35,7 +35,7 @@ export function embarquer(ctx, id) {
   const mots = contenu.textes.repliques.recrue;
   ctx.ligne(`${fiche(contenu, id).nom} rejoint l'équipage : « ${mots[etat.compteurs.recrues % mots.length]} »`, 'bon');
   etat.vivres += REGLES.vivresParRecrue;
-  ctx.ligne(`Dans son sac : ${REGLES.vivresParRecrue} vivres.`, 'bon');
+  ctx.ligne(`Dans son sac : ${REGLES.vivresParRecrue} rations.`, 'bon');
   etat.compteurs.recrues += 1;
 }
 
@@ -54,7 +54,7 @@ export function prochainRecrutement(ctx) {
     if (candidats.length) embarquer(ctx, candidats[0]);
     else {
       etat.vivres += REGLES.vivresParRecrueImpossible;
-      ctx.ligne('Personne ne peut embarquer de plus. Le radeau récupère quelques vivres.', 'neutre');
+      ctx.ligne('Personne d\'autre ne peut monter à bord. Le radeau récupère quelques rations.', 'neutre');
     }
   }
   return null;

@@ -11,12 +11,12 @@ export function menu(accueil, nav) {
   const r = accueil.resume;
   return page(
     [el('h1', { tabindex: '-1', class: 'titre-jeu' }, 'Submerssion'),
-      el('p', { class: 'recit' }, 'La mer monte. Menez votre équipage au refuge.'),
+      el('p', { class: 'recit' }, 'La mer monte. Emmenez votre équipage au refuge.'),
       accueil.alerte ? el('p', { class: 'aide' }, accueil.alerte) : null],
     [accueil.enCours ? bouton('Reprendre la partie', nav.reprendre,
       r ? `Jour ${r.jour} · étape ${r.etape} sur ${r.etapes}` : '', 'principal') : null,
       bouton('Nouvelle partie', nav.nouvelle, '10 à 15 minutes', accueil.enCours ? '' : 'principal'),
-      el('div', { class: 'duo' }, bouton('Comment jouer', nav.aide), bouton('Savoirs', nav.savoirs)),
+      el('div', { class: 'duo' }, bouton('Comment jouer', nav.aide), bouton('Bonus', nav.savoirs)),
       el('button', { type: 'button', class: 'lien', clic: nav.avertissement }, 'Avertissement')],
   );
 }

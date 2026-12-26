@@ -120,7 +120,7 @@ export function recruter(ctx, rangMin) {
   const libre = etat.equipage.length + etat.enAttente.length < REGLES.equipageMax && etat.pioche.length > etat.enAttente.length;
   if (!libre) {
     etat.vivres += REGLES.vivresParRecrueImpossible;
-    ctx.ligne('Personne ne peut embarquer de plus. Le radeau récupère quelques vivres.', 'neutre');
+    ctx.ligne('Personne d\'autre ne peut monter à bord. Le radeau récupère quelques rations.', 'neutre');
     return;
   }
   etat.enAttente.push({ genre: 'recrue', ...(rangMin ? { rangMin } : {}) });
@@ -157,7 +157,7 @@ export function tuer(ctx, membre, cause, phrase) {
   const { etat, contenu } = ctx;
   const f = fiche(contenu, membre.id);
   if (mortEvitee(etat, contenu, cause)) {
-    ctx.ligne(`Les Rescapés tirent ${f.nom} d'affaire. Une fois, jusqu'à la prochaine île.`, 'bon');
+    ctx.ligne(`Coup de chance : ${f.nom} s'en sort. Une fois, jusqu'à la prochaine île.`, 'bon');
     return false;
   }
   etat.equipage = etat.equipage.filter((m) => m.id !== membre.id);

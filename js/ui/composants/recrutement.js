@@ -9,7 +9,7 @@ import { fond } from '../scene/pixels.js';
 const RANGS = {
   // Attentes courtes : le choix est déjà fait quand la révélation commence.
   D: ['Une bouche de plus', 1, '#c4cfc4', 500], C: ['Deux bras', 2, '#8fc7ae', 650], B: ['Un métier', 3, '#6fb6dd', 800],
-  A: ['Une pointure', 4, '#e59a5c', 1000], S: ['Un miracle', 5, '#ffc928', 1200], SS: ['Une légende', 6, '#ff8fa3', 1500],
+  A: ['Un expert', 4, '#e59a5c', 1000], S: ['Un miracle', 5, '#ffc928', 1200], SS: ['Une légende', 6, '#ff8fa3', 1500],
 };
 
 const DOS = '<svg viewBox="0 0 80 100" aria-hidden="true"><path d="M10 62q10-9 20 0t20 0 20 0M10 76q10-9 20 0t20 0 20 0" stroke="#bfe3d8" stroke-width="4" fill="none"/><path d="M40 14v34M40 16l22 24H40" stroke="#ffc928" stroke-width="4" fill="#ffc928"/><path d="M22 48h36" stroke="#e9eee6" stroke-width="5"/></svg>';
@@ -39,7 +39,7 @@ function une(hote, p, reste) {
       e.stopPropagation();
       if (revelee && performance.now() - prete >= 450) fini('suivant');
     } }, 'Accueillir à bord');
-    const tout = reste > 0 ? el('button', { type: 'button', class: 'lien', clic: (e) => { e.stopPropagation(); fini(revelee ? 'tout-vu' : 'tout'); } }, 'Tout révéler') : null;
+    const tout = reste > 0 ? el('button', { type: 'button', class: 'lien', clic: (e) => { e.stopPropagation(); fini(revelee ? 'tout-vu' : 'tout'); } }, 'Tout voir') : null;
     const scene = el('div', { class: 'tirage-scene' },
       el('div', { class: 'rayons' }),
       el('div', { class: 'pile' }, el('div', { class: 'retour' }, dos, recto)),

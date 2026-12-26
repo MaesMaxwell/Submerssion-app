@@ -8,7 +8,7 @@ const noeuds = (n, max) => el('span', { class: 'noeuds', role: 'img', 'aria-labe
 function inconnus(n) {
   if (!n) return null;
   return el('li', { class: 'savoir discret' }, n > 1
-    ? `${n} savoirs à découvrir en atteignant des îles.` : '1 savoir à découvrir en atteignant une île.');
+    ? `${n} bonus à découvrir en atteignant des îles.` : '1 bonus à découvrir en atteignant une île.');
 }
 
 function savoir(s, apprendre) {
@@ -27,7 +27,7 @@ function savoir(s, apprendre) {
 export function savoirs(v, apprendre, oublier) {
   if (!v.ouvert) {
     const barre = el('progress', { max: String(v.seuil), value: String(v.xpTotal) });
-    return [el('p', {}, 'Les savoirs sont des bonus définitifs, gagnés en jouant.'),
+    return [el('p', {}, 'Des bonus gardés pour toujours, gagnés en jouant.'),
       el('p', {}, `Ils s'ouvrent à ${v.seuil} d'expérience. Vous en avez ${v.xpTotal}.`), barre];
   }
   return [

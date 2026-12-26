@@ -44,7 +44,7 @@ function danger(ctx, ile) {
   } else {
     const perte = Math.min(ctx.etat.vivres, entier(ctx.rng, 1, 3));
     ctx.etat.vivres -= perte;
-    ctx.ligne(`Un sac tombe à l'eau pendant la fouille. Vivres perdus : ${perte}.`, 'mauvais');
+    ctx.ligne(`Un sac tombe à l'eau pendant la fouille. Rations perdues : ${perte}.`, 'mauvais');
     changerMoral(ctx, -3);
   }
 }
@@ -55,7 +55,7 @@ export function explorer(ctx) {
   const ile = ileParId(contenu, etat.ileActuelle);
   const butin = recolte(etat, contenu, entier(rng, ile.recolteMin, ile.recolteMax));
   etat.vivres += butin;
-  ctx.ligne(`La fouille rapporte ${butin} vivre${butin > 1 ? 's' : ''}.`, 'bon');
+  ctx.ligne(`La fouille rapporte ${butin} ration${butin > 1 ? 's' : ''}.`, 'bon');
   changerMoral(ctx, Math.round(5 / etat.recurrence)); // [DÉC-9]
   etat.recurrence += 1;
   etat.compteurs.explorations += 1;

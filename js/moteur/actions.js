@@ -73,6 +73,6 @@ export const LIBRES = {
   AMELIORER: (ctx, { id }) => {
     const c = ctx.contenu.competences.find((x) => x.id === id);
     monter(ctx.etat.profil, c);
-    ctx.ligne(`Savoir appris : ${c.nom}.`, 'bon');
+    ctx.ligne(`Bonus appris : ${c.nom}.`, 'bon');
   },
 };

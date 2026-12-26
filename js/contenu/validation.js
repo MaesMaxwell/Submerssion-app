@@ -196,6 +196,8 @@ function verifierBoss(liste, erreurs) {
     textesRequis(b, ['id', 'nom', 'court', 'traversee', 'histoire', 'nomRegle', 'texteRegle', 'victoire', 'defaite', 'defaiteSobre'], s);
     if (!Number.isInteger(b.seuil) || b.seuil < 1) s('seuil invalide');
     if (!REGLES_BOSS.includes(b.regle)) s('règle inconnue');
+    // Facultatif, mais l'annonce le déplie ligne à ligne : autre chose qu'une liste de phrases planterait à l'affichage.
+    if (b.exemple !== undefined && !(Array.isArray(b.exemple) && b.exemple.every(estTexte))) s('« exemple » doit être une liste de phrases');
     const paires = Array.isArray(b.manches) ? b.manches.slice(0, 2).flatMap((m) => m?.forces ?? []) : [];
     if (b.manches?.length !== 3 || b.manches[2]?.forces !== null || [...paires].sort().join() !== [...FORCES_BOSS].sort().join()) {
       s('manches : deux paires de forces différentes puis la dernière');

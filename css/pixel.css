@@ -12,7 +12,9 @@
 .px-boucle-pluie { animation: px-bande 0.28s steps(4) infinite; }
 .vogue .px-voile, .houleux .px-voile { animation: px-bande 0.96s steps(4) infinite; }
 .vogue .px-sillage, .houleux .px-sillage { animation: px-bande 0.8s steps(4) infinite; }
-.vogue .px-derive, .houleux .px-derive { animation: px-derive var(--duree) linear infinite; animation-duration: calc(var(--duree) / 6); }
+/* Le décor ne défile qu'en navigation. En pause ailleurs, il garde sa place : le retirer le ferait revenir d'un coup. */
+.px-derive { animation: px-derive calc(var(--duree) / 6) linear infinite paused; }
+.vogue .px-derive { animation-play-state: running; }
 .px-tangue { animation: px-tangue 3.6s steps(1) infinite; }
 .vogue .px-tangue { animation-duration: 1.3s; }
 .houleux .px-tangue { animation-duration: 0.8s; }

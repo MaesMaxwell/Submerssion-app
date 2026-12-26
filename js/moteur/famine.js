@@ -44,11 +44,11 @@ function resoudre(ctx) {
   const n = besoin(etat, contenu);
   if (etat.vivres >= n) {
     etat.vivres -= n;
-    ctx.ligne(`Le repas du soir : ${n} vivre${n > 1 ? 's' : ''}.`);
+    ctx.ligne(`Le repas du soir : ${n} ration${n > 1 ? 's' : ''}.`);
     return null;
   }
   const morts = mortsAttendus(ctx);
-  ctx.ligne('Les vivres ne suffisent pas. La famine frappe.', 'mauvais');
+  ctx.ligne('Les rations ne suffisent pas. La famine frappe.', 'mauvais');
   etat.vivres = 0;
   for (let i = 0; i < morts; i += 1) tuer(ctx, choisirVictime(ctx, 'famine'), 'famine');
   changerMoral(ctx, REGLES.moralFamine);
@@ -102,7 +102,7 @@ export function deciderCorps(ctx, accepter) {
     ctx.ligne('La faim l\'a emporté. Les corps ont été mangés.', 'mauvais');
   } else {
     changerMoral(ctx, REGLES.moralSepulture);
-    ctx.ligne('Les morts ont reçu une sépulture en mer.');
+    ctx.ligne('Les morts ont été rendus à la mer.');
   }
   return apresCorps(ctx);
 }

@@ -1,29 +1,29 @@
 /**
- * Les quatre tablées (PLAN_V3 § 3.1). Trois membres à bord allument la tablée,
- * quatre la renforcent ; un cinquième ne donne rien de plus, mais protège contre
+ * Les quatre groupes (« tablées » dans le code, PLAN_V3 § 3.1). Trois membres à bord
+ * activent le bonus, quatre l'améliorent ; un cinquième ne donne rien de plus, mais protège contre
  * une perte. Données seulement : les règles sont dans `moteur/combos.js`.
- * `force` : la force aidée face à un boss ; `de` : « une personne de plus de la Cambuse ».
+ * `force` : la force aidée face à un boss ; `de` : « une personne de plus de la Cuisine ».
  */
 export const tablees = [
   {
-    id: 'mer', nom: 'Gens de mer', court: 'Mer', de: 'des Gens de mer', force: 'voile',
+    id: 'mer', nom: 'Marins', court: 'Marins', de: 'des Marins', force: 'voile',
     membres: ['marguerite', 'capitaine-dubois', 'marin-leclerc', 'pecheur-rodriguez', 'amiral-neptune'],
-    effets: ['vitesse +6 %', 'vitesse +6 % de plus, et les tempêtes ne noient plus personne'],
+    effets: ['le radeau va 6 % plus vite', 'encore 6 % plus vite, et personne ne se noie dans les tempêtes'],
   },
   {
-    id: 'cambuse', nom: 'Cambuse', court: 'Cambuse', de: 'de la Cambuse', force: 'vivres',
+    id: 'cambuse', nom: 'Cuisine', court: 'Cuisine', de: 'de la Cuisine', force: 'vivres',
     membres: ['paul', 'sophie', 'julie', 'chef-antoine'],
-    effets: ['repas −8 %', 'repas −8 % de plus, et +2 de moral par soir nourri'],
+    effets: ['on mange 8 % de moins', 'encore 8 % de moins, et +2 de moral à chaque repas'],
   },
   {
-    id: 'atelier', nom: 'Atelier', court: 'Atelier', de: 'de l\'Atelier', force: 'bras',
+    id: 'atelier', nom: 'Bricoleurs', court: 'Bricoleurs', de: 'des Bricoleurs', force: 'bras',
     membres: ['marcel', 'thomas', 'pierre', 'dr-martin', 'genie-tesla'],
-    effets: ['on guérit deux fois plus souvent (40 % par nuit)', 'une guérison certaine chaque nuit'],
+    effets: ['les blessés et malades guérissent deux fois plus souvent (40 % par nuit)', '1 guérison garantie chaque nuit'],
   },
   {
     id: 'rescapes', nom: 'Rescapés', court: 'Rescapés', de: 'des Rescapés', force: 'coeur',
     membres: ['henri', 'emma', 'explorer-morgan', 'survivant-immortel', 'sage-merlin'],
-    effets: ['les risques des décisions qui ne font que du mal baissent d\'un tiers',
-      'la première mort après chaque île est évitée'],
+    effets: ['les mauvaises surprises sont un tiers moins probables',
+      'la première mort après chaque île est annulée'],
   },
 ];

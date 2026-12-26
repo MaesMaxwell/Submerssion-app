@@ -17,16 +17,16 @@ import { bossDeLActe } from './boss.js';
 export const INFORMATIFS = ['rapport', 'arrivee', 'bilanNuit'];
 
 /** Lignes déjà dites par le titre, les valeurs ou le bandeau. */
-const MUETTES = /^(Vous avez choisi|Le radeau (parcourt|avance)|Vous prenez la mer|Le repas du soir|Vivres en moins|Vous (récupérez|perdez) \d)/;
+const MUETTES = /^(Vous avez choisi|Le radeau (parcourt|avance)|Vous prenez la mer|Le repas du soir|(Vivres|Rations) en moins|Vous (récupérez|perdez) \d)/;
 
 /** Genre d'une ligne du récit, d'après son début ou sa fin : la première règle gagne. */
 const GENRES = [
   [/^Un accident survient|^Un sac tombe|^Vous échappez de peu|ne revient pas de la fouille/, 'Accident'],
-  [/^Les vivres ne suffisent pas|^Votre dernière réserve/, 'Famine'],
-  [/^Réserves /, 'Réserves'],
+  [/^Les (vivres|rations) ne suffisent pas|^Votre dernière réserve/, 'Famine'],
+  [/^Réserves |^(Beaucoup|Peu) de nourriture/, 'Nourriture'],
   [/tombe malade|n'est plus malade/, 'Maladie'],
   [/se blesse|La blessure de/, 'Blessure'],
-  [/^Terre !/, 'Accostage'],
+  [/^Terre !/, 'Arrivée'],
   [/^La fouille rapporte/, 'Fouille'],
 ];
 
@@ -43,7 +43,7 @@ const compter = (etat) => ({
 
 /** Ordre d'affichage ; `moins` : une baisse est une bonne nouvelle. */
 const VALEURS = [
-  ['jours', 'Jours restants'], ['etapes', 'Étapes'], ['vivres', 'Vivres'], ['bord', 'À bord'], ['moral', 'Moral'],
+  ['jours', 'Jours restants'], ['etapes', 'Étapes'], ['vivres', 'Rations'], ['bord', 'À bord'], ['moral', 'Moral'],
   ['blesses', 'Blessés', true], ['malades', 'Malades', true], ['medicaments', 'Médicaments'],
   ['outils', 'Outils'], ['armes', 'Armes'], ['artefacts', 'Objets anciens'],
 ];
@@ -67,8 +67,8 @@ function intitule(avant, action, contenu) {
     case 'APPROCHER': return 'Aller voir';
     case 'AFFRONTER': return 'Affronter';
     case 'RESTER': return 'Fouiller l\'île';
-    case 'PAYER': return 'Chercher des papiers';
-    case 'ABANDONNER': return 'L\'Octroi recrute';
+    case 'PAYER': return 'Acheter des papiers';
+    case 'ABANDONNER': return 'La Douane recrute';
     case 'TENTER': {
       const b = contenu.boss.find((x) => x.id === avant.boss.id);
       return (b.manches[avant.boss.manche].forces ? b.verbes : b.verbesFin)[action.force];
@@ -76,8 +76,8 @@ function intitule(avant, action, contenu) {
     case 'BUTIN': return action.genre === 'recrue' ? 'Une recrue' : 'Des médicaments';
     case 'RECRUTER': return `Accueillir ${fiche(contenu, action.id).nom}`;
     case 'CHOISIR': return dilemmeParId(contenu, avant.ecran.id).choix[action.choix].libelle;
-    case 'SOIGNER': return action.id === null ? 'Assainir le radeau' : `Soigner ${fiche(contenu, action.id).nom}`;
-    case 'CORPS': return action.accepter ? 'Manger les morts' : 'Sépulture en mer';
+    case 'SOIGNER': return action.id === null ? 'Nettoyer le radeau' : `Soigner ${fiche(contenu, action.id).nom}`;
+    case 'CORPS': return action.accepter ? 'Manger les morts' : 'Rendre à la mer';
     case 'SACRIFIER': return n ? `Sacrifier ${n} personne${n > 1 ? 's' : ''}` : 'Ne tuer personne';
     case 'ENCOURAGER': return 'Encourager';
     // Le titre reprend le bouton touché (moteur/vue.js).
@@ -98,7 +98,7 @@ function tirages(avant, action, textes, contenu) {
     const heureux = effets.every((e) => e.ton === 'bon');
     const arrive = textes.includes(r.texte);
     if (arrive) {
-      return { genre: heureux ? 'Chance réussie' : 'Coup du sort', texte: `${r.texte} (${chances(r.p)})`, ton: heureux ? 'bon' : 'mauvais' };
+      return { genre: heureux ? 'Chance réussie' : 'Pas de chance', texte: `${r.texte} (${chances(r.p)})`, ton: heureux ? 'bon' : 'mauvais' };
     }
     const enjeu = effets.map((e) => e.texte.replace(/ \([^)]*\)$/, '')).join(', ');
     return { genre: heureux ? 'Chance ratée' : 'Risque évité', texte: `${chances(r.p)} : ${enjeu}.`, ton: heureux ? 'mauvais' : 'bon' };
@@ -129,21 +129,21 @@ function causes(avant, apres, action, lignes, contenu) {
     });
   // Une fouille sur une île dangereuse sans accident : on le dit aussi.
   if (action.type === 'EXPLORER' && ile?.danger > 0 && !recit.some((c) => c.genre === 'Accident')) {
-    risques.push({ genre: 'Sans accident', texte: 'Cette île est dangereuse : personne n\'a rien.', ton: 'bon' });
+    risques.push({ genre: 'Sans accident', texte: 'l\'île était dangereuse, mais personne n\'est blessé.', ton: 'bon' });
   }
   // Au départ rien n'est encore mangé : dit, pour que l'annonce ne semble pas fausse.
   if (action.type === 'TRAVERSER' && apres.lieu === 'mer') {
-    recit.push({ genre: 'En route', texte: `Le repas se prend chaque soir : −${besoin(apres, contenu)} vivres.`, ton: 'neutre' });
+    recit.push({ genre: 'En route', texte: `Le repas se prend chaque soir : −${besoin(apres, contenu)} rations.`, ton: 'neutre' });
   }
   return [...risques, ...recit];
 }
 
-/** Les tablées qui s'allument, se renforcent ou s'éteignent. */
+/** Les bonus de groupe qui s'activent, s'améliorent ou se perdent. */
 const tablees = (avant, apres, contenu) => changementsDeTablees(avant, apres, contenu).map(({ tablee, de, vers }) => {
   if (vers > de) {
-    return { ton: 'bon', texte: `${vers === 2 ? 'Tablée au complet' : 'Tablée allumée'} : ${tablee.nom}, ${tablee.effets[vers - 1]}.` };
+    return { ton: 'bon', texte: `${vers === 2 ? 'Bonus amélioré' : 'Bonus actif'} : ${tablee.nom}, ${tablee.effets[vers - 1]}.` };
   }
-  return { ton: 'mauvais', texte: `${vers ? 'Tablée affaiblie' : 'Tablée éteinte'} : ${tablee.nom}, fini « ${tablee.effets[de - 1]} ».` };
+  return { ton: 'mauvais', texte: `${vers ? 'Bonus réduit' : 'Bonus perdu'} : ${tablee.nom}, fini « ${tablee.effets[de - 1]} ».` };
 });
 
 /** Le total possible contre le boss de l'acte, avant et après, quand il a bougé. */

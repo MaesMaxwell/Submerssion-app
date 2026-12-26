@@ -260,8 +260,6 @@ export function attendreCarte(zone) {
 export function ajuster(zone, interieur, carte) {
   zone.style.top = '';
   // Remise à plat avant de remesurer (police arrivée, écran redimensionné).
-  const forces = interieur.querySelector('.mes-forces');
-  if (forces) forces.hidden = false;
   carte.classList.remove('defile');
   const cache = interieur.querySelector('.art');
   if (cache) cache.hidden = false;
@@ -287,8 +285,6 @@ export function ajuster(zone, interieur, carte) {
   // Un filet d'illustration, ou un sujet coupé, ne montre rien : autant l'enlever.
   const art = interieur.querySelector('.art');
   if (art && (art.clientHeight < ART_MIN || rognee(image, ART_PART))) art.hidden = true;
-  // Halte trop haute : d'abord le lien « Mes forces » (la pastille du HUD ouvre la même
-  // fiche), puis l'intérieur défile, les bords collés en bas.
-  if (manque() > 0 && forces) forces.hidden = true;
+  // Dernière île trop haute : l'intérieur défile, les bords collés en bas.
   if (manque() > 0 && carte.classList.contains('halte')) carte.classList.add('defile');
 }

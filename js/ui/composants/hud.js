@@ -23,7 +23,7 @@ export function jauges(b, expliquer, prevu = {}, avant = null) {
   const jours = b.joursRestants > 1 ? 'jours restants' : 'jour restant';
   return [
     jauge('jours', 'joursRestants', b.joursRestants, jours, joursCourts),
-    jauge('vivres', 'vivres', b.vivres, b.soirs ? `pour ${b.soirs} j` : 'plus de repas', b.etats.vivres === 'danger'),
+    jauge('vivres', 'vivres', b.vivres, b.soirs ? `${b.soirs} repas` : 'plus de repas', b.etats.vivres === 'danger'),
     jauge('equipage', 'equipage', b.equipage, b.inaptes ? `${b.inaptes} à soigner` : 'à bord', b.inaptes > 0),
     // Sans personne à bord, le moral n'existe plus.
     jauge('moral', 'moral', b.equipage ? b.moral : '—', b.equipage && b.etats.moral === 'danger' ? 'très bas' : 'moral',
@@ -40,18 +40,18 @@ export function route(b) {
 }
 
 /**
- * La pastille du boss (« Octroi 4 / 5 ») et les quatre fanions de tablée.
+ * La pastille du boss (« Vos points 4/10 ») et les quatre fanions de groupe.
  * Tout se lit sans toucher ; un appui ouvre la fiche.
  */
 export function reperes(vue, ouvrir) {
   const b = vue.boss;
   const pastille = b ? el('button', {
     type: 'button', class: `pastille ${b.total >= b.seuil ? 'pret' : 'court'}`, clic: ouvrir,
-    'aria-label': `${b.court} : ${b.total} points possibles sur ${b.seuil}. Voir les forces.`,
-  }, el('small', {}, b.court), el('b', {}, `${b.total}\u00a0/\u00a0${b.seuil}`)) : null;
+    'aria-label': `Contre la ${b.court} : ${b.total} point${b.total > 1 ? 's' : ''} sur ${b.seuil} si vous y allez maintenant. Voir les atouts.`,
+  }, el('small', {}, 'Vos points'), el('b', {}, `${b.total}/${b.seuil}`)) : null;
   const fanions = vue.tablees.map((t) => el('button', {
     type: 'button', class: `fanion niveau-${t.niveau}`, clic: ouvrir,
-    'aria-label': `${t.nom} : ${t.n} à bord${t.niveau ? ', tablée allumée' : ', il en faut 3'}.`,
+    'aria-label': `${t.nom} : ${t.n} à bord${t.niveau ? ', bonus actif' : ', il en faut 3'}.`,
   }, el('small', {}, t.court), el('b', {}, t.niveau ? `${t.n} ${t.niveau === 2 ? '★★' : '★'}` : `${t.n}/3`)));
   return [pastille, ...fanions].filter(Boolean);
 }

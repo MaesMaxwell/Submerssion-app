@@ -5,15 +5,16 @@
  */
 import { el } from '../dom.js';
 import { portrait } from '../dessins/personnages.js';
+import { regleAtouts } from '../composants/atouts.js';
 
 const liste = new Intl.ListFormat('fr');
-const NOMS = { vivres: 'vivres', equipage: 'à bord', moral: 'moral', inaptes: 'à soigner', outils: 'outils' };
+const NOMS = { vivres: 'rations', equipage: 'à bord', moral: 'moral', inaptes: 'à soigner', outils: 'outils' };
 const GRAVITE = { danger: 2, juste: 1, ok: 0 };
 
 /** Des gens à soigner et rien pour le faire : dit en une ligne. */
 const sansRemede = (e) => (e.aSoigner && !e.aSoigner.bouton ? `${e.aSoigner.texte.split(',')[0]}, aucun médicament.` : '');
 
-export const pileNeuve = () => ({ regle: null, ignores: new Set(), sacrifies: 0, confirmation: false });
+export const pileNeuve = () => ({ regle: null, page: 0, ignores: new Set(), sacrifies: 0, confirmation: false });
 
 /** Effet en quelques mots pour tenir sur un bord de carte. */
 const court = (texte) => texte
@@ -48,7 +49,7 @@ function prix(a) {
     a.duree ? { texte: a.duree.replace('environ ', '≈ ') } : null,
     ...a.risques.map((r) => ({ texte: `⚠ ${chance(r.chance)}${r.effets.map((e) => court(e.texte)).join(', ')}`, ton: 'mauvais' })),
     // Le carnet : ces chiffres sont là parce que l'option a déjà été essayée.
-    a.connu ? { texte: '✎ au carnet' } : null,
+    a.connu ? { texte: '✎ déjà essayé' } : null,
   ].filter(Boolean);
 }
 
@@ -69,7 +70,7 @@ const puces = (changements, pertes = 0) => [
     texte: `${NOMS[c.cle]} ${c.avant} → ${c.apres}`,
     ton: (c.cle === 'inaptes' ? c.apres < c.avant : c.apres > c.avant) ? 'bon' : 'mauvais',
   })),
-  ...(pertes ? [{ texte: `dont ${pertes} vivre${pertes > 1 ? 's' : ''} perdu${pertes > 1 ? 's' : ''}`, ton: 'mauvais' }] : []),
+  ...(pertes ? [{ texte: `dont ${pertes} ration${pertes > 1 ? 's' : ''} perdue${pertes > 1 ? 's' : ''}`, ton: 'mauvais' }] : []),
 ];
 
 /**
@@ -95,7 +96,7 @@ export function justeAvant(avant, vue) {
 const valeurs = (liste) => (liste.length ? el('ul', { class: 'valeurs' }, liste.map((c) => el('li', { class: c.bon ? 'bon' : 'mauvais' },
   el('span', {}, c.nom), el('b', {}, `${c.avant} → ${c.apres}`)))) : null);
 const rubrique = (titre) => el('p', { class: 'rubrique' }, titre);
-/** En tête du bilan : les tablées qui changent et le total contre le boss. */
+/** En tête du bilan : les bonus de groupe qui changent et le total contre le boss. */
 const annonces = (r) => [
   (r.tablees ?? []).map((t) => el('p', { class: `tablee-change ${t.ton}` }, t.texte)),
   r.boss ? el('p', { class: `contre-boss ${r.boss.vers > r.boss.de ? 'bon' : 'mauvais'}` },
@@ -109,7 +110,7 @@ const bilanDeChoix = (r) => el('div', { class: 'bilan' },
   r.morts.length ? el('p', { class: 'morts' }, el('strong', {}, r.morts.length > 1 ? 'Disparus : ' : 'Disparu : '),
     liste.format(r.morts.map((m) => (m.cause ? `${m.nom} (${m.cause})` : m.nom))), '.') : null,
   // Parti vivant : dit à part des disparus.
-  r.departs?.length ? el('p', { class: 'recrues' }, el('strong', {}, 'Reste au guichet : '), liste.format(r.departs), '.') : null,
+  r.departs?.length ? el('p', { class: 'recrues' }, el('strong', {}, 'Reste à la Douane : '), liste.format(r.departs), '.') : null,
   r.recrues.length ? el('p', { class: 'recrues' }, el('strong', {}, 'À bord : '), liste.format(r.recrues), '.') : null,
   r.causes.length ? el('ul', { class: 'causes' }, r.causes.map((c) => el('li', {},
     c.genre ? el('strong', { class: c.ton }, `${c.genre} : `) : null, insecables(c.texte)))) : null);
@@ -164,16 +165,16 @@ export function carte(vue, ctx) {
           recit: [`Il reste ${vue.bandeau.joursTotal} jours et un peu de terre. Vous avez un radeau.`],
           extra: liens(lien('Voir mon équipage', nav.equipe)),
           bords: [{ cote: 'g', verbe: 'Les règles', puces: [{ texte: `${e.regles.length} cartes` }], choisir: () => { local.regle = 0; changer(); } },
-            { cote: 'd', verbe: 'Larguer les amarres', puces: [{ texte: `${vue.bandeau.equipage} à bord` }], choisir: depart }],
+            { cote: 'd', verbe: 'Partir', puces: [{ texte: `${vue.bandeau.equipage} à bord` }], choisir: depart }],
         };
       }
       const r = e.regles[local.regle];
       const suite = local.regle + 1 < e.regles.length;
       return {
         type: `Règle ${local.regle + 1} sur ${e.regles.length}`, art: 'mouette', titre: r.titre, recit: [r.detail],
-        bords: suite ? [{ cote: 'g', verbe: 'Larguer les amarres', choisir: depart },
+        bords: suite ? [{ cote: 'g', verbe: 'Partir', choisir: depart },
           { cote: 'd', verbe: 'Suite', choisir: () => { local.regle += 1; changer(); } }]
-          : [{ cote: 'seul', verbe: 'Larguer les amarres', choisir: depart }],
+          : [{ cote: 'seul', verbe: 'Partir', choisir: depart }],
       };
     }
     case 'planification': {
@@ -202,7 +203,7 @@ export function carte(vue, ctx) {
       return {
         ...base, type: 'En mer · une décision', art: `mer:${vue.scene.image}:${e.art}`, titre: e.titre, recit: e.textes,
         extra: [note, danger(e.mer), e.actions.every((a) => a.connu) ? null
-          : el('p', { class: 'carnet' }, 'Chiffres inconnus : le carnet les note quand vous choisissez.')],
+          : el('p', { class: 'carnet' }, 'Chiffres cachés : choisissez une fois pour les voir.')],
         bords: [bord('g', gauche.court, gauche), bord('d', droite.court, droite)],
       };
     }
@@ -223,7 +224,7 @@ export function carte(vue, ctx) {
       // Au plus deux phrases ; tout le reste est au journal.
       const phrases = morts ? [morts] : [...e.textes, saillante(e.lignes)].filter(Boolean).slice(0, 2);
       return {
-        ...base, grave: Boolean(morts), type: e.type === 'arrivee' ? 'Accostage' : e.type === 'rapport' ? 'Le soir' : 'La nuit est passée',
+        ...base, grave: Boolean(morts), type: e.type === 'arrivee' ? 'Arrivée' : e.type === 'rapport' ? 'Le soir' : 'La nuit est passée',
         art: morts ? 'deuil' : e.type === 'arrivee' ? `ile:${vue.scene.decor}:${vue.scene.ileId}` : 'nuit',
         titre: e.type === 'bilanNuit' ? 'Au réveil' : e.titre,
         recit: phrases.length ? phrases : ['Rien à signaler.'],
@@ -237,12 +238,18 @@ export function carte(vue, ctx) {
     }
     case 'annonceBoss': {
       const [a] = e.actions;
+      if (local.page) {
+        return {
+          ...base, replique: '', type: e.surtitre, titre: 'Comment marquer', extra: regleAtouts(e.annonce),
+          bords: [{ cote: 'seul', verbe: a.libelle, choisir: () => envoyer(a.action) }],
+        };
+      }
       return {
         ...base, type: e.surtitre, art: `ile:${e.decorBoss.decor}:${e.decorBoss.id}`, titre: e.titre, recit: e.textes,
         extra: el('ul', { class: 'annonce-boss' },
-          [e.annonce.seuil, e.annonce.regle, e.annonce.force].map((t) => el('li', {}, t)),
+          [e.annonce.seuil, e.annonce.peage, e.annonce.force].map((t) => el('li', {}, t)),
           el('li', { class: 'discret' }, e.annonce.ou)),
-        bords: [{ cote: 'seul', verbe: a.libelle, choisir: () => envoyer(a.action) }],
+        bords: [{ cote: 'seul', verbe: 'Comment marquer', choisir: () => { local.page = 1; changer(); } }],
       };
     }
     case 'halte': return halte(vue, ctx, base, soigner, note);
@@ -269,8 +276,8 @@ export function carte(vue, ctx) {
   }
 }
 
-/** Total contre le seuil, en grandes pastilles : se lit d'un coup d'œil. */
-const score = (total, seuil, legende) => el('div', { class: `score ${total >= seuil ? 'pret' : 'court'}` },
+/** Total contre le seuil, en grandes pastilles : se lit d'un coup d'œil. Avec `clic`, c'est un bouton. */
+const score = (total, seuil, legende, clic) => el(clic ? 'button' : 'div', { class: `score ${total >= seuil ? 'pret' : 'court'}`, ...(clic ? { type: 'button', clic } : {}) },
   el('b', {}, `${total} / ${seuil}`),
   el('span', { class: 'crans', 'aria-hidden': 'true' },
     Array.from({ length: seuil }, (_, i) => el('i', { class: i < total ? 'plein' : '' }))),
@@ -295,8 +302,8 @@ function recours(h, envoyer, nav) {
     garder: 'Ne pas payer', agir: 'Payer quand même', action: { type: 'PAYER' },
   }));
   return el('div', { class: 'recours' },
-    recoursBouton('payer', 'Chercher des papiers',
-      [`+1 point · −1 jour, −${payer.cout} vivres et repas · ${payer.accident} % blessé`,
+    recoursBouton('payer', 'Acheter des papiers',
+      [`+1 point · coûte 1 jour, ${payer.cout} rations et le repas · ${payer.accident} % de risque d'un blessé`,
         monte ? ` · ≈ ${payer.total} / ${h.seuil}` : el('b', { class: 'sans-gain' }, payer.total === h.total
           ? `⚠ Sans effet : reste à ${h.total} / ${h.seuil}` : `⚠ Le total baisse : ${h.total} → ${payer.total} / ${h.seuil}`)],
       payer.refus, chercher),
@@ -308,7 +315,7 @@ function recours(h, envoyer, nav) {
 
 /** Ce qui restera après le boss : en rouge quand il n'y a plus un repas. */
 const lendemain = ({ nom, apresBoss: a }) => el('p', { class: `lendemain${a.soirs < 1 ? ' vide' : ''}` },
-  `Après l'${nom} : ${a.soirs} soir${a.soirs > 1 ? 's' : ''} de vivres, ${a.jours} jour${a.jours > 1 ? 's' : ''}.`);
+  `Après la ${nom} : ${a.soirs} soir${a.soirs > 1 ? 's' : ''} de rations, ${a.jours} jour${a.jours > 1 ? 's' : ''}.`);
 
 /** Dernière île avant le boss : fouiller ou affronter, avec le total exact. */
 function halte(vue, { envoyer, nav, changer }, base, soigner, note) {
@@ -328,12 +335,12 @@ function halte(vue, { envoyer, nav, changer }, base, soigner, note) {
   const affronterOuDemander = () => {
     if (!h.manque) return envoyer(affronter.action);
     // Les recours encore ouverts sont rappelés tant qu'il est temps de les prendre.
-    const ouverts = [h.recours?.payer.refus === '' ? 'chercher des papiers' : '',
-      h.recours?.laisser.refus === '' ? 'laisser quelqu\'un au guichet' : ''].filter(Boolean);
+    const ouverts = [h.recours?.payer.refus === '' ? 'acheter des papiers' : '',
+      h.recours?.laisser.refus === '' ? 'laisser quelqu\'un à la Douane' : ''].filter(Boolean);
     return confirmer({
       titre: `Affronter à ${h.total} sur ${h.seuil} ?`,
       textes: ['La partie s\'arrêtera.', ouverts.length ? `Il vous reste : ${ouverts.join(' ou ')}.` : ''],
-      garder: 'Rester à la halte', agir: 'Affronter et perdre', action: affronter.action,
+      garder: 'Rester sur l\'île', agir: 'Affronter et perdre', action: affronter.action,
     });
   };
 
@@ -341,18 +348,19 @@ function halte(vue, { envoyer, nav, changer }, base, soigner, note) {
     ...base, halte: true, type: e.surtitre, art: `ile:${e.decorBoss.decor}:${e.decorBoss.id}`, titre: e.titre, recit: e.textes,
     extra: [
       note,
-      score(h.total, h.seuil, h.manque ? 'points possibles aujourd\'hui' : 'points possibles : il y est'),
+      // Le score ouvre les atouts : ce repère ne peut pas être masqué par une carte trop haute.
+      score(h.total, h.seuil, 'points si vous y allez maintenant · voir mes atouts', nav.forces),
+      h.peage ? el('p', { class: 'lendemain' }, h.peage) : null,
       h.manque && h.pistes.length ? el('p', { class: 'pistes' }, el('strong', {}, 'Chaque piste, seule : '),
         `${h.pistes.slice(0, 2).join(' ; ou ')}.`, h.reste ? ` Il en manquera encore ${h.reste}.` : '') : null,
       lendemain(h),
       recours(h, envoyer, nav),
-      el('div', { class: 'liens mes-forces' }, lien('Mes forces', nav.forces)),
       soigner,
     ],
     bords: [
       { cote: 'g', verbe: rester.court, bloque: rester.indisponible, ton: h.manque ? 'oui' : 'gris',
         puces: [{ texte: '−1 jour, 1 repas' }, { texte: `puis ${rester.note}`, ton: rester.total >= h.seuil ? 'bon' : 'mauvais' },
-          repasse ? { texte: '⚠ repasse sous le seuil', ton: 'mauvais' } : null].filter(Boolean),
+          repasse ? { texte: `⚠ repasse sous ${h.seuil} points`, ton: 'mauvais' } : null].filter(Boolean),
         choisir: fouiller },
       { cote: 'd', verbe: affronter.libelle, ton: h.manque ? 'non' : 'oui',
         puces: [{ texte: affronter.note, ton: h.manque ? 'mauvais' : 'bon' }, h.manque ? { texte: 'c\'est perdre', ton: 'mauvais' } : { texte: '−1 jour' }],
@@ -391,29 +399,29 @@ function epreuve(vue, { envoyer, changer, nav }, base) {
     };
   });
   // La dernière ligne du récit dit ce que la manche précédente a rapporté.
-  const avant = e.lignes.filter((l) => / : (Voile|Bras|Garde-manger|Cœur), \+/.test(l.texte)).at(-1)?.texte;
+  const avant = e.lignes.filter((l) => / : (Vitesse|Équipage|Nourriture|Moral|Voile|Bras|Garde-manger|Cœur), \+/.test(l.texte)).at(-1)?.texte;
   return {
     type: e.surtitre, art: 'ile:douane:bureau-octroi', titre: e.titre, aide: base.aide,
     recit: [avant],
     extra: [
       e.replique ? el('p', { class: 'guichet' }, `« ${e.replique.replace(/[«»]/g, '"')} »`) : null,
-      score(q.total, q.seuil, q.halte ? `points marqués, dont ${q.halte} à la halte` : 'points marqués'),
+      score(q.total, q.seuil, q.halte ? `points marqués (il en faut ${q.seuil}), dont ${q.halte} sur la dernière île` : `points marqués (il en faut ${q.seuil})`),
       q.taxe ? el('p', { class: 'taxe' }, q.taxe) : null,
-      q.perdu ? el('button', { type: 'button', class: 'soigner', clic: () => envoyer({ type: 'CONCLURE' }) }, 'C\'est perdu : conclure') : null,
+      q.perdu ? el('button', { type: 'button', class: 'soigner', clic: () => envoyer({ type: 'CONCLURE' }) }, 'C\'est perdu : terminer') : null,
     ],
     bords,
   };
 }
 
-/** « Qui monte ? » : un candidat de chaque côté, avec la tablée qu'il nourrit. */
+/** « Qui monte ? » : un candidat de chaque côté, avec le groupe qu'il renforce. */
 function recrutement(vue, { envoyer }, base) {
   const e = vue.ecran;
   const colonne = (c) => {
     const image = el('div', { class: 'art' });
     image.innerHTML = portrait(c.id); // dessin constant
     const t = c.tablee;
-    let effet = `encore ${t.manque} pour l'allumer`;
-    if (t.allume) effet = `${t.apres >= 4 ? 'Complète' : 'Allume'} : ${t.effet}`;
+    let effet = `encore ${t.manque} pour le bonus`;
+    if (t.allume) effet = `${t.apres >= 4 ? 'Bonus amélioré' : 'Bonus actif'} : ${t.effet}`;
     else if (!t.manque) effet = 'protège contre une perte';
     return el('div', { class: `candidat${t.allume ? ' allume' : ''}` }, image,
       el('strong', {}, c.nom),
@@ -452,14 +460,14 @@ function soins(vue, { envoyer, changer, local }, base) {
       bords: [{ cote: 'seul', verbe: 'Dormir', puces: [repas], choisir: () => envoyer(passer.action) }],
     };
   }
-  const nom = courant.id === null ? 'Assainir le radeau\u00a0?' : `Soigner ${courant.nom}\u00a0?`;
+  const nom = courant.id === null ? 'Nettoyer le radeau\u00a0?' : `Soigner ${courant.nom}\u00a0?`;
   return {
     type: `Avant la nuit · ${meds} médicament${meds > 1 ? 's' : ''}`, art: 'nuit', titre: nom, aide: base.aide,
     recit: [courant.id === null ? 'Les maladies sont fréquentes à bord.' : `${courant.etat}. Peut mourir cette nuit.`, repas.texte],
     bords: [
       // La pile finie, la carte « Dormir » annonce le repas : la nuit n'est jamais passée d'office.
       { cote: 'g', verbe: 'Pas ce soir', ton: 'non', choisir: () => { local.ignores.add(courant.id); changer(); } },
-      { cote: 'd', verbe: courant.id === null ? 'Assainir' : 'Soigner', ton: 'oui', puces: [{ texte: '−1 médicament', ton: 'mauvais' }],
+      { cote: 'd', verbe: courant.id === null ? 'Nettoyer' : 'Soigner', ton: 'oui', puces: [{ texte: '−1 médicament', ton: 'mauvais' }],
         choisir: () => envoyer({ type: 'SOIGNER', id: courant.id }, { apres: () => local.ignores.add(courant.id) }) },
     ],
   };
@@ -507,7 +515,7 @@ function fin(vue, { nav }, base) {
     extra: [
       el('p', { class: 'fx resultats' }, f.chiffres.map((c) => el('span', {}, `${c.nom} : ${c.valeur}`)),
         el('span', { class: 'bon' }, `Expérience : +${f.xp}`)),
-      liens(lien('Voir le détail', () => nav.detail(f.detail)), f.apprendre ? lien('Apprendre un savoir', nav.savoirs) : null),
+      liens(lien('Voir le détail', () => nav.detail(f.detail)), f.apprendre ? lien('Apprendre un bonus', nav.savoirs) : null),
     ],
     bords: [{ cote: 'g', verbe: 'Menu', choisir: nav.menu }, { cote: 'd', verbe: 'Rejouer', choisir: nav.nouvelle }],
   };

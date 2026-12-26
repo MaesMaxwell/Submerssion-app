@@ -15,6 +15,7 @@ import { recruter } from './composants/recrutement.js';
 import { panneau, journal, explications, itineraire, fiche } from './composants/panneau.js';
 import { equipage } from './composants/equipe.js';
 import { savoirs } from './composants/savoirs.js';
+import { reglesCompletes } from './composants/atouts.js';
 import { antirebond } from './composants/antirebond.js';
 import { saluer } from './composants/deuil.js';
 import { quandCharge, habiller } from './scene/pixels.js';
@@ -165,7 +166,7 @@ export function demarrerApp(racine, service) {
   }
 
   function ouvrirSavoirs() {
-    ouvrirVivant('Savoirs', (redessiner) => {
+    ouvrirVivant('Bonus', (redessiner) => {
       const v = lire(service.savoirs());
       if (!v) return null;
       const apres = (resultat, retour) => {
@@ -173,10 +174,10 @@ export function demarrerApp(racine, service) {
         if (page === 'jeu') { const vue = lire(service.vue()); if (vue) montrer(vue); }
         redessiner(resultat.ok ? retour : resultat.error);
       };
-      const oublier = () => ouvrir('Tout oublier ?', el('p', {}, 'Vos savoirs et votre expérience seront effacés.'),
+      const oublier = () => ouvrir('Tout oublier ?', el('p', {}, 'Vos bonus et votre expérience seront effacés.'),
         (fermer) => [bouton('Effacer', () => { lire(service.oublier()); fermer(); ouvrirSavoirs(); }),
           bouton('Garder', () => { fermer(); ouvrirSavoirs(); }, '', 'principal')]);
-      return savoirs(v, (id) => apres(service.apprendre(id), 'Savoir appris.'), oublier);
+      return savoirs(v, (id) => apres(service.apprendre(id), 'Bonus appris.'), oublier);
     });
   }
 
@@ -191,7 +192,7 @@ export function demarrerApp(racine, service) {
   function aide(cle) {
     const accueil = accueilOuMessage();
     if (!accueil) return;
-    const p = ouvrir('Ce que ça veut dire', explications(accueil.regles, page === 'jeu' ? montree?.bandeau : null));
+    const p = ouvrir('Comment jouer', explications(accueil.regles, page === 'jeu' ? montree?.bandeau : null));
     if (typeof cle === 'string') p.querySelector(`[data-cle="${cle}"]`)?.scrollIntoView({ block: 'start' });
   }
 
@@ -200,11 +201,12 @@ export function demarrerApp(racine, service) {
     if (montree) ouvrir('La route', itineraire(montree.route));
   }
 
-  /** Forces, tablées et ce qui manque contre le boss. */
+  /** Atouts, groupes et ce qui manque contre le boss. */
   function ouvrirForces() {
     if (!montree) return;
     const b = montree.boss;
-    ouvrir(b ? `${b.nom} : ${b.total} / ${b.seuil}` : 'Forces et tablées', fiche(b, montree.tablees));
+    ouvrir(b ? `${b.nom} : ${b.total} / ${b.seuil}` : 'Atouts et groupes',
+      fiche(b, montree.tablees, () => ouvrir(`Les règles de ${b.nom.replace(/^L/, 'l')}`, reglesCompletes(b.regles))));
   }
 
   /**
@@ -218,15 +220,15 @@ export function demarrerApp(racine, service) {
     p.querySelector('.actions .principal')?.focus({ preventScroll: true });
   }
 
-  /** « L'Octroi recrute » : la liste des personnes, puis une confirmation. */
+  /** « La Douane recrute » : la liste des personnes, puis une confirmation. */
   function ouvrirGuichet(r, h) {
     const confirmer = (c) => ouvrir(`Laisser ${c.nom} ?`, el('div', {},
       el('p', {}, el('em', {}, `« ${r.confirmation} »`)),
       el('p', { class: 'fiche-total' }, `${h.nom} : ${r.total} → ${c.total} / ${h.seuil}`),
       el('p', {}, r.perte)),
-    (fermer) => [bouton('Laisser au guichet', () => { fermer(); envoyer({ type: 'ABANDONNER', id: c.id }); }),
+    (fermer) => [bouton('Laisser à la Douane', () => { fermer(); envoyer({ type: 'ABANDONNER', id: c.id }); }),
       bouton('Revenir', () => { fermer(); ouvrirGuichet(r, h); }, '', 'principal')]);
-    ouvrir('L\'Octroi recrute', el('div', {},
+    ouvrir('La Douane recrute', el('div', {},
       el('p', {}, el('em', {}, `« ${r.offre} »`)),
       el('p', { class: 'discret' }, r.perte),
       el('div', { class: 'liste' }, r.candidats.map((c) => bouton(c.nom, () => confirmer(c),
@@ -241,9 +243,9 @@ export function demarrerApp(racine, service) {
     const aApprendre = vue.savoirs?.ouvert && vue.savoirs.rangs.some((r) => r.savoirs.some((x) => x.connu && !x.refus));
     ouvrir('Menu du jeu', el('div', { class: 'liste' },
       bouton('Équipage', () => ouvrirEquipe()),
-      bouton('Forces et tablées', ouvrirForces),
+      bouton('Atouts et groupes', ouvrirForces),
       bouton('Journal', nav.journal),
-      bouton('Savoirs', ouvrirSavoirs, aApprendre ? 'un savoir à apprendre' : ''),
+      bouton('Bonus', ouvrirSavoirs, aApprendre ? 'un bonus à apprendre' : ''),
       bouton('Aide', () => aide()),
       bouton('Menu principal', () => { panneauOuvert?.fermer(); nav.menu(); })));
   }
@@ -293,7 +295,7 @@ export function demarrerApp(racine, service) {
     racine.dataset.lieu = vue?.lieu ?? 'mer';
     racine.dataset.moment = vue?.moment ?? 'jour';
     racine.classList.toggle('hors-jeu', !vue);
-    cap.textContent = vue?.scene.destination && !vue.ecran.fin ? `Cap : ${vue.scene.destination.nom}` : '';
+    cap.textContent = vue?.scene.destination && !vue.ecran.fin ? `Direction : ${vue.scene.destination.nom}` : '';
   };
 
   const etatScene = (vue) => ({
@@ -360,7 +362,7 @@ export function demarrerApp(racine, service) {
       const phrases = vue.phrases ?? [];
       await dessiner((m) => m.jouer(segments, {
         annonce, apres: scene,
-        trajetDit: { titre: accoste ? 'Terre !' : 'En mer', phrase: accoste ? vue.scene.ileNom : `Cap : ${vue.scene.destination?.nom ?? 'le refuge'}` },
+        trajetDit: { titre: accoste ? 'Terre !' : 'En mer', phrase: accoste ? vue.scene.ileNom : `Direction : ${vue.scene.destination?.nom ?? 'le refuge'}` },
         // Une phrase par jour, sans répétition dans une partie.
         jourDit: { total: vue.bandeau.joursTotal, phrase: phrases[Math.max(0, vue.bandeau.jour - 2) % Math.max(1, phrases.length)] ?? '' },
       }));

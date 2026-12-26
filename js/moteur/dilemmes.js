@@ -48,6 +48,6 @@ export function resoudreDilemme(ctx, id, index) {
   if (choix.inhumain) {
     ctx.etat.risque = Math.min(ctx.etat.risqueMax, ctx.etat.risque + REGLES.risqueCannibalisme);
     changerMoral(ctx, REGLES.moralInhumain);
-    ctx.ligne('Ce que vous avez fait pèse sur les consciences.', 'mauvais');
+    ctx.ligne('L\'équipage vit mal ce que vous avez fait.', 'mauvais');
   }
 }

@@ -30,7 +30,7 @@ export function soigner(ctx, id) {
     souvenir(membre, `Soins reçus le jour ${etat.jour}.`);
     ctx.ligne(`${ctx.nom(membre)} va mieux.`, 'bon');
   } else {
-    ctx.ligne('Vous assainissez le radeau.', 'bon');
+    ctx.ligne('Vous nettoyez le radeau.', 'bon');
   }
   changerMoral(ctx, REGLES.medicamentMoralEquipe);
 }
@@ -101,7 +101,7 @@ function soinDeLAtelier(ctx) {
   if (!m) return;
   if (m.estMalade) m.estMalade = false;
   else m.estBlesse = false;
-  ctx.ligne(`L'Atelier remet ${ctx.nom(m)} sur pied.`, 'bon');
+  ctx.ligne(`Les Bricoleurs remettent ${ctx.nom(m)} sur pied.`, 'bon');
 }
 
 /** Toute la phase de maladie d'une nuit ; renvoie le nombre de morts (les « corps »). */

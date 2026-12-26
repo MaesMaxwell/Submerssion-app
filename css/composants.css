@@ -339,3 +339,16 @@ progress { width: 100%; }
 .forces { list-style: none; margin: 0 0 var(--p12); padding: 0; }
 .forces li { display: flex; flex-direction: column; gap: var(--p2); padding: var(--p6) 0; border-top: var(--p1) solid var(--neutre); }
 .forces li.employee { opacity: 0.55; }
+
+/* Règles du boss : barème des atouts et exemple, serrés pour tenir sur une carte. */
+.regle-atouts { font-size: var(--t12); line-height: 1.2; text-align: left; }
+.regle-atouts p, .exemple p { margin: 0 0 var(--p2); }
+.atouts { list-style: none; margin: 0 0 var(--p4); padding: 0; }
+.atouts li { padding: var(--p2) 0; border-top: var(--p1) dashed var(--neutre); }
+.exemple { font-size: var(--t12); line-height: 1.2; margin-block: var(--p4); text-align: left; }
+/* Écrans bas (360×640) : « Comment marquer » tient entière sur la carte, qui ne défile pas. */
+@media (max-height: 700px) { .atouts li { padding: var(--p1) 0; } .regle-atouts p, .exemple p { margin-bottom: var(--p1); } }
+/* Le score de la dernière île est un bouton : il ouvre les atouts. */
+button.score { width: 100%; min-height: var(--p44); border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+button.score small { text-decoration: underline; }
+.pastille b i { font-style: normal; font-size: var(--t11); }

@@ -56,6 +56,7 @@ export function creerPeintre(racine, svg, s, V) {
   let La = 195; // largeur et hauteur en pixels d'art
   let Ha = 422;
   let fondu = 0;
+  let ancre = null; // place de l'île à quai, fixée pour toute l'escale
   const $ = (id) => svg.querySelector(`#${id}`);
   const poser = (id, x, y) => $(id)?.setAttribute('transform', `translate(${Math.round(x)} ${Math.round(y)})`);
   const remplir = (id, html) => { const n = $(id); if (n && n.dataset.dessin !== html) { n.innerHTML = html; n.dataset.dessin = html; } };
@@ -81,6 +82,25 @@ export function creerPeintre(racine, svg, s, V) {
     return { f, h: f - ecart, h0: repos - ecart, t, haut };
   }
 
+  /**
+   * Repères de l'île : écran au repos, carte à sa hauteur ordinaire et eau sans houle.
+   * Une carte plus haute ou la nuit qui passe font bouger le radeau, jamais l'île.
+   */
+  function reposQuai() {
+    let base = H * 0.53;
+    const zone = racine.querySelector('#zone');
+    // Hors partie, la zone tient la page du menu : elle ne dit rien de la place des cartes.
+    if (zone && !racine.classList.contains('hors-jeu')) {
+      const agrandie = zone.style.top;
+      zone.style.top = '';
+      base = Math.min(base, zone.offsetTop - 20);
+      zone.style.top = agrandie;
+    }
+    const f = Math.round(base / u);
+    const haut = Math.round(sousReperes() / u);
+    return { f, h: f - borner(f - haut - 46, 30, 104), haut };
+  }
+
   /** Ordonnée (CSS) du bas des rangées affichées en haut de l'écran. */
   function sousReperes() {
     let bas = 0;
@@ -94,7 +114,7 @@ export function creerPeintre(racine, svg, s, V) {
   /** Ligne d'eau d'une île à quai en grand : sous les pastilles, devant le mât. */
   const eauQuai = (g, id) => Math.max(g.h + 34, g.haut + (image(vueLieu(id, 'quai'))?.ay ?? 91));
   // En grand si le mât ne croise que le pied de l'île ; sinon en moyen, à gauche du mât.
-  const enGrand = (g, id = s.lieuId) => eauQuai(g, id) <= g.f - 70 + 16;
+  const enGrand = (g, id) => eauQuai(g, id) <= g.f - 70 + 16;
   const vueLieu = (id, palier) => {
     if (palier === 'quai' && s.lumiere === 'nuit') return `scene/lieux/${id}/quai_nuit`;
     return `scene/lieux/${id}/${palier}`;
@@ -123,6 +143,24 @@ export function creerPeintre(racine, svg, s, V) {
     }).join('') : '';
     hote.innerHTML = case_(s.lumiere === 'nuit' ? 'scene/radeau/nuit' : 'scene/radeau/jour', 0, 0, { anim: 'px-voile' })
       + (tous.length <= 8 ? pose('tonneau', bord.tonneau) + pose('caisse', bord.caisse) : '') + gens + lampes;
+  }
+
+  /**
+   * Taille et place de l'île `id` à quai, en pixels d'art. Calculées une fois par île et
+   * par écran : les rangées du haut, qui varient d'une carte à l'autre, ne la déplacent pas.
+   */
+  function placeQuai(id) {
+    const cle = [id, La, Ha, u, racine.classList.contains('hors-jeu')].join('|');
+    if (ancre?.cle === cle) return ancre;
+    const g = reposQuai();
+    const grand = enGrand(g, id);
+    const i = image(vueLieu(id, grand ? 'quai' : 'mi'));
+    if (!i) return null;
+    // En moyen, l'île se range à gauche du mât ; en grand, sa ligne d'eau passe sous lui.
+    ancre = grand
+      ? { cle, grand, x: borner(La * 0.62, Math.min(i.l / 2, La / 2), Math.max(La - i.l / 2, La / 2)), y: eauQuai(g, id) }
+      : { cle, grand, x: Math.max(i.l / 2, Math.min(La * 0.24, La / 2 - 4 - i.l / 2)), y: Math.max(g.h + 10, g.haut + i.ay) };
+    return ancre;
   }
 
   /** L'image de l'île à quai est choisie par placer(), selon la place disponible. */
@@ -164,7 +202,7 @@ export function creerPeintre(racine, svg, s, V) {
     cap.style.display = visible ? '' : 'none';
     if (!visible) return;
     const vise = approche(s.q);
-    const palier = vise.palier === 'quai' && !enGrand(g, s.capId) ? 'mi' : vise.palier;
+    const palier = vise.palier === 'quai' && !enGrand(reposQuai(), s.capId) ? 'mi' : vise.palier;
     const i = image(vueLieu(s.capId, palier));
     const x = borner(La * vise.x, (i?.l ?? 32) / 2, La - (i?.l ?? 32) / 2);
     // Ligne d'eau : de l'horizon (4) vers le premier plan (34) à mesure qu'on approche.
@@ -177,14 +215,12 @@ export function creerPeintre(racine, svg, s, V) {
   /** L'île à quai, qui vient de l'horizon puis s'enfonce avec les jours. */
   function placerIle(g) {
     if (!s.decor || !s.lieuId || !$('ile-quai')) return;
-    const grand = enGrand(g);
+    const cible = placeQuai(s.lieuId);
+    if (!cible) return;
+    const { grand } = cible;
     const cle = vueLieu(s.lieuId, grand ? 'quai' : 'mi');
     const i = image(cle);
     if (!i) return;
-    // En moyen, l'île se range à gauche du mât ; en grand, sa ligne d'eau passe sous lui.
-    const cible = grand
-      ? { x: borner(La * 0.62, Math.min(i.l / 2, La / 2), Math.max(La - i.l / 2, La / 2)), y: eauQuai(g, s.lieuId) }
-      : { x: Math.max(i.l / 2, Math.min(La * 0.24, La / 2 - 4 - i.l / 2)), y: Math.max(g.h + 10, g.haut + i.ay) };
     const x = melange(La * approche(1).x, cible.x, V.quai) + V.glisse / u;
     const y = melange(g.h + 34, cible.y, V.quai);
     // La mer monte : le pied de l'île disparaît, son écume reste à la ligne d'eau.
@@ -254,6 +290,7 @@ export function creerPeintre(racine, svg, s, V) {
     La = Math.ceil(W / u);
     Ha = Math.ceil(H / u);
     const d = dossier();
+    const derives = lireDerives(svg);
     const tempete = s.lumiere === 'tempete';
     const jour = s.lumiere === 'matin' || s.lumiere === 'apresMidi';
     const g = geometrie();
@@ -293,24 +330,42 @@ export function creerPeintre(racine, svg, s, V) {
     </g>
     <g id="hier"><path d="M0 0H${W * 0.14}" stroke="#ffc928" stroke-width="3" stroke-dasharray="9 6"/>
       <text x="${Math.round(W * 0.15)}" y="4" class="etiquette-hier">hier</text></g>`;
+    reprendreDerives(svg, derives);
+  }
+
+  /** Avancée des couches qui dérivent (ciel, lointain, mer, houles), dans leur ordre. */
+  const lireDerives = (n) => [...n.querySelectorAll('#px .px-derive')].map((c) => c.getAnimations?.()[0]?.currentTime ?? 0);
+
+  /** Redonne leur avancée à des couches reconstruites : sans cela elles sauteraient à zéro. */
+  function reprendreDerives(n, temps) {
+    n.querySelectorAll('.px-derive').forEach((c, k) => {
+      const animation = c.getAnimations?.()[0];
+      if (animation && temps[k]) animation.currentTime = temps[k];
+    });
   }
 
   /** Changement de lumière : l'ancienne image s'efface par-dessus la nouvelle. */
   function changer(redessiner) {
     const ancien = !calme() && $('px')?.cloneNode(true);
+    const derives = ancien ? lireDerives(svg) : [];
     redessiner();
     if (!ancien) return;
     for (const n of ancien.querySelectorAll('[id]')) n.removeAttribute('id');
     ancien.removeAttribute('id');
     ancien.setAttribute('class', 'px-fondu');
     svg.append(ancien);
+    reprendreDerives(ancien, derives); // une copie repartirait de zéro pendant le fondu
     clearTimeout(fondu);
     fondu = setTimeout(() => { for (const n of svg.querySelectorAll('.px-fondu')) n.remove(); }, 500);
   }
 
-  /** Prolonge un défilement (CSS) jusqu'à ce que les toits s'arrêtent sur une tranche sûre. */
-  function defileSur(defile) {
+  /**
+   * Prolonge un défilement (CSS) jusqu'à ce que les toits s'arrêtent sur une tranche sûre.
+   * `quai` : jusqu'à la tranche exacte d'une île à quai, pour qu'ils n'aient pas à reculer.
+   */
+  function defileSur(defile, quai = false) {
     const o = reste(Math.round(defile / u) + TOITS_EN_MER, LARGEUR_TOITS);
+    if (quai) return (Math.round(defile / u) + reste(TOITS_A_QUAI - o, LARGEUR_TOITS)) * u;
     if (TOITS_SURS.some(([a, b]) => o >= a && o <= b)) return defile;
     const suivant = TOITS_SURS.find(([a]) => a > o)?.[0] ?? TOITS_SURS[0][0] + LARGEUR_TOITS;
     return defile + (suivant - o) * u;
@@ -321,6 +376,6 @@ export function creerPeintre(racine, svg, s, V) {
 
   return {
     pret, construire, embarquer, decor, horizon, objet, placer, abscisse, changer, perime, defileSur,
-    enGrand: () => enGrand(geometrie()),
+    enGrand: () => Boolean(s.lieuId && placeQuai(s.lieuId)?.grand),
   };
 }

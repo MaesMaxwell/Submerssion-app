@@ -1,15 +1,15 @@
 /**
  * Îles et refuge (contenu inventé, relisible ici). distance en miles,
- * recolteMin/Max en vivres, danger = probabilité (0 = île paisible),
+ * recolteMin/Max en rations, danger = probabilité (0 = île paisible),
  * effetMeteo de -0.2 à +0.3 (positif = courant favorable).
  */
 export const iles = [
   {
     id: 'banc-des-herons', nom: 'Le Banc des Hérons', estRefuge: false, decor: 'banc',
-    description: 'Une langue de sable gris et quelques roseaux. Les oiseaux sont partis, mais leurs nids restent.',
+    description: 'Une bande de sable gris et quelques roseaux. Les oiseaux sont partis, mais leurs nids restent.',
     texteArrivee: 'Vous tirez le radeau sur le sable tiède. Tout est calme.',
     distance: 90, recolteMin: 4, recolteMax: 10, danger: 0,
-    effetMeteo: 0.1, texteMeteo: 'Un courant porteur longe le banc',
+    effetMeteo: 0.1, texteMeteo: 'Un courant vous pousse',
     evenements: [
       { id: 'oeufs-oublies', titre: 'Des œufs oubliés', ton: 'bon', poids: 2,
         description: 'Sous les roseaux, vous trouvez des nids encore garnis.', effets: { vivres: [2, 4] } },
@@ -21,10 +21,10 @@ export const iles = [
   },
   {
     id: 'clocher-noye', nom: 'Le Clocher Noyé', estRefuge: false, decor: 'clocher',
-    description: 'Le haut d\'une église dépasse de l\'eau. Des toits voisins affleurent encore à marée basse.',
-    texteArrivee: 'Vous amarrez le radeau à la flèche du clocher.',
+    description: 'Le haut d\'une église dépasse de l\'eau. Des toits voisins dépassent encore à marée basse.',
+    texteArrivee: 'Vous amarrez le radeau à la pointe du clocher.',
     distance: 140, recolteMin: 9, recolteMax: 18, danger: 0.25,
-    effetMeteo: 0, texteMeteo: 'Des remous entre les toits',
+    effetMeteo: 0, texteMeteo: 'Des tourbillons entre les toits',
     evenements: [
       { id: 'grenier-sec', titre: 'Un grenier resté sec', ton: 'bon', poids: 2,
         description: 'Des bocaux dorment sous les poutres, à l\'abri de l\'eau.', effets: { vivres: [3, 6], moral: 3 } },
@@ -40,7 +40,7 @@ export const iles = [
     effetMeteo: -0.1, texteMeteo: 'La colline coupe le vent',
     evenements: [
       { id: 'fruits-seches', titre: 'Une cabane de séchage', ton: 'bon', poids: 2,
-        description: 'D\'anciens habitants ont laissé des claies pleines de fruits secs.', effets: { vivres: [4, 7] } },
+        description: 'D\'anciens habitants ont laissé des plateaux pleins de fruits secs.', effets: { vivres: [4, 7] } },
       { id: 'chiens-sauvages', titre: 'Des chiens sauvages', ton: 'mauvais', poids: 2,
         description: 'Une meute affamée défend la colline. Vous reculez en frappant du bâton.', effets: { blesses: [1, 2], moral: -4 } },
       { id: 'ermite', titre: 'L\'ermite du verger', ton: 'bon', poids: 1,
@@ -49,10 +49,10 @@ export const iles = [
   },
   {
     id: 'port-rouille', nom: 'Le Port Rouillé', estRefuge: false, decor: 'port',
-    description: 'Des grues penchées et des conteneurs éventrés. Le métal grince à chaque vague.',
+    description: 'Des grues penchées et des conteneurs ouverts en deux. Le métal grince à chaque vague.',
     texteArrivee: 'Vous accostez contre un quai rongé par le sel.',
     distance: 220, recolteMin: 15, recolteMax: 26, danger: 0.5,
-    effetMeteo: -0.2, texteMeteo: 'La houle se brise contre les épaves',
+    effetMeteo: -0.2, texteMeteo: 'Les vagues cognent contre les épaves',
     evenements: [
       { id: 'conteneur-intact', titre: 'Un conteneur intact', ton: 'bon', poids: 1,
         description: 'Les portes résistent longtemps, puis livrent des conserves.', effets: { vivres: [5, 9], moral: 4 } },
@@ -62,7 +62,7 @@ export const iles = [
   },
   {
     id: 'rocher-pale', nom: 'Le Rocher Pâle', estRefuge: false, decor: 'rocher',
-    description: 'Un piton de craie battu par le vent. On y trouve des coquillages et des algues.',
+    description: 'Un gros rocher blanc battu par le vent. On y trouve des coquillages et des algues.',
     texteArrivee: 'La craie laisse des traces blanches sur vos mains.',
     distance: 70, recolteMin: 4, recolteMax: 10, danger: 0,
     effetMeteo: 0.2, texteMeteo: 'Le vent du large vous pousse',
@@ -71,22 +71,22 @@ export const iles = [
   {
     id: 'serres-envahies', nom: 'Les Serres Envahies', estRefuge: false, decor: 'serres',
     description: 'D\'immenses serres brisées, à moitié sous l\'eau. Des légumes poussent encore en désordre.',
-    texteArrivee: 'Le verre pilé crisse sous vos pas.',
+    texteArrivee: 'Le verre cassé craque sous vos pas.',
     distance: 150, recolteMin: 9, recolteMax: 18, danger: 0,
     effetMeteo: 0, texteMeteo: 'Une brume tiède stagne sur les serres',
     evenements: [],
   },
   {
     id: 'phare-eteint', nom: 'Le Phare Éteint', estRefuge: false, decor: 'phare',
-    description: 'Une tour blanche seule sur son écueil. La lampe ne s\'allume plus, mais la réserve du gardien est peut-être là.',
-    texteArrivee: 'Vous grimpez l\'échelle de fer, mouillée d\'embruns.',
+    description: 'Une tour blanche seule sur son rocher. La lampe ne s\'allume plus, mais la réserve du gardien est peut-être là.',
+    texteArrivee: 'Vous grimpez l\'échelle de fer, mouillée par les vagues.',
     distance: 120, recolteMin: 4, recolteMax: 10, danger: 0,
     effetMeteo: 0.2, texteMeteo: 'Les courants du phare vous portent',
     evenements: [
       { id: 'reserve-gardien', titre: 'La réserve du gardien', ton: 'bon', poids: 2,
         description: 'Sous l\'escalier, une trousse de soins et des biscuits de mer.', effets: { medicaments: 1, vivres: 2 } },
       { id: 'lentille-laiton', titre: 'Une lentille de cuivre', ton: 'bon', poids: 1,
-        description: 'Vous emportez la lentille du phare. Elle pourra servir à témoigner du monde d\'avant.', effets: { artefacts: 1, moral: 3 } },
+        description: 'Vous emportez la lentille du phare. Elle pourra servir à se souvenir du monde d\'avant.', effets: { artefacts: 1, moral: 3 } },
     ],
   },
   {
@@ -99,7 +99,7 @@ export const iles = [
       { id: 'farine-seche', titre: 'De la farine sèche', ton: 'bon', poids: 2,
         description: 'Un coffre fermé a gardé la farine au sec.', effets: { vivres: [3, 5] } },
       { id: 'rats-moulin', titre: 'Des rats partout', ton: 'mauvais', poids: 1,
-        description: 'Ils ont rongé vos sacs pendant la halte.', effets: { vivres: -3 } },
+        description: 'Ils ont rongé vos sacs pendant l\'arrêt.', effets: { vivres: -3 } },
     ],
   },
   {
@@ -107,11 +107,11 @@ export const iles = [
     description: 'Trois arches de pierre sortent de l\'eau. Un train arrêté rouille tout en haut.',
     texteArrivee: 'Vous attachez le radeau au pied d\'une arche.',
     distance: 160, recolteMin: 9, recolteMax: 18, danger: 0.35,
-    effetMeteo: 0.1, texteMeteo: 'Le vent s\'engouffre sous les arches',
+    effetMeteo: 0.1, texteMeteo: 'Le vent souffle fort sous les arches',
     evenements: [
       { id: 'wagon-postal', titre: 'Le wagon de marchandises', ton: 'bon', poids: 2,
         description: 'Des caisses de conserves attendent encore leur gare.', effets: { vivres: [3, 6] } },
-      { id: 'pierre-tombe', titre: 'Une arche s\'effrite', ton: 'mauvais', poids: 1,
+      { id: 'pierre-tombe', titre: 'Une arche tombe en morceaux', ton: 'mauvais', poids: 1,
         description: 'Des pierres tombent sur votre équipe.', effets: { blesses: 1, moral: -3 } },
       { id: 'cheminot', titre: 'Le cheminot', ton: 'bon', poids: 1,
         description: 'La locomotive est habitée. Son locataire veut partir avec vous.', effets: { recrues: 1, moral: 2 } },
@@ -132,7 +132,7 @@ export const iles = [
   },
   {
     id: 'carriere-rouge', nom: 'La Carrière Rouge', estRefuge: false, decor: 'carriere',
-    description: 'Une ancienne carrière devenue lagon. Des baraques d\'ouvriers s\'accrochent aux gradins.',
+    description: 'Une ancienne carrière devenue un lac. Des baraques d\'ouvriers s\'accrochent aux gradins.',
     texteArrivee: 'La roche rouge renvoie la chaleur du jour.',
     distance: 180, recolteMin: 9, recolteMax: 18, danger: 0,
     effetMeteo: -0.1, texteMeteo: 'Les parois retiennent le vent',
@@ -173,8 +173,8 @@ export const iles = [
   },
   {
     id: 'observatoire', nom: 'L\'Observatoire', estRefuge: false, decor: 'observatoire',
-    description: 'Une coupole fendue au sommet d\'un mont. L\'air y est lourd et les couloirs sombres.',
-    texteArrivee: 'La coupole grince au-dessus de vous.',
+    description: 'Un toit rond fendu au sommet d\'un mont. L\'air y est lourd et les couloirs sombres.',
+    texteArrivee: 'Le toit grince au-dessus de vous.',
     distance: 230, recolteMin: 15, recolteMax: 26, danger: 0.5,
     effetMeteo: 0, texteMeteo: 'Les nuages accrochent le sommet',
     evenements: [

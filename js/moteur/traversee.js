@@ -94,7 +94,7 @@ function noyades(ctx) {
   const n = entier(ctx.rng, 1, 2);
   if (etat.equipage.length <= n) return;
   if (sansNoyade(etat, contenu)) {
-    ctx.ligne('Les Gens de mer tiennent tout le monde à bord.', 'bon');
+    ctx.ligne('Les Marins retiennent tout le monde à bord.', 'bon');
     return;
   }
   const marin = aTalent(etat, contenu, 'Marin') ? 1 : 0;
@@ -153,7 +153,7 @@ export function finirTraversee(ctx) {
 export function jourEnMer(ctx) {
   if (aTalent(ctx.etat, ctx.contenu, 'Pecheur')) {
     ctx.etat.vivres += REGLES.vivresPecheur;
-    ctx.ligne(`La pêche rapporte ${REGLES.vivresPecheur} vivres.`, 'bon');
+    ctx.ligne(`La pêche rapporte ${REGLES.vivresPecheur} rations.`, 'bon');
   }
   if (etape(ctx)) return arriver(ctx);
   if (chance(ctx.rng, REGLES.pApparition)) {

@@ -1,6 +1,7 @@
 /** Panneau par-dessus l'écran (journal, explications, équipage, savoirs). */
 import { el, bouton } from '../dom.js';
 import { icone } from './icones.js';
+import { exemple } from './atouts.js';
 
 /** Contenu du journal, jour le plus récent en premier. */
 export function journal(entrees) {
@@ -11,7 +12,7 @@ export function journal(entrees) {
     el('ul', { class: 'lignes' }, entrees.filter((e) => e.jour === j).map((e) => el('li', { class: e.type }, e.texte)))));
 }
 
-/** « Ce que ça veut dire » ; `bandeau` (en partie) ajoute les valeurs du moment. */
+/** « Comment jouer » ; `bandeau` (en partie) ajoute les valeurs du moment. */
 export function explications(regles, bandeau) {
   const actuel = {
     equipage: bandeau?.noms.length ? `Avec vous : ${bandeau.noms.join(', ')}.` : '',
@@ -33,30 +34,34 @@ export function itineraire(r) {
     `Étapes faites : ${r.faites} sur ${r.total}.`,
     r.restantes ? `Il reste ${n(r.restantes, 'étape')} ; la dernière est le refuge.` : 'Le refuge est atteint.',
     r.voyage ? `Jusqu'au refuge : environ ${n(r.voyage, 'jour')} de mer.` : null,
-    `Temps avant la submersion : ${n(r.jours, 'jour')}.`,
+    `Avant que l'eau recouvre tout : ${n(r.jours, 'jour')}.`,
   ].filter(Boolean).map((t) => el('li', {}, t)));
 }
 
-/** Fiche des forces et des tablées : ce que l'on vaut contre le boss, et ce qui manque. */
-export function fiche(boss, tablees) {
+/** Fiche des atouts et des groupes : ce que l'on vaut contre le boss, et ce qui manque. `revoir` rouvre ses règles. */
+export function fiche(boss, tablees, revoir) {
   const reste = boss ? boss.seuil - boss.total : 0;
   const forces = boss ? [
-    el('p', { class: 'fiche-total' }, `${boss.total} / ${boss.seuil} points possibles aujourd'hui.`),
-    boss.halte ? el('p', {}, `Dont ${boss.halte} obtenu${boss.halte > 1 ? 's' : ''} à la halte.`) : null,
+    el('p', { class: 'fiche-total' }, `Si vous y allez maintenant : ${boss.total} point${boss.total > 1 ? 's' : ''}. Il en faut ${boss.seuil}.`),
+    boss.halte ? el('p', {}, `Dont ${boss.halte} obtenu${boss.halte > 1 ? 's' : ''} sur la dernière île.`) : null,
     el('p', {}, boss.regle),
     boss.pistes.length ? el('p', {}, el('strong', {}, `Encore ${reste} point${reste > 1 ? 's' : ''} à trouver. Chaque piste compte seule : `),
       `${boss.pistes.join(' ; ou ')}.`) : null,
     el('ul', { class: 'forces' }, boss.forces.map((f) => el('li', { class: f.employee ? 'employee' : '' },
-      el('strong', {}, `${f.nom} : ${f.points} point${f.points > 1 ? 's' : ''}${f.employee ? ' (déjà employée)' : ''}`),
-      el('span', {}, `${f.valeur}${f.tablee ? ` · tablée +${f.tablee}` : ''}`),
-      el('span', { class: 'discret' }, [f.prochain === null ? (f.tablee < 2 ? 'palier maximal : seule la tablée ajoute' : 'au plus haut') : `point suivant à ${f.prochain}`, `prix : ${f.prix}`].join(' · '))))),
+      el('strong', {}, `${f.nom} : ${f.points} point${f.points > 1 ? 's' : ''}${f.employee ? ' (déjà utilisé)' : ''}`),
+      el('span', {}, `${f.valeur}${f.tablee ? ` · groupe +${f.tablee}` : ''}`),
+      el('span', { class: 'discret' }, [f.prochain === null ? (f.tablee < 2 ? 'maximum atteint : seul le groupe peut ajouter' : 'au plus haut') : `point suivant à ${f.prochain}`, `coût : ${f.prix}`].join(' · ')),
+      el('span', { class: 'discret' }, `1 / 2 / 3 / 4 points : ${f.paliers.join(' / ')}`)))),
+    exemple(boss.regles),
+    el('button', { type: 'button', class: 'lien', clic: revoir }, `Revoir les règles de ${boss.nom.replace(/^L/, 'l')}`),
   ] : [];
   return [
     ...forces,
-    el('h3', {}, 'Tablées : 3 à bord l\'allument, 4 la complètent'),
+    el('h3', {}, 'Groupes : bonus à 3, meilleur à 4'),
     el('ul', { class: 'forces' }, tablees.map((t) => el('li', {},
       el('strong', {}, `${t.nom} : ${t.n} à bord${t.niveau ? ` ${t.niveau === 2 ? '★★' : '★'}` : ''}`),
-      el('span', {}, `À 3 : ${t.effets[0]}. À 4 : ${t.effets[1]}.`),
+      // Le bonus contre le boss n'a de sens que tant qu'il reste un boss à affronter.
+      el('span', {}, `À 3 : ${t.effets[0]}. À 4 : ${t.effets[1]}.${boss ? ` ${boss.court} : +1 (4 : +2) si vous jouez ${t.atout}.` : ''}`),
       el('span', { class: 'discret' }, t.membres.map((m) => `${m.abord ? '✓ ' : ''}${m.nom}`).join(' · '))))),
   ];
 }

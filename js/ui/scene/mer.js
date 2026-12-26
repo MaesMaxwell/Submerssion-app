@@ -278,6 +278,8 @@ export function creerMer(racine, svg) {
     else racine.classList.add('vogue');
     for (const segment of segments) {
       if (segment.type === 'quitter') {
+        // À quai les toits montrent une tranche fixe : le défilement repart de là, sans recul.
+        if (pixel) V.defile = peintre.defileSur(V.defile, true);
         const d0 = V.defile;
         if (!immobile) await animer(450, (k) => { V.glisse = -W * 1.4 * k; V.defile = d0 + W * 0.3 * k; placer(); });
         s.decor = null; s.lieuId = null; V.glisse = 0; decor();
@@ -290,7 +292,8 @@ export function creerMer(racine, svg) {
         let chemin = Math.sign(a - de) * W * (0.25 + 0.7 * Math.abs(a - de));
         const d0 = V.defile;
         // En images, les toits ne s'arrêtent pas avec le clocher derrière la destination.
-        if (pixel) chemin = peintre.defileSur(d0 + chemin) - d0;
+        // À l'arrivée ils finissent directement sur la tranche du quai, au plus court.
+        if (pixel) chemin = (accoste ? peintre.defileSur(d0 + Math.min(chemin, W * 0.2), true) : peintre.defileSur(d0 + chemin)) - d0;
         if (!immobile) await animer(750, (k) => { s.q = melange(de, a, k); V.defile = d0 + chemin * k; placer(); });
         s.q = a; placer();
       } else if (segment.type === 'accoster') {

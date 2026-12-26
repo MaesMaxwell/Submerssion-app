@@ -17,6 +17,7 @@ const CHEMINS = {
   journal: 'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3',
   aide: 'M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2M12 18v.5',
   menu: 'M4 6h16M4 12h16M4 18h16',
+  choix: 'M12 21v-8M12 13L5 6M12 13l7-7M5 11V6h5M14 6h5v5',
   savoirs: 'M12 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 9v4M12 13a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
 };
 

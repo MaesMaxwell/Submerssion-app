@@ -38,8 +38,8 @@ function cloturer(ctx) {
       const ecart = moralEquipe(etat) - avant;
       // Les deux parts sont dites : le total peut monter malgré les réserves maigres.
       const repas = etat.nuit.repasMoral > 0 ? ` Le repas avait rendu +${etat.nuit.repasMoral}.` : '';
-      ctx.ligne(stock.moral > 0 ? `Réserves confortables : le moral monte (+${ecart}).`
-        : `Réserves maigres : le moral baisse (−${-ecart}).${repas}`, stock.moral > 0 ? 'bon' : 'mauvais');
+      ctx.ligne(stock.moral > 0 ? `Beaucoup de nourriture : le moral monte (+${ecart}).`
+        : `Peu de nourriture : le moral baisse (−${-ecart}).${repas}`, stock.moral > 0 ? 'bon' : 'mauvais');
     }
     gagnerXp(ctx, REGLES.xp.nuit);
   }
@@ -58,7 +58,7 @@ function manger(ctx) {
   const { etat, contenu } = ctx;
   const n = besoin(etat, contenu);
   etat.vivres -= n;
-  ctx.ligne(`Le repas du soir : ${n} vivre${n > 1 ? 's' : ''}.`);
+  ctx.ligne(`Le repas du soir : ${n} ration${n > 1 ? 's' : ''}.`);
   const avant = moralEquipe(etat);
   changerMoral(ctx, REGLES.moralRepas + moralRepasBonus(etat, contenu));
   etat.nuit.repasMoral = moralEquipe(etat) - avant; // redit avec le malus des réserves

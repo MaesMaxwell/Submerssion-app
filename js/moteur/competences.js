@@ -86,7 +86,7 @@ export function gagnerXp(ctx, n) {
   if (!profil.arbreOuvert && profil.xpTotal >= REGLES.xpOuverture) {
     profil.arbreOuvert = true;
     for (let i = 0; i < REGLES.decouvertesOuverture; i += 1) decouvrir(ctx);
-    ctx.ligne('Nouveaux savoirs à apprendre.', 'bon');
+    ctx.ligne('Nouveaux bonus à apprendre.', 'bon');
     ctx.nouveaute('savoirs');
   }
 }
@@ -97,14 +97,14 @@ export function recompenserIle(ctx) {
   gagnerXp(ctx, REGLES.xp.ile);
   if (ouvert) {
     const c = decouvrir(ctx);
-    if (c) ctx.ligne(`Savoir découvert : ${c.nom}.`, 'bon');
+    if (c) ctx.ligne(`Bonus découvert : ${c.nom}.`, 'bon');
   }
 }
 
 /** Raison pour laquelle un savoir ne peut pas monter, ou '' s'il le peut. */
 export function refusApprentissage(profil, competence) {
   const acquis = profil.competences[competence.id];
-  if (!profil.arbreOuvert || !acquis?.decouverte) return 'Savoir inconnu';
+  if (!profil.arbreOuvert || !acquis?.decouverte) return 'Bonus inconnu';
   if (acquis.niveau >= competence.niveauMax) return 'Maîtrisé';
   const manque = competence.seuils[acquis.niveau] - profil.xpDisponible;
   return manque > 0 ? `Il manque ${manque}` : '';

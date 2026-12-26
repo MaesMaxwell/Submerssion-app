@@ -23,14 +23,14 @@ export const risqueFouille = (etat) => REGLES.halte.accidents[faite(etat).fouill
 /** '' si l'on peut chercher des papiers, sinon la raison à montrer. */
 export function refusPayer(etat, contenu, boss) {
   if (!boss) return 'Aucun boss à préparer';
-  if (meilleurTotal(etat, contenu, boss) >= boss.seuil) return 'Le seuil est atteint';
+  if (meilleurTotal(etat, contenu, boss) >= boss.seuil) return 'Vous avez déjà assez de points';
   // Sans jour de reste, fouiller ne servirait à rien : c'est la seule raison à donner.
   if (etat.joursTotal - etat.jour + 1 < 2) return 'Plus de jour à perdre';
   if (etat.recurrence === 1) return 'Fouillez d\'abord l\'île';
-  if (faite(etat).fouilles >= REGLES.halte.couts.length) return 'Trois recherches, c\'est le maximum';
+  if (faite(etat).fouilles >= REGLES.halte.couts.length) return 'Trois achats, c\'est le maximum';
   // Le repas du soir compte : on ne peut pas s'affamer en payant.
   const n = coutFouille(etat) + besoin(etat, contenu);
-  return etat.vivres < n ? `Il faut ${n} vivres, repas compris` : '';
+  return etat.vivres < n ? `Il faut ${n} rations, repas compris` : '';
 }
 
 /** La part certaine d'une fouille payante : le prix et le point. */
@@ -54,13 +54,13 @@ export function payer(ctx) {
   const cout = coutFouille(etat);
   const risque = risqueFouille(etat);
   solderFouille(etat);
-  ctx.ligne(`Des papiers, contre ${cout} vivres : +1 point.`, 'bon');
+  ctx.ligne(`Des papiers, contre ${cout} rations : +1 point.`, 'bon');
   // Un blessé au plus, jamais un mort ; le point reste acquis.
   if (chance(ctx.rng, risque)) {
-    ctx.ligne('Un accident survient pendant la recherche.', 'mauvais');
+    ctx.ligne('Un accident survient pendant l\'achat des papiers.', 'mauvais');
     appliquerEffets(ctx, { blesses: 1 });
   }
-  return { type: 'rapport', titre: 'Chercher des papiers' };
+  return { type: 'rapport', titre: 'Acheter des papiers' };
 }
 
 /** Points rapportés par le départ de `id` : base, rang B ou plus, tablée allumée. */
@@ -74,8 +74,8 @@ export function gainDe(etat, contenu, id) {
 /** '' si le guichet peut encore embaucher, sinon la raison. */
 export function refusSacrifice(etat, contenu, boss) {
   if (!boss) return 'Aucun boss à préparer';
-  if (faite(etat).sacrifice) return 'Un seul poste par halte';
-  if (meilleurTotal(etat, contenu, boss) >= boss.seuil) return 'Le seuil est atteint';
+  if (faite(etat).sacrifice) return 'Une seule personne peut rester';
+  if (meilleurTotal(etat, contenu, boss) >= boss.seuil) return 'Vous avez déjà assez de points';
   if (etat.equipage.length < REGLES.halte.equipageMin) return `Il faut être ${REGLES.halte.equipageMin} à bord`;
   return etat.equipage.some((m) => !refusPersonne(m)) ? '' : 'Personne n\'est en état de partir';
 }
@@ -114,14 +114,14 @@ export function abandonner(ctx, id) {
   const points = partirAuGuichet(etat, contenu, id);
   // Avec l'enfant à bord, aucune plaisanterie.
   ctx.ligne(sobre ? boss.halte.sobre : boss.halte.apres, 'neutre');
-  ctx.ligne(`${nom} reste au guichet : +${points} points.`, 'bon');
+  ctx.ligne(`${nom} reste à la Douane : +${points} points.`, 'bon');
   return { type: 'halte' };
 }
 
 /** Les recours encore ouverts, pour les rappeler au bilan d'une défaite. */
 export function recoursOuverts(etat, contenu, boss) {
   return [
-    refusPayer(etat, contenu, boss) ? '' : 'chercher des papiers',
-    refusSacrifice(etat, contenu, boss) ? '' : 'laisser quelqu\'un au guichet',
+    refusPayer(etat, contenu, boss) ? '' : 'acheter des papiers',
+    refusSacrifice(etat, contenu, boss) ? '' : 'laisser quelqu\'un à la Douane',
   ].filter(Boolean);
 }
