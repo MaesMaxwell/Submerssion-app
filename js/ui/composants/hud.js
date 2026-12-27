@@ -18,12 +18,12 @@ export function jauges(b, ouvrir, prevu = {}, avant = null) {
       delta ? el('span', { class: 'prevu' }, signe(delta)) : null),
     el('small', {}, alerte ? `! ${legende}` : legende));
   };
-  const joursCourts = b.etats.jours === 'danger';
-  // Un seul libellé, accordé ; l'urgence se lit à la couleur et au « ! ».
+  // Sous le nombre, le libellé seul ; l'urgence se lit à la couleur et au « ! ».
   const jours = b.joursRestants > 1 ? 'jours restants' : 'jour restant';
   return [
-    jauge('jours', 'joursRestants', b.joursRestants, jours, joursCourts),
-    jauge('vivres', 'vivres', b.vivres, b.soirs ? `${b.soirs} repas` : 'plus de repas', b.etats.vivres === 'danger'),
+    jauge('jours', 'joursRestants', b.joursRestants, jours, b.etats.jours === 'danger'),
+    jauge('vivres', 'vivres', `${b.vivres}`, b.soirs ? `${b.soirs} soir${b.soirs > 1 ? 's' : ''}` : 'rien ce soir',
+      b.etats.vivres === 'danger'),
     jauge('equipage', 'equipage', b.equipage, b.inaptes ? `${b.inaptes} à soigner` : 'à bord', b.inaptes > 0),
     // Sans personne à bord, le moral n'existe plus.
     jauge('moral', 'moral', b.equipage ? b.moral : '—', b.equipage && b.etats.moral === 'danger' ? 'très bas' : 'moral',
@@ -31,27 +31,17 @@ export function jauges(b, ouvrir, prevu = {}, avant = null) {
   ];
 }
 
-/** Une pastille par étape ; la plus grosse est la tempête, le losange le refuge. */
+/** Une pastille par étape ; le losange est le refuge. */
 export function route(b) {
   return Array.from({ length: b.ilesTotal + 1 }, (_, i) => {
-    const classes = [i < b.iles ? 'fait' : i === b.iles ? 'ici' : '', i === b.etapeTempete ? 'orage' : ''];
-    return el('i', { class: classes.join(' ').trim() });
+    return el('i', { class: i < b.iles ? 'fait' : i === b.iles ? 'ici' : '' });
   });
 }
 
-/**
- * La pastille de la tempête (« Tempête dans 2 îles ») et les quatre fanions de groupe.
- * Tout se lit sans toucher ; un appui sur la pastille dit ce que chaque groupe y fera
- * (`ouvrir`), un appui sur un fanion le panneau de son groupe (`ouvrirGroupe(id)`).
- */
-export function reperes(vue, ouvrir, ouvrirGroupe) {
-  const o = vue.orage;
-  const pastille = o ? el('button', {
-    type: 'button', class: 'pastille', clic: ouvrir, 'aria-label': `Tempête ${o.quand}. Ce que fait chaque groupe.`,
-  }, el('small', {}, 'Tempête'), el('b', {}, o.quand)) : null;
-  const fanions = vue.tablees.map((t) => el('button', {
+/** Les quatre fanions de groupe : tout se lit sans toucher ; un appui ouvre le panneau du groupe (`ouvrirGroupe(id)`). */
+export function reperes(vue, ouvrirGroupe) {
+  return vue.tablees.map((t) => el('button', {
     type: 'button', class: `fanion niveau-${t.niveau}`, clic: () => ouvrirGroupe(t.id),
     'aria-label': `${t.nom} : ${t.n} à bord${t.niveau ? ', bonus actif' : ', aucun bonus'}.`,
-  }, el('small', {}, t.court), el('b', {}, t.niveau ? `${t.n} ${'★'.repeat(t.niveau)}` : `${t.n}`)));
-  return [pastille, ...fanions].filter(Boolean);
+  }, el('small', {}, t.court), el('b', {}, `${t.niveau}/3`)));
 }

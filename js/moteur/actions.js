@@ -61,7 +61,8 @@ export const ACTIONS = {
   },
   CHOISIR: (ctx, { choix }) => {
     resoudreDilemme(ctx, ctx.etat.ecran.id, choix);
-    return ctx.etat.equipage.length ? finirTraversee(ctx) : { type: 'rapport', titre: 'En mer' };
+    // Un choix de rencontre suit toujours « Aller voir » : la demi-journée est prise.
+    return ctx.etat.equipage.length ? finirTraversee(ctx, { arret: true }) : { type: 'rapport', titre: 'En mer' };
   },
   PASSER: (ctx) => finDesSoins(ctx),
   // Choix d'un candidat ; null : la file est vide, l'écran gardé de côté revient.

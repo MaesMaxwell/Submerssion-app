@@ -24,7 +24,7 @@ const GENRES = [
   [/^Réserves |^(Beaucoup|Peu) de nourriture/, 'Nourriture'],
   [/tombe malade|n'est plus malade/, 'Maladie'],
   [/se blesse|La blessure de/, 'Blessure'],
-  [/^Terre !/, 'Arrivée'],
+  [/^Terre !|^Traversée : /, 'Arrivée'],
   [/^La fouille rapporte/, 'Fouille'],
 ];
 
@@ -149,6 +149,18 @@ function conclusion(c, contenu) {
   return notes.some((x) => x.bon) ? p.mitige : p.mauvais;
 }
 
+/**
+ * Le repas, à part du total : « repas −3 » reste visible même quand des gains le couvrent.
+ * `repas` : rations mangées (0 : offert) ; `autres` : tout le reste (prises, pertes), par différence.
+ * null quand aucun repas n'a été servi pendant cette action.
+ */
+function repasDuSoir(avant, apres, lignes) {
+  const l = lignes.find((x) => x.texte.startsWith('Le repas du soir'));
+  if (!l) return null;
+  const repas = Number(/: (\d+) ration/.exec(l.texte)?.[1] ?? 0);
+  return { repas, autres: apres.vivres - avant.vivres + repas };
+}
+
 /** Résultat d'une action : de `avant` à `apres`, avec le récit `lignes`. */
 export function consequences(avant, apres, action, lignes, contenu, jalon) {
   const partis = avant.equipage.filter((m) => !apres.equipage.some((x) => x.id === m.id));
@@ -176,6 +188,8 @@ export function consequences(avant, apres, action, lignes, contenu, jalon) {
     c.causes.push({ genre: 'Santé', texte: `Le risque de maladie ${monte ? 'monte' : 'baisse'}.`, ton: monte ? 'mauvais' : 'bon' });
   }
   c.tablees = tablees(avant, apres, contenu);
+  const repas = repasDuSoir(avant, apres, lignes);
+  if (repas) Object.assign(c, repas);
   c.phrase = conclusion(c, contenu);
   return c;
 }

@@ -76,6 +76,8 @@ button#cap:empty { display: none; }
 
 /* Carte de résultat : tout est dit ; une longue nuit se fait défiler du doigt. */
 .carte.resultat, .carte.defile { touch-action: pan-y; }
+/* Un résultat court sans choix : rien à faire défiler, le geste vers le haut est à la carte. */
+.carte.haut.resultat:not(.defile) { touch-action: none; }
 .carte.defile .interieur > * { min-width: 0; }
 .carte.resultat .interieur, .carte.defile .interieur { overflow-y: auto; }
 /* Le bouton reste sous le pouce, même quand le bilan défile. */
@@ -111,10 +113,13 @@ button#cap:empty { display: none; }
 .bord { border-bottom-width: var(--p5); }
 .bord.seul { background: var(--encre); color: var(--clair); }
 .bord.seul .fx span { color: var(--clair-doux); }
+/* Carte sans choix : la flèche rappelle qu'on peut glisser vers le haut (décor, non lue). */
+.carte.en-bas .bord.seul .verbe::before { content: '\2191\00a0' / ''; }
 .bords.vise-g .bord.d, .bords.vise-d .bord.g { opacity: 0.35; }
 .tampon { position: absolute; top: var(--p18); max-width: 80%; padding: var(--p6) var(--p10); border: var(--p3) solid; border-radius: var(--p6); background: var(--carte); font: 400 var(--t20) / 1.1 var(--titre); opacity: 0; pointer-events: none; z-index: 2; }
 .tampon.vers-d { left: var(--p16); transform: rotate(-9deg); }
 .tampon.vers-g { right: var(--p16); transform: rotate(9deg); }
+.tampon.vers-haut { left: 50%; width: max-content; transform: translateX(-50%); }
 .tampon.oui { color: var(--oui); }
 .tampon.non { color: var(--non); }
 .tampon.gris { color: var(--encre); }
@@ -288,24 +293,19 @@ progress { width: 100%; }
 /* Carnet : les chiffres d'une option ne s'affichent qu'après l'avoir essayée. */
 .carte .carnet { font-size: var(--t13); font-style: italic; color: var(--encre-douce); margin: 0; }
 
-/* La tempête et les groupes : la pastille et les quatre fanions, sous la route. */
+/* Les groupes : les quatre fanions, sous la route. */
 #reperes { position: absolute; z-index: 4; left: var(--p8); right: var(--p8); top: calc(var(--haut-reperes) + var(--p48) + var(--p2) + env(safe-area-inset-top)); display: flex; gap: var(--p4); }
 .hors-jeu #reperes, #app.tirage-en-cours #reperes { visibility: hidden; }
-.pastille, .fanion { flex: 1; min-width: 0; min-height: var(--p44); padding: var(--p2); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; border: var(--p2) solid transparent; background: var(--fond-jauge); color: var(--clair); }
-.pastille { flex: 1.5; border-radius: var(--p18); border-color: var(--cire); }
-.pastille b { font: 400 var(--t12) / 1.05 var(--titre); }
-.pastille small, .fanion small { font-size: var(--t11); white-space: nowrap; }
+.fanion { flex: 1; min-width: 0; min-height: var(--p44); padding: var(--p2); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; border: var(--p2) solid transparent; background: var(--fond-jauge); color: var(--clair); }
+.fanion small { font-size: var(--t11); white-space: nowrap; }
 .fanion { border-radius: var(--p4) var(--p4) var(--p12) var(--p12); color: var(--clair-doux); }
 .fanion b { font-size: var(--t13); }
 .fanion.niveau-1, .fanion.niveau-2 { background: var(--cire); color: var(--encre); border-color: var(--encre); }
 .fanion.niveau-2 { border-color: var(--clair); }
-#route i.orage { width: var(--p18); height: var(--p18); background: var(--mal); }
-#route i.orage.ici { background: var(--cire); }
 
 /* « Qui monte ? » et le bilan. */
 .candidats { display: grid; grid-template-columns: 1fr 1fr; gap: var(--p6); margin: var(--p4) 0 0; }
 .candidat { display: flex; flex-direction: column; gap: var(--p2); min-width: 0; padding: var(--p4); border: var(--p2) solid var(--neutre); border-radius: var(--p10); line-height: 1.15; font-size: var(--t12); }
-.candidat.allume { border-color: var(--encre); background: var(--fete); }
 .candidat .art { height: var(--p88); border-radius: var(--p8); background: var(--fond-art); overflow: hidden; }
 .candidat .art svg { object-fit: contain; }
 .candidat strong { font-size: var(--t13); }

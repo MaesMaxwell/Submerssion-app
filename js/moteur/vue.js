@@ -5,15 +5,15 @@
 import { REGLES, ECRANS_FERMES } from './constantes.js';
 import { fiche, inaptes } from './equipage.js';
 import { moralEquipe } from './moral.js';
-import { ileParId, estimation } from './traversee.js';
-import { recolte } from './exploration.js';
-import { besoin, previsionSacrifices } from './famine.js';
+import { ileParId, estimation, voyage } from './traversee.js';
+import { recolte, detailRecolte, direAjouts } from './exploration.js';
+import { besoin, detailRepas, previsionSacrifices } from './famine.js';
 import { soinsUtiles } from './maladie.js';
 import { refusApprentissage } from './competences.js';
 import { dilemmeParId, indisponible, connue } from './dilemmes.js';
 import { comptes, niveauDe, tableeDe, poidsDe, NIVEAU_MAX } from './combos.js';
 import {
-  auBord, aVenir, issue, enClair, indisponibilite, problemeParId, reussis, NIVEAUX,
+  issue, enClair, indisponibilite, problemeParId, reussis, NIVEAUX,
 } from './tempete.js';
 import { fichesDesJauges } from './jauges.js';
 import { chefsPossibles, refusAttente, debloques } from './quai.js';
@@ -65,7 +65,7 @@ const ICONES = {
 const NEFASTES = ['blesses', 'malades', 'morts', 'risque'];
 /** À quoi sert chaque objet, rappelé à côté du gain. */
 const USAGES = {
-  outils: 'pour des fouilles plus riches', medicaments: 'pour soigner',
+  outils: `+${REGLES.rationsParOutil} rations à chaque fouille`, medicaments: 'pour soigner',
   armes: 'si vous mourez de faim (facultatif)', artefacts: 'pour gagner de l\'expérience à la fin',
 };
 
@@ -162,24 +162,8 @@ function variations(choix, chiffres) {
 
 const distanceMoyenne = (contenu) => contenu.iles.reduce((s, i) => s + i.distance, 0) / contenu.iles.length;
 
-/** Jours nécessaires pour finir le voyage, traversée en cours comprise. */
-function voyage(etat, contenu) {
-  let restantes = etat.ilesTotal - etat.ilesAtteintes;
-  if (restantes <= 0) return 0;
-  // La tempête ne prend qu'un jour et mène à une île : elle remplace une traversée.
-  let jourDeTempete = 0;
-  if (aVenir(etat) && etat.ilesAtteintes < REGLES.etapeTempete) {
-    if (restantes === 1) return 1;
-    restantes -= 1;
-    jourDeTempete = 1;
-  }
-  const prochaine = etat.destination ? etat.milesRestants : distanceMoyenne(contenu);
-  return jourDeTempete + estimation(etat, contenu, prochaine + distanceMoyenne(contenu) * (restantes - 1));
-}
-
-/** Jours de la prochaine traversée : la tempête n'en prend qu'un. */
-const traversee = (etat, contenu) => (auBord(etat) && etat.lieu === 'ile' ? 1
-  : estimation(etat, contenu, etat.destination ? etat.milesRestants : distanceMoyenne(contenu)));
+/** Jours estimés de la prochaine traversée. Rien ici ne dépend des évènements à venir : ils ne sont jamais annoncés. */
+const traversee = (etat, contenu) => estimation(etat, contenu, etat.destination ? etat.milesRestants : distanceMoyenne(contenu));
 
 const soirsDeVivres = (etat, contenu) => Math.floor(etat.vivres / besoin(etat, contenu));
 
@@ -191,11 +175,26 @@ const soirsDeVivres = (etat, contenu) => Math.floor(etat.vivres / besoin(etat, c
 const auQuai = (etat) => ['prologue', 'chef', 'quai'].includes(etat.ecran.type)
   || (etat.ecran.type === 'recrutement' && etat.enAttente[0]?.genre === 'quai');
 
-/** Jours de voyage à montrer : 0 (rien à afficher) au quai et en fin de partie. */
-const voyageAffiche = (etat, contenu) => (etat.fin || auQuai(etat) ? 0 : voyage(etat, contenu));
+/** Avec moins de monde, une durée ne veut rien dire : on n'en affiche aucune. */
+const EQUIPAGE_ESTIMABLE = 3;
+const estimable = (etat) => !etat.fin && etat.equipage.length >= EQUIPAGE_ESTIMABLE
+  && !['prologue', 'chef'].includes(etat.ecran.type);
+
+/** Jours de voyage à montrer : 0 (rien à afficher) à 1 ou 2 à bord et en fin de partie. */
+const voyageAffiche = (etat, contenu) => (estimable(etat) ? voyage(etat, contenu) : 0);
+
+/**
+ * La distance à parcourir en mots : le nombre de jours ne s'affiche pas sans le demander (panneau « Direction »).
+ * Seuils en miles : les destinations vont de 70 à 230.
+ */
+const eloignement = (miles) => (miles <= 110 ? 'tout près' : miles <= 180 ? 'loin' : 'très loin');
+
+/** Couleur des jours : les jours restants seuls, sans la route. */
+const JOURS_JUSTE = 6;
+const JOURS_DANGER = 3;
 
 function etats(etat, contenu) {
-  const marge = Math.max(0, etat.joursTotal - etat.jour + 1) - voyage(etat, contenu);
+  const restants = Math.max(0, etat.joursTotal - etat.jour + 1);
   const soirs = soirsDeVivres(etat, contenu);
   const moral = moralEquipe(etat);
   const niveau = (ok, juste) => (ok ? 'ok' : juste ? 'juste' : 'danger');
@@ -206,70 +205,59 @@ function etats(etat, contenu) {
     const reste = soirs - traversee(etat, contenu);
     vivres = niveau(reste >= 1, reste === 0);
   }
-  // « Marge » seulement avec une vraie réserve : une fouille par île restante,
-  // plus deux jours pour la météo et les rencontres (4 jours au minimum).
-  const reserve = Math.max(4, etat.ilesTotal - etat.ilesAtteintes + 2);
-  return { jours: auQuai(etat) ? 'ok' : niveau(marge >= reserve, marge >= 0), vivres, moral: niveau(moral >= 45, moral >= 30) };
+  const jours = restants <= JOURS_DANGER ? 'danger' : restants <= JOURS_JUSTE ? 'juste' : 'ok';
+  return { jours, vivres, moral: niveau(moral >= 45, moral >= 30) };
 }
 
-function phraseJours(etat, contenu, niveau) {
+function phraseJours(etat, niveau) {
   const restants = Math.max(0, etat.joursTotal - etat.jour + 1);
   // Partie finie : plus de conseil sur le temps restant.
   if (etat.fin) return etat.fin.victoire ? 'Refuge atteint' : 'La traversée est terminée';
-  if (niveau === 'danger') return `${pluriel(restants, 'jour')} : il en faut environ ${voyage(etat, contenu)}`;
-  const suite = niveau === 'juste' ? ' : ne traînez pas' : '';
+  const suite = niveau === 'ok' ? '' : ' : ne traînez pas';
   return `La mer recouvre tout dans ${pluriel(restants, 'jour')}${suite}`;
 }
 
-/** « Vous n'arriverez pas » : moins de soirs de repas que de jours jusqu'à la prochaine île. */
+/** Moins de soirs de repas que de jours estimés jusqu'à la prochaine île : dit sans donner la durée. */
 function alerteVivres(etat, contenu) {
   if (etat.fin || !etat.equipage.length || !['rapport', 'arrivee', 'bilanNuit', 'butin'].includes(etat.ecran.type)) return '';
-  // Sur la dernière île avant la tempête, aucun repas n'est pris en route.
-  if (etat.lieu === 'ile' && auBord(etat)) return '';
   const soirs = soirsDeVivres(etat, contenu);
   const jours = traversee(etat, contenu);
-  return soirs < jours ? phraseDisette(soirs, jours) : '';
+  return soirs < jours ? phraseDisette(soirs) : '';
 }
 
-const phraseDisette = (soirs, jours) => `⚠ Avec ces rations, vous n'arriverez pas : ${pluriel(soirs, 'soir')} de repas pour environ ${pluriel(jours, 'jour')} de mer.`;
+const phraseDisette = (soirs) => (soirs ? `⚠ À manger pour ${pluriel(soirs, 'soir')}.` : '⚠ Rien à manger pour ce soir.');
 
 // --- Écrans ---
 
 function planification(etat, contenu) {
   const ile = ileParId(contenu, etat.ileActuelle);
   const cible = ileParId(contenu, etat.destination);
-  const orage = auBord(etat);
   const jours = traversee(etat, contenu);
   const soirs = soirsDeVivres(etat, contenu);
   const [min, max] = [ile.recolteMin, ile.recolteMax].map((t) => recolte(etat, contenu, t));
+  const ajouts = direAjouts(detailRecolte(etat, contenu, ile.recolteMin));
   const n = besoin(etat, contenu);
   const e = etats(etat, contenu);
   // Les deux bandeaux sont rédigés ensemble : ils ne doivent jamais se contredire.
-  const total = voyage(etat, contenu);
-  const marge = Math.max(0, etat.joursTotal - etat.jour + 1) - total;
   const fouilleUtile = (min + max) / 2 > n;
-  const peutFouiller = fouilleUtile && marge >= 1;
-  const traversee1 = `traversée : environ ${pluriel(jours, 'jour')}`;
+  const peutFouiller = fouilleUtile && e.jours !== 'danger';
 
-  let nourriture = `Assez pour partir (${traversee1}).`;
+  let nourriture = 'Assez pour partir.';
   if (e.vivres === 'ok' && soirs >= 2 * jours) nourriture = 'Largement assez. Vous pouvez prendre la mer.';
   if (e.vivres === 'juste') {
     nourriture = 'Tout juste assez pour partir.';
-    if (fouilleUtile && marge >= 4) nourriture += ' Une fouille serait plus sûre.';
+    if (fouilleUtile && e.jours === 'ok') nourriture += ' Une fouille serait plus sûre.';
   }
   if (e.vivres === 'danger') {
     // La fouille n'est conseillée que si elle rapporte plus que le repas et s'il reste du temps.
     let conseil = 'Fouillez avant de partir.';
     if (!peutFouiller) conseil = fouilleUtile ? 'Partez quand même.' : 'Fouiller ne suffira pas : partez.';
-    nourriture = `${phraseDisette(soirs, jours)} ${conseil}`;
+    nourriture = `${phraseDisette(soirs)} ${conseil}`;
   }
   let temps = 'Vous avez de la marge.';
-  if (e.jours === 'juste') {
-    // Le verdict chiffre le voyage face au temps restant, sans compter les aléas.
-    temps = `C'est juste : environ ${pluriel(total, 'jour')} de voyage, ${pluriel(total + marge, 'jour')} avant que l'eau recouvre tout.`;
-    if (e.vivres === 'danger' && peutFouiller) temps += ' Une seule fouille, puis partez.';
-  }
-  if (e.jours === 'danger') temps = 'Vous êtes en retard : partez vite.';
+  if (e.jours === 'juste') temps = e.vivres === 'danger' && peutFouiller
+    ? 'C\'est juste : une seule fouille, puis partez.' : 'C\'est juste : ne traînez pas.';
+  if (e.jours === 'danger') temps = 'Il reste très peu de jours : partez vite.';
 
   const libelleRecolte = ile.recolteMax >= 22 ? 'Récolte riche'
     : ile.recolteMax <= 12 ? 'Récolte pauvre' : 'Récolte moyenne';
@@ -290,43 +278,38 @@ function planification(etat, contenu) {
     actions: [
       action({ type: 'EXPLORER' }, 'Fouiller l\'île', {
         court: 'Fouiller', duree: '1 jour', prevu: { jours: -1 },
-        sur: [effet('vivres', min === max ? `+${min} rations` : `+${min} à ${max} rations`, 'bon')],
+        sur: [effet('vivres', min === max ? `+${min} rations` : `+${min} à ${max} rations`, 'bon'),
+          ...(ajouts ? [effet('objet', ajouts)] : [])],
         risques: ile.danger > 0 ? [{ chance: chances(ile.danger), effets: [effet('blesse', 'accident', 'mauvais')] }] : [],
       }),
-      action({ type: 'TRAVERSER' }, 'Prendre la mer', orage ? {
-        prevu: { jours: -1 }, duree: '1 jour', sur: [effet('attention', 'la grande tempête', 'mauvais')],
-      } : {
-        prevu: { jours: -jours, vivres: -Math.min(etat.vivres, n * jours) },
-        duree: `environ ${pluriel(jours, 'jour')}`,
-        sur: [
-          effet('vivres', `environ −${pluriel(n * jours, 'ration')} en tout, soit ${n} par soir`, 'mauvais'),
-          effet('refuge', `1 étape, jusqu'${vers(cible.nom)}`, 'bon'),
-        ],
-        risques: [{ chance: '', effets: [effet('', risqueDeMer(etat) ? 'noyade si tempête' : 'météo et rencontres')] }],
+      // Ni jours ni rations de la traversée, pas même pendant le glisser : la distance en mots seulement.
+      action({ type: 'TRAVERSER' }, 'Prendre la mer', {
+        duree: eloignement(etat.destination ? etat.milesRestants : cible.distance),
+        sur: [effet('refuge', `1 étape, jusqu'${vers(cible.nom)}`, 'bon')],
+        risques: [{ chance: '', effets: [effet('', 'météo et rencontres')] }],
       }),
     ],
-    rappel: orage ? rappelTempete(etat, contenu) : [],
   };
-}
-
-/** Sur la dernière île avant la tempête : les groupes à bord, et ceux qui manquent. */
-function rappelTempete(etat, contenu) {
-  const n = comptes(etat, contenu);
-  const noms = (present) => contenu.tablees.filter((t) => (n[t.id] > 0) === present).map((t) => t.nom).join(', ');
-  return [`La tempête arrive après cette île. À bord : ${noms(true) || 'personne'}.`,
-    noms(false) ? `Personne en ${noms(false)}.` : ''].filter(Boolean);
 }
 
 const nomsDe = (etat, contenu, filtre) => etat.equipage.filter(filtre).map((m) => fiche(contenu, m.id).nom);
 /** Des noms plutôt que des adjectifs : aucun accord à deviner. */
 const etatDe = (m) => (m.estMalade && m.estBlesse ? 'Maladie et blessure' : m.estMalade ? 'Maladie' : m.estBlesse ? 'Blessure' : 'En forme');
 
-/** Annonce du repas : le prélèvement exact, ou la disette dite comme telle. */
+/** Le calcul du repas, écrit : « 7 à bord, Cuisine −2 : 5 rations ce soir. » */
+function calculRepas(etat, contenu) {
+  const d = detailRepas(etat, contenu);
+  const termes = [`${d.aBord} à bord`,
+    d.cuisine ? `Cuisine −${d.cuisine}` : '',
+    d.bonus ? `bonus ${signe(-d.bonus)}` : ''].filter(Boolean).join(', ');
+  return `${termes} : ${pluriel(d.total, 'ration')} ce soir${d.plancher ? ' (au moins 1)' : ''}.`;
+}
+
+/** Annonce du repas avant la nuit : le calcul, ou le repas offert ; la disette est dite comme telle. */
 function annonceRepas(etat, contenu) {
-  const n = besoin(etat, contenu);
-  if (etat.repasOffert) return 'Repas du soir : offert par le chef';
-  return etat.vivres >= n ? `Repas du soir : −${pluriel(n, 'ration')}`
-    : `Repas du soir : il faut ${pluriel(n, 'ration')}, vous en avez ${etat.vivres}`;
+  if (etat.repasOffert) return 'Repas du soir : offert par le chef.';
+  const manque = etat.vivres < besoin(etat, contenu) ? ` Vous en avez ${etat.vivres}.` : '';
+  return `${calculRepas(etat, contenu)}${manque}`;
 }
 
 /** Ceux à soigner, et le chemin pour le faire (ou quoi attendre sans médicament). */
@@ -362,10 +345,6 @@ function soins(etat, contenu) {
     actions: [action({ type: 'PASSER' }, libelle, { note: annonceRepas(etat, contenu), secondaire: enAttente })],
   };
 }
-
-/** Ce que la suite de la journée peut coûter, quel que soit le choix (météo : traversee.js). */
-const risqueDeMer = (etat) => (etat.equipage.length > 1
-  ? '⚠ Ensuite la route reprend : une tempête peut noyer 1 ou 2 personnes.' : '');
 
 /** Deux choix de même poids, sans conseil ni mise en scène. */
 function corps(etat, contenu) {
@@ -410,7 +389,6 @@ function sacrifices(etat, contenu) {
 function particularites(f, t) {
   return [
     f.maladie >= 0.15 ? 'souvent malade' : f.maladie <= 0.05 ? 'rarement malade' : '',
-    f.noyade >= 0.12 ? 'se noie plus facilement' : f.noyade <= 0.05 ? 'bon nageur' : '',
     f.accident >= 0.1 ? 'sujet aux accidents' : f.accident <= 0.03 ? 'rarement accidenté' : '',
     f.age === 'vieux' || f.age === 'enfant' ? `${f.age === 'vieux' ? 'âge avancé' : 'enfant'} : plus exposé au danger` : '',
     ['A', 'S', 'SS'].includes(f.rang) ? 'expérimenté : moins exposé au danger' : '',
@@ -450,6 +428,7 @@ function equipe(etat, contenu) {
       motRecrue: contenu.textes.motsRecrues?.[m.id] ?? '',
       talent: tableeDe(contenu, m.id)?.nom ?? '',
       talentEffet: talentDe(etat, contenu, m.id),
+      plus: plusDe(contenu, m.id)?.texte ?? '',
       tablee: tableeDe(contenu, m.id)?.nom ?? '',
       particularites: particularites(f, m.traits),
       etat: etatDe(m),
@@ -555,26 +534,12 @@ function butin(etat, contenu) {
   };
 }
 
-/** Ce que le haut de l'écran dit de la tempête ; null une fois passée (ou partie finie). */
-function vueOrage(etat, contenu) {
-  if (!aVenir(etat) || etat.fin || etat.ecran.type === 'tempete') return null;
-  const iles = Math.max(0, REGLES.etapeTempete - 1 - etat.ilesAtteintes);
-  return {
-    quand: iles ? `dans ${pluriel(iles, 'île')}` : 'après cette île',
-    groupes: contenu.tablees.map((t) => ({
-      nom: t.nom, phrase: t.tempete,
-      aBord: etat.equipage.filter((m) => t.membres.includes(m.id)).map((m) => fiche(contenu, m.id).nom),
-    })),
-  };
-}
-
 /** Les quatre fanions : combien à bord, et la force du bonus. */
 const vueTablees = (etat, contenu) => {
   const n = comptes(etat, contenu);
   const connus = new Set([...debloques(etat.profil, contenu), ...etat.equipage.map((m) => m.id)]);
   return contenu.tablees.map((t) => ({
     id: t.id, nom: t.nom, court: t.court, n: n[t.id], niveau: niveauDe(n[t.id]), effets: [...t.effets],
-    tempete: t.tempete,
     // Un personnage pas encore débloqué n'est nommé nulle part.
     membres: t.membres.filter((id) => connus.has(id)).map((id) => ({ nom: fiche(contenu, id).nom, abord: etat.equipage.some((m) => m.id === id) })),
   }));
@@ -589,12 +554,10 @@ function tableeAvecLui(etat, contenu, id) {
   return {
     id: t.id, nom: t.nom, avant: n, apres: n + poids, allume, nouveau: n === 0, plus: plusDe(contenu, id)?.texte ?? '',
     effet: n >= NIVEAU_MAX ? 'Bonus au maximum.' : t.effets[niveauDe(n + poids) - 1],
-    effetAvant: n > 0 && n < NIVEAU_MAX ? t.effets[niveauDe(n) - 1] : '',
-    tempete: t.tempete,
   };
 }
 
-/** « Qui monte ? » : un candidat par côté, avec ce que son groupe apporte. */
+/** « Qui monte ? » : un candidat par côté. L'écran ne montre que son portrait, son nom et son groupe. */
 function recrutement(etat, contenu) {
   const candidats = etat.ecran.candidats.map((id) => ({
     id, nom: fiche(contenu, id).nom, tablee: tableeAvecLui(etat, contenu, id),
@@ -620,6 +583,10 @@ function choixDuChef(etat, contenu) {
       // Bloqué : ni nom ni groupe, seulement la condition et l'avancée.
       if (rares.has(id) && !possibles.has(id)) {
         const d = contenu.deblocages.find((x) => x.id === id);
+        // Une condition qui nomme la tempête reste secrète tant qu'aucune n'a été vécue : rien ne l'annonce.
+        if (/tempete/i.test(d.mesure) && !etat.profil.mesures?.tempetesAtteintes) {
+          return { id, secret: true, nom: '???', bloque: 'Condition secrète.' };
+        }
         const fait = Math.min(d.valeur, valeurDe(etat.profil, d.mesure));
         return { id, secret: true, nom: '???', bloque: d.avancee ? `${d.texte} ${fait} sur ${d.valeur}.` : d.texte };
       }
@@ -631,7 +598,7 @@ function choixDuChef(etat, contenu) {
     });
   return {
     titre: 'Choisissez votre chef',
-    textes: ['Son bonus dure toute la partie, même s\'il meurt.'],
+    textes: ['Son bonus vaut tant qu\'il est à bord. S\'il meurt, il est perdu.'],
     cases,
     actions: cases.filter((c) => !c.bloque).map((c) => action({ type: 'CHEF', id: c.id }, `Choisir ${c.nom}`)),
   };
@@ -648,14 +615,12 @@ function quai(etat, contenu) {
     titre: 'Au quai',
     textes: [
       etat.quai.jours && etat.quai.repas ? `1 jour passe. Repas du soir : −${pluriel(etat.quai.repas, 'ration')}.` : '',
-      'Grande tempête à mi-chemin : 4 problèmes, pour au moins 3 groupes différents.',
     ].filter(Boolean),
     quai: {
       etat: `À bord ${n} · Rations ${etat.vivres} · Jours ${restants}`,
       reserve: `Rations pour ${pluriel(soirs, 'soir')}.`,
-      // Pas d'estimation de trajet : on dit ce que change une personne de plus, dans les deux sens.
-      attente: n === 1 ? 'Seul, le radeau avance à peine. Du monde en plus le fait aller plus vite.'
-        : 'Plus de monde : radeau plus rapide, mais plus de repas à servir.',
+      attente: n === 1 ? 'Seul, le radeau avance à peine. Vous risquez fort d\'arriver trop tard.'
+        : 'Plus de monde : radeau plus rapide, mais plus de rations mangées chaque soir.',
       seul: n === 1,
     },
     art: `quai:${Math.min(3, etat.quai.jours)}`,
@@ -817,12 +782,11 @@ function contenuEcran(etat, contenu) {
         art: `loin:${rang % 6}`,
         surtitre: `Jour ${etat.jour} · en mer`,
         titre,
-        mer: risqueDeMer(etat),
         textes: [phrase],
         replique: mouette(contenu, 'apparition', decalage(etat) + etat.compteurs.apparitions),
         actions: [
-          action({ type: 'APPROCHER' }, 'Aller voir', { note: 'Souvent des rations ou des compagnons à gagner. Parfois un risque. Vous verrez avant de choisir.' }),
-          action({ type: 'IGNORER' }, 'Garder le cap', { note: 'Rien ne change.' }),
+          action({ type: 'APPROCHER' }, 'Aller voir', { note: 'Coûte une demi-journée. Souvent des rations ou des compagnons à gagner. Parfois un risque. Vous verrez avant de choisir.' }),
+          action({ type: 'IGNORER' }, 'Garder le cap', { note: 'La route continue.' }),
         ],
       };
     }
@@ -832,7 +796,6 @@ function contenuEcran(etat, contenu) {
       return {
         surtitre: 'En mer · une décision',
         titre: d.titre,
-        mer: risqueDeMer(etat),
         textes: [d.description],
         replique: d.replique ?? '',
         art: d.id,
@@ -844,11 +807,10 @@ function contenuEcran(etat, contenu) {
     }
     case 'rapport': {
       const enMer = etat.lieu === 'mer';
-      const cible = enMer && etat.destination ? ileParId(contenu, etat.destination) : null;
       return {
         surtitre: `Jour ${etat.jour} · soir`,
         titre: enMer ? 'Le soir en mer' : 'La fouille est finie',
-        textes: cible ? [`Encore environ ${pluriel(estimation(etat, contenu, etat.milesRestants), 'jour')} jusqu'${vers(cible.nom)}.`] : [],
+        textes: [],
         ...resultats(etat, contenu),
         actions: [action({ type: 'CONTINUER' }, 'Passer la nuit', { note: repas })],
       };
@@ -858,7 +820,9 @@ function contenuEcran(etat, contenu) {
       return {
         surtitre: `Jour ${etat.jour} · soir`,
         titre: 'Terre !',
-        textes: [`${ile.nom}. ${ile.texteArrivee}`],
+        // La durée du trajet d'abord : c'est elle qui explique où sont passés les jours.
+        textes: [(ecran.lignes ?? []).find((l) => l.texte.startsWith('Traversée : '))?.texte, `${ile.nom}. ${ile.texteArrivee}`]
+          .filter(Boolean),
         ...resultats(etat, contenu),
         actions: [action({ type: 'CONTINUER' }, 'Monter le camp', { note: repas })],
       };
@@ -902,8 +866,7 @@ export function construireVue(etat, contenu) {
       jour: etat.jour,
       joursTotal: etat.joursTotal,
       joursRestants: Math.max(0, etat.joursTotal - etat.jour + 1),
-      phraseJours: phraseJours(etat, contenu, e.jours),
-      etapeTempete: aVenir(etat) ? REGLES.etapeTempete : -1,
+      phraseJours: phraseJours(etat, e.jours),
       iles: etat.ilesAtteintes,
       ilesTotal: etat.ilesTotal,
       progresEtape: etat.lieu === 'mer' && destination
@@ -927,7 +890,6 @@ export function construireVue(etat, contenu) {
       voyage: voyageAffiche(etat, contenu),
       jours: Math.max(0, etat.joursTotal - etat.jour + 1),
     },
-    orage: vueOrage(etat, contenu),
     jauges: fichesDesJauges(etat, contenu, { voyage: voyageAffiche(etat, contenu), libelleMoral: libelleMoral(moral) }),
     tablees: vueTablees(etat, contenu),
     lieu: etat.lieu,

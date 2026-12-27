@@ -10,6 +10,9 @@ export function moralEquipe(etat) {
   return Math.round(etat.equipage.reduce((s, m) => s + m.moral, 0) / etat.equipage.length);
 }
 
+/** Ce que le moral ajoute (ou retire) à la vitesse : 0,1 = 10 % plus rapide. Lu par la vitesse et l'écran. */
+export const vitesseDuMoral = (moral) => (moral - 50) / 200;
+
 /** Change le moral d'une personne. */
 export function changerMoralDe(membre, d) {
   membre.moral = borner(membre.moral + d);

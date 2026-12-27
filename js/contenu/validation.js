@@ -167,7 +167,6 @@ function verifierTablees(tablees, equipiers, erreurs) {
     if (!estObjet(t)) { s('invalide'); continue; }
     textesRequis(t, ['id', 'nom', 'court', 'de'], s);
     if (!Array.isArray(t.effets) || t.effets.length !== 3 || !t.effets.every(estTexte)) s('trois effets attendus');
-    if (!estTexte(t.tempete)) s('champ « tempete » manquant');
     if (!Array.isArray(t.membres) || t.membres.length < 4) s('au moins quatre membres');
     else places.push(...t.membres);
   }

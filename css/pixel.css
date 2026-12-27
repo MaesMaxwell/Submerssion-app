@@ -70,8 +70,6 @@
 .px-ui button.jauge { border-width: var(--p3) 0; }
 .px-ui .equipe .jauge { border: var(--p1) solid var(--encre); border-image: none; background: var(--carte-claire); }
 .px-ui .jauge.alerte { outline: var(--p2) solid var(--mal-clair); }
-.px-ui .pastille.court { outline: var(--p2) solid var(--mal-clair); }
-.px-ui .pastille.pret { outline: var(--p2) solid var(--bon-clair); }
 .px-ui .page h1:first-of-type.titre-jeu { min-height: calc(32 * var(--p-titre)); background: var(--ui-titre) center / calc(156 * var(--p-titre)) calc(32 * var(--p-titre)) no-repeat; color: transparent; image-rendering: pixelated; }
 /* Écrans de 320 : « ! jours restants » passe sur deux lignes au lieu d'être rogné. */
 @media (max-width: 340px) {

@@ -10,8 +10,8 @@ const confiner = (action) => (evenement) => {
   }
 };
 
-/** Pose un écouteur confiné sur un élément (ou un événement autre que le clic). */
-export const surEvenement = (noeud, type, action) => noeud.addEventListener(type, confiner(action));
+/** Pose un écouteur confiné sur un élément ; `options` : celles de `addEventListener` (passive, capture). */
+export const surEvenement = (noeud, type, action, options) => noeud.addEventListener(type, confiner(action), options);
 
 /** Crée un élément ; `attrs.clic` pose un écouteur, les autres clés sont des attributs. */
 export function el(balise, attrs = {}, ...enfants) {

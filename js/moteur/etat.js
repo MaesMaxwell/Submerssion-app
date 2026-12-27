@@ -13,13 +13,15 @@ export function nouvelEtat(graine, profil, contenu) {
     version: 2, graine, hasard: graine | 0,
     jour: 1, joursTotal: reglage.jours,
     ilesAtteintes: 0, ilesTotal: REGLES.iles,
+    // Traversée en cours : { jourDepart, prevu, gros, vent } (traversee.js), sinon null.
+    trajet: null,
     lieu: 'ile', ileActuelle: null, destination: null, milesRestants: 0, recurrence: 1,
     vivres: reglage.vivres,
     risque: reglage.risque, risqueMax: reglage.risque * REGLES.facteurRisqueMax,
     risqueCannibalisme: REGLES.risqueCannibalisme,
     inventaire: { medicaments: reglage.medicaments, outils: reglage.outils, armes: 0, artefacts: 0 },
     equipage: [], pioche: [],
-    chef: null, // choisi à l'écran « chef » ; son bonus reste même après sa mort
+    chef: null, // choisi à l'écran « chef » ; son bonus est perdu s'il meurt (bonus.js)
     // Le quai (quai.js) : jours attendus, repas en suspens, refusés du jour.
     quai: { jours: 0, repasDu: false, total: 0, repas: 0, refuses: [], relance: false },
     enAttente: [], // choix dus après l'action en cours (recrutement.js)

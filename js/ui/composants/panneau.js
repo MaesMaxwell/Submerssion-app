@@ -33,28 +33,19 @@ export function ficheJauge(f) {
     el('p', { class: 'discret' }, 'Toutes les règles : menu « … », puis « Aide ».')];
 }
 
-/** Étoiles d'un groupe : une par niveau de bonus. */
-const etoiles = (niveau) => (niveau ? ` ${'★'.repeat(niveau)}` : '');
+/** Force du bonus d'un groupe, sur 3 : au-delà de 3 personnes, rien de plus. */
+const force = (niveau) => `Bonus ${niveau}/3${niveau === 3 ? ' (maximum)' : ''}`;
 /** Les trois niveaux d'un groupe, celui en cours en gras. */
 const niveaux = (t) => t.effets.map((e, i) => el(i + 1 === t.niveau ? 'b' : 'span', {}, `À ${i + 1} : ${e} `));
 
 /** Panneau d'un groupe (`t` vient de vue.tablees) ; `tout()` ouvre la liste de tous les groupes. */
 export function ficheGroupe(t, tout) {
-  return [el('p', { class: 'fiche-total' }, `${t.n} à bord${etoiles(t.niveau)}.`),
+  return [el('p', { class: 'fiche-total' }, `${t.n} à bord. ${force(t.niveau)}.`),
     el('ul', { class: 'lignes' },
-      t.effets.map((e, i) => el('li', {}, `À ${i + 1} : ${e}`)),
-      el('li', {}, `Dans la tempête : ${t.tempete}`)),
+      t.effets.map((e, i) => el('li', {}, `À ${i + 1} : ${e}`))),
     el('h3', {}, 'Qui en fait partie'),
     el('ul', { class: 'lignes' }, t.membres.map((m) => el('li', {}, m.abord ? `${m.nom} (à bord)` : m.nom))),
     el('button', { type: 'button', class: 'lien', clic: tout }, 'Voir tous les groupes')];
-}
-
-/** La grande tempête : ce que chaque groupe saura y faire et qui est à bord. Aucun problème n'est révélé. */
-export function ficheTempete(orage) {
-  return [el('p', { class: 'fiche-total' }, '4 problèmes vous attendent. Vous les verrez le moment venu.'),
-    el('ul', { class: 'forces' }, orage.groupes.map((g) => el('li', {},
-      el('strong', {}, `${g.nom} : ${g.phrase}`),
-      el('span', { class: 'discret' }, g.aBord.length ? `À bord : ${g.aBord.join(', ')}.` : 'Personne à bord.'))))];
 }
 
 /** La route : où l'on va, ce qu'il reste à faire et le temps dont on dispose. */
@@ -70,12 +61,11 @@ export function itineraire(r) {
   ].filter(Boolean).map((t) => el('li', {}, t)));
 }
 
-/** Tous les groupes : bonus de chaque niveau, rôle dans la tempête et membres. */
+/** Tous les groupes : bonus de chaque niveau et membres. */
 export function fiche(tablees) {
   return el('ul', { class: 'forces' }, tablees.map((t) => el('li', {},
-    el('strong', {}, `${t.nom} : ${t.n} à bord${etoiles(t.niveau)}`),
+    el('strong', {}, `${t.nom} : ${t.n} à bord. ${force(t.niveau)}`),
     el('span', {}, niveaux(t)),
-    el('span', {}, `Tempête : ${t.tempete}`),
     el('span', { class: 'discret' }, t.membres.map((m) => `${m.abord ? '✓ ' : ''}${m.nom}`).join(' · ')))));
 }
 

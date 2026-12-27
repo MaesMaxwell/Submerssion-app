@@ -11,6 +11,7 @@ const VERROU_MS = 450; // un double appui ne joue pas deux cartes
 const SEUIL = 95; // distance qui valide
 const SEUIL_VIF = 45; // distance minimale d'un geste rapide
 const VITESSE = 0.55; // px par ms
+const SEUIL_HAUT = 80; // glisser vers le haut
 const ART_MIN = 40;
 const ART_PART = 0.6; // part d'une image en pixels d'art en dessous de laquelle on la retire
 
@@ -31,6 +32,25 @@ function bouton(b, clic) {
 
 /** Cadres en place : un par zone, avec son contenu courant et le geste en cours. */
 const cadres = new WeakMap();
+
+/** Vrai si le bas du contenu est atteint (toujours le cas d'une carte qui ne défile pas). */
+const enBas = (c) => c.interieur.scrollHeight - c.interieur.clientHeight - c.interieur.scrollTop <= 2;
+
+/** La flèche « ↑ » du bouton n'est montrée que quand le geste est possible : à mettre à jour au défilement. */
+function poserFleche(carte, c) {
+  carte.classList.toggle('en-bas', Boolean(c.haut) && enBas(c));
+}
+
+/** Voile gris et tampon au verbe du bouton pendant le glisser vers le haut (`dy` négatif). */
+function poserVoileHaut(etat, dy) {
+  const c = etat.courant;
+  const force = Math.min(1, -dy / 110);
+  c.voile.className = dy ? 'gris' : '';
+  c.voile.style.opacity = String(force * 0.28);
+  etat.tampon.className = 'tampon gris vers-haut';
+  etat.tampon.textContent = dy ? c.seul.verbe : '';
+  etat.tampon.style.opacity = String(force);
+}
 
 /**
  * Crée le cadre permanent : un seul jeu d'écouteurs, qui lit toujours le contenu
@@ -84,6 +104,70 @@ function creerCadre() {
     if (b) choisir(etat, b);
   });
 
+  // Carte sans choix (`haut`, design/specs/10-glisser-haut.md) : glisser vers le haut continue. Une carte
+  // qui défile se lit d'abord : le geste ne vaut que s'il part alors que le bas est déjà atteint.
+  let montee = null; // { x, y, t, c, dy, verticale }
+  const debuter = (x, y) => {
+    const c = etat.courant;
+    montee = c?.libre && c.haut && enBas(c) ? { x, y, t: performance.now(), c, dy: 0, verticale: null } : null;
+  };
+  /** Suit le pointeur ; l'axe est fixé après 8 px. Renvoie true si le geste monte (il est alors à nous). */
+  const suivre = (x, y) => {
+    const m = montee;
+    if (!m || etat.courant !== m.c) return false;
+    const dx = x - m.x;
+    const dy = y - m.y;
+    if (m.verticale === null) {
+      if (Math.hypot(dx, dy) < 8) return dy < 0 && Math.abs(dy) > Math.abs(dx);
+      m.verticale = dy < 0 && Math.abs(dy) > Math.abs(dx);
+    }
+    if (!m.verticale) return false;
+    // Le geste est vertical : ni balayage de côté, ni clic sur le bouton d'où il part.
+    etat.depart = null;
+    etat.aGlisse = true;
+    m.dy = Math.min(0, dy);
+    carte.style.transition = 'none';
+    carte.style.transform = `translateY(${m.dy}px)`;
+    poserVoileHaut(etat, m.dy);
+    return true;
+  };
+  /** `valide` faux (geste annulé) : la carte revient sans rien choisir. */
+  const finir = (valide) => {
+    const m = montee;
+    montee = null;
+    if (!m?.verticale || etat.courant !== m.c) return;
+    const dy = -m.dy;
+    const vif = dy > SEUIL_VIF && dy / (performance.now() - m.t) > VITESSE;
+    if (valide && (dy >= SEUIL_HAUT || vif)) choisir(etat, m.c.seul, true);
+    else reposer(etat);
+  };
+  // Au doigt : événements tactiles. `preventDefault` seulement quand le geste monte depuis le bas,
+  // pour que le navigateur ne le prenne pas pour un défilement.
+  surEvenement(carte, 'touchstart', (e) => {
+    if (e.touches.length === 1) debuter(e.touches[0].clientX, e.touches[0].clientY);
+    else finir(false);
+  }, { passive: true });
+  carte.addEventListener('touchmove', (e) => {
+    try {
+      if (suivre(e.touches[0].clientX, e.touches[0].clientY) && e.cancelable) e.preventDefault();
+    } catch (erreur) {
+      logErreur('ui.carte', 'glisser vers le haut impossible', null, erreur);
+    }
+  }, { passive: false });
+  surEvenement(carte, 'touchend', () => finir(true), { passive: true });
+  surEvenement(carte, 'touchcancel', () => finir(false), { passive: true });
+  // À la souris : mêmes règles.
+  surEvenement(carte, 'pointerdown', (e) => { if (e.pointerType === 'mouse') debuter(e.clientX, e.clientY); });
+  surEvenement(carte, 'pointermove', (e) => { if (e.pointerType === 'mouse' && e.buttons === 1) suivre(e.clientX, e.clientY); });
+  surEvenement(carte, 'pointerup', (e) => { if (e.pointerType === 'mouse') finir(true); });
+  // Au clavier : flèche du haut, au bas de la carte seulement ; ailleurs elle fait défiler.
+  surEvenement(carte, 'keydown', (e) => {
+    const c = etat.courant;
+    if (e.key !== 'ArrowUp' || !c?.haut || !enBas(c)) return;
+    e.preventDefault();
+    if (!e.repeat) choisir(etat, c.seul);
+  });
+
   // Un doigt qui a parcouru 8 px ou plus depuis un nom (défilement) ne l'envoie pas.
   let appui = null;
   let traine = false;
@@ -94,7 +178,7 @@ function creerCadre() {
   surEvenement(carte, 'pointerup', () => { appui = null; });
   surEvenement(carte, 'pointercancel', () => { appui = null; });
   // Capture : le clic est arrêté avant le gestionnaire du bouton (detail 0 : clavier).
-  carte.addEventListener('click', (e) => {
+  surEvenement(carte, 'click', (e) => {
     if (traine && e.detail !== 0 && e.target.closest?.('button.envoi')) {
       e.stopPropagation();
       e.preventDefault();
@@ -132,21 +216,21 @@ function reposer(etat) {
   poserVoile(etat, 0);
 }
 
-/** Le contenu part du côté choisi (le cadre reste), puis l'action est jouée. */
-async function choisir(etat, b) {
+/** Le contenu part du côté choisi, ou vers le haut (`haut`) ; le cadre reste, puis l'action est jouée. */
+async function choisir(etat, b, haut = false) {
   const c = etat.courant;
   if (!c?.libre || b.bloque) { if (b.bloque) reposer(etat); return; }
   c.libre = false;
   for (const x of c.verrous()) x.setAttribute('aria-disabled', 'true');
   const sens = b.cote === 'g' ? -1 : 1;
   try {
-    poserVoile(etat, 110 * sens);
+    if (!haut) poserVoile(etat, 110 * sens);
     if (!c.vite) await attendre(calme() ? 120 : 260);
     etat.carte.style.transition = '';
     etat.carte.style.transform = '';
     c.interieur.classList.add('part');
     if (c.vite) c.interieur.classList.add('vite');
-    else c.interieur.style.transform = `translateX(${sens * 70}%)`;
+    else c.interieur.style.transform = haut ? 'translateY(-70%)' : `translateX(${sens * 70}%)`;
     await attendre(calme() ? 0 : c.vite ? 150 : 300);
   } catch (erreur) {
     logErreur('ui.carte', 'sortie de carte impossible', null, erreur);
@@ -186,7 +270,9 @@ export function poserCarte(zone, desc, { voile, viser, plancher, ajustee, scene 
   }
 
   // `vite` : « Continuer » ne choisit rien, inutile de montrer le tampon avant de partir.
-  const contenu = { vite: Boolean(desc.resultat && seul), bords, seul, gris: Boolean(seul) || desc.grave, voile, viser, libre: false, sansGlisse: Boolean(desc.probleme) };
+  const contenu = { vite: Boolean(desc.resultat && seul), bords, seul, gris: Boolean(seul) || desc.grave, voile, viser, libre: false, sansGlisse: Boolean(desc.probleme),
+    // Ni le choix du chef ni une mission de la tempête : ceux-là sont des choix.
+    haut: Boolean(seul) && !desc.chef && !desc.probleme && !seul.bloque };
   const boutons = bords.map((b) => bouton(b, (e) => {
     // detail 0 = clavier : un glisser avorté juste avant ne doit pas avaler l'appui.
     if ((e.detail === 0 || !etat.aGlisse) && etat.courant === contenu) choisir(etat, b);
@@ -206,7 +292,7 @@ export function poserCarte(zone, desc, { voile, viser, plancher, ajustee, scene 
   contenu.verrous = () => [...boutons.filter((x) => x.tagName === 'BUTTON'), ...contenu.interieur.querySelectorAll('button.envoi')];
   for (const x of contenu.interieur.querySelectorAll('button.envoi')) {
     // Le verrou d'arrivée vaut aussi ici : un double appui n'envoie pas deux personnes.
-    x.addEventListener('click', (e) => { if (!contenu.libre) e.stopImmediatePropagation(); }, true);
+    surEvenement(x, 'click', (e) => { if (!contenu.libre) e.stopImmediatePropagation(); }, true);
   }
   for (const x of contenu.verrous()) x.setAttribute('aria-disabled', 'true');
 
@@ -215,7 +301,7 @@ export function poserCarte(zone, desc, { voile, viser, plancher, ajustee, scene 
   etat.depart = null;
   etat.aGlisse = false;
   // « posee » : le cadre déjà là ne rejoue pas son animation d'arrivée.
-  carte.className = `carte${neuf ? '' : ' posee'}${desc.probleme ? ' probleme' : ''}${desc.orage ? ' orage' : ''}${desc.chef ? ' choix-chef' : ''}${desc.quai ? ' quai' : ''}${desc.resultat ? ' resultat' : ''}${desc.grave ? ' grave' : ''}${desc.fete ? ' fete' : ''}`;
+  carte.className = `carte${neuf ? '' : ' posee'}${desc.probleme ? ' probleme' : ''}${desc.orage ? ' orage' : ''}${desc.chef ? ' choix-chef' : ''}${desc.quai ? ' quai' : ''}${desc.resultat ? ' resultat' : ''}${desc.grave ? ' grave' : ''}${desc.fete ? ' fete' : ''}${contenu.haut ? ' haut' : ''}`;
   carte.style.transition = '';
   carte.style.transform = '';
   carte.setAttribute('aria-label', [desc.titre, ...(desc.recit ?? [])].filter(Boolean).join('. '));
@@ -229,9 +315,11 @@ export function poserCarte(zone, desc, { voile, viser, plancher, ajustee, scene 
     ajustee?.();
   };
   mesurer();
+  poserFleche(carte, contenu);
+  surEvenement(contenu.interieur, 'scroll', () => poserFleche(carte, contenu), { passive: true });
   // La police arrivée après coup change les hauteurs : on remesure.
   if (document.fonts?.status === 'loading') {
-    document.fonts.ready.then(() => { if (contenu.interieur.isConnected) mesurer(); })
+    document.fonts.ready.then(() => { if (contenu.interieur.isConnected) { mesurer(); poserFleche(carte, contenu); } })
       .catch((erreur) => logErreur('ui.carte', 'police non chargée', null, erreur));
   }
   contenu.interieur.querySelector('h1').focus({ preventScroll: true });
@@ -282,12 +370,13 @@ export function ajuster(zone, interieur, carte, plancher = 0) {
   })));
   // Jamais plus bas que sa place ordinaire.
   const monter = () => { zone.style.top = `${Math.min(zone.offsetTop, Math.max(limite, zone.offsetTop - manque() - 4))}px`; };
-  // « Qui monte ? » : la ligne « Avant » part la première quand la carte déborde.
-  const lignesAvant = interieur.querySelectorAll('.candidat .avant');
-  for (const n of lignesAvant) n.hidden = false;
-  if (manque() > 0 && lignesAvant.length) {
+  // « Qui monte ? » : quand la carte déborde même montée jusqu'au radeau, les portraits s'effacent :
+  // on compare les deux personnes sans défiler.
+  const portraits = interieur.querySelectorAll('.candidat .art');
+  for (const n of portraits) n.hidden = false;
+  if (manque() > 0 && portraits.length) {
     monter();
-    if (manque() > 0) for (const n of lignesAvant) n.hidden = true;
+    if (manque() > 0) for (const n of portraits) n.hidden = true;
     zone.style.top = '';
   }
   // « Juste avant » est la première chose retirée quand la place manque.

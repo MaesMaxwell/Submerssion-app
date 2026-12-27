@@ -5,12 +5,23 @@ import { changerMoral, moralEquipe } from './moral.js';
 import { mod, aSavoirSpecial } from './competences.js';
 import { rationsEnMoins } from './combos.js';
 
-/** Rations nécessaires ce soir : 1 par personne, moins la Cuisine, puis les bonus achetés ; au moins 1. */
-export function besoin(etat, contenu) {
-  const total = (etat.equipage.length - rationsEnMoins(etat, contenu))
-    * mod(etat, contenu, 'FoodEfficiency') * mod(etat, contenu, 'FoodWasting');
-  return Math.max(1, Math.round(total));
+/**
+ * Le repas de ce soir, terme par terme : 1 ration par personne, moins la Cuisine, puis les bonus
+ * achetés ; au moins 1. `bonus` est positif quand ils font économiser, négatif quand ils coûtent ;
+ * `plancher` dit que le minimum d'une ration a joué. L'écran et le repas lisent cette seule fonction.
+ */
+export function detailRepas(etat, contenu) {
+  const aBord = etat.equipage.length;
+  const cuisine = rationsEnMoins(etat, contenu);
+  const brut = aBord - cuisine;
+  const calcule = Math.round(brut * mod(etat, contenu, 'FoodEfficiency') * mod(etat, contenu, 'FoodWasting'));
+  return {
+    aBord, cuisine, bonus: brut > 0 ? brut - calcule : 0, total: Math.max(1, calcule), plancher: calcule < 1,
+  };
 }
+
+/** Rations nécessaires ce soir. */
+export const besoin = (etat, contenu) => detailRepas(etat, contenu).total;
 
 /** Rations réellement prises ce soir : aucune pour le repas offert après une île. */
 export const aPayer = (etat, contenu) => (etat.repasOffert ? 0 : besoin(etat, contenu));

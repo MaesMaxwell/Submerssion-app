@@ -49,6 +49,8 @@ export function champFautif(etat, contenu, typesEcran) {
     destination: etat.destination === null ? etat.lieu !== 'mer' || Boolean(etat.fin)
       : idsIles.has(etat.destination),
     inventaire: nombres(etat.inventaire, Object.keys(modele.inventaire)),
+    // Facultatif : absent des parties plus anciennes, qui n'auront pas la phrase d'arrivée.
+    trajet: etat.trajet === undefined || etat.trajet === null || nombres(etat.trajet, ['jourDepart', 'prevu']),
     equipage: Array.isArray(etat.equipage) && etat.equipage.every(membre),
     tempete: tempeteValable(etat.tempete, ids, idsProblemes),
     enAttente: Array.isArray(etat.enAttente) && etat.enAttente.every((x) => objet(x) && ['recrue', 'quai'].includes(x.genre)),

@@ -288,7 +288,8 @@ export function resumer(avant, apres, action, lignes, contenu, options) {
     const r = consequences(avant, apres, action, lignes, contenu, options?.jalon);
     const raconte = INFORMATIFS.includes(apres.ecran.type);
     // Avant une carte à décider, une simple réplique ne vaut pas un appui de plus.
-    const notable = r.changements.length || r.ensuite.length || r.morts.length || r.recrues.length || r.tablees.length;
+    const notable = r.changements.length || r.ensuite.length || r.morts.length || r.recrues.length || r.tablees.length
+      || r.repas !== undefined;
     if (!raconte && !notable) return ok(null);
     r.note = Boolean(options?.nuitCalme) && !raconte && !apres.fin && !r.morts.length && !r.recrues.length;
     return ok(r);

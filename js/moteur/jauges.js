@@ -5,9 +5,16 @@
  */
 import { REGLES } from './constantes.js';
 import { besoin } from './famine.js';
-import { moralEquipe } from './moral.js';
+import { moralEquipe, vitesseDuMoral } from './moral.js';
 
 const s = (n) => (n > 1 ? 's' : '');
+
+/** L'effet du moment, en clair : « Moral 62 : radeau 6 % plus rapide. » */
+function effetDuMoral(moral) {
+  const pct = Math.round(Math.abs(vitesseDuMoral(moral)) * 100);
+  return pct ? `Moral ${moral} : radeau ${pct} % plus ${moral > 50 ? 'rapide' : 'lent'}.`
+    : `Moral ${moral} : radeau à sa vitesse normale.`;
+}
 
 /**
  * Renvoie { jours, vivres, moral }, chacun { titre, valeur, effets, titreHausse, hausse }.
@@ -31,12 +38,12 @@ export function fichesDesJauges(etat, contenu, { voyage, libelleMoral }) {
     },
     vivres: {
       titre: 'Rations',
-      valeur: n ? `${etat.vivres} ration${s(etat.vivres)}. Le repas du soir en prend ${repas} : ${soirs ? `${soirs} repas d'avance` : 'pas assez pour ce soir'}.`
+      valeur: n ? `${etat.vivres} ration${s(etat.vivres)}. Le repas du soir en prend ${repas} : ${soirs ? `il y a à manger pour ${soirs} soir${s(soirs)}` : 'pas assez pour ce soir'}.`
         : `${etat.vivres} ration${s(etat.vivres)}.`,
-      effets: ['Chaque soir, chacun mange 1 ration. Le groupe Cuisine en économise. S\'il en manque, des gens meurent.',
-        'Peu de réserves : le moral baisse. Au moins 3 repas d\'avance : il monte.'],
+      effets: ['Une ration : ce que mange une personne en un soir. Le groupe Cuisine en économise. S\'il en manque, des gens meurent.',
+        'Peu de réserves : le moral baisse. De quoi manger 3 soirs ou plus : il monte.'],
       titreHausse: 'Comment en avoir plus',
-      hausse: ['Fouillez une île : cela coûte 1 jour.', 'Certaines rencontres en mer en donnent.',
+      hausse: ['Fouillez une île : cela coûte 1 jour.', `Chaque outil à bord : +${REGLES.rationsParOutil} rations à chaque fouille.`, 'Certaines rencontres en mer en donnent.',
         `Une nouvelle personne à bord en apporte ${REGLES.vivresParRecrue}.`,
         'Pour en manger moins : le groupe Cuisine.'],
     },
@@ -44,12 +51,13 @@ export function fichesDesJauges(etat, contenu, { voyage, libelleMoral }) {
       titre: 'Moral',
       // Équipage vide : avant le départ, personne n'est encore monté ; « plus personne » ne vaut qu'à la fin.
       valeur: n ? `${moral} sur 100 : ${libelleMoral}.` : etat.fin ? 'Il n\'y a plus personne à bord.' : 'Personne à bord pour l\'instant.',
-      effets: ['Plus il est haut, plus le radeau va vite et plus les fouilles rapportent.',
+      // Sans personne à bord, il n'y a pas d'effet à annoncer.
+      effets: [...(n ? [effetDuMoral(moral)] : []), 'Plus il est haut, plus le radeau va vite et plus les fouilles rapportent.',
         'Sous 30, les fouilles rapportent encore moins.'],
       titreHausse: 'Comment le faire monter',
       hausse: ['Arrivez sur une île, fouillez, mangez à votre faim.', 'Soignez quelqu\'un avec un médicament.',
         'Encouragez une personne, une fois par jour\u00a0: touchez la case « à bord », puis son nom.',
-        'Les morts, la faim et les tempêtes le font baisser.'],
+        'Les morts, la faim et le mauvais temps le font baisser.'],
     },
   };
 }

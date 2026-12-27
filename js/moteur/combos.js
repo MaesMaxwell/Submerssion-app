@@ -21,7 +21,7 @@ export const poidsDe = (contenu, id) => (plusDe(contenu, id)?.cle === 'double' ?
 export function comptes(etat, contenu) {
   const n = Object.fromEntries(contenu.tablees.map((t) => [t.id, 0]));
   for (const m of etat.equipage) for (const g of groupesDe(etat, contenu, m.id)) n[g] += poidsDe(contenu, m.id);
-  // Chef Capitaine : un Marin de plus est compté, même après sa mort.
+  // Chef Capitaine : un Marin de plus est compté, tant qu'il est à bord.
   n.mer += bonusChef(etat, contenu, 'marinEnPlus');
   return n;
 }

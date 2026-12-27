@@ -98,8 +98,16 @@ const valeurs = (liste) => (liste.length ? el('ul', { class: 'valeurs' }, liste.
 const rubrique = (titre) => el('p', { class: 'rubrique' }, titre);
 /** En tête du bilan : les bonus de groupe qui changent. */
 const annonces = (r) => (r.tablees ?? []).map((t) => el('p', { class: `tablee-change ${t.ton}` }, t.texte));
+/** « repas −3 rations » (et ce qui est entré ou sorti par ailleurs) : la dépense se voit toujours. */
+const direRepas = (r) => {
+  if (r?.repas === undefined) return '';
+  const n = (k) => `${k} ration${k > 1 ? 's' : ''}`;
+  const autres = r.autres ? `, ${r.autres > 0 ? 'trouvé' : 'perdu'} ${r.autres > 0 ? '+' : '−'}${n(Math.abs(r.autres))}` : '';
+  return `${r.repas ? `Repas du soir : −${n(r.repas)}` : 'Repas du soir offert'}${autres}.`;
+};
 const bilanDeChoix = (r) => el('div', { class: 'bilan' },
   annonces(r),
+  r.repas === undefined ? null : el('p', { class: 'repas' }, direRepas(r)),
   // Deux rubriques quand la mer a aussi changé quelque chose après le choix.
   r.ensuite?.length ? [rubrique('Votre choix'), valeurs(r.changements) ?? el('p', {}, 'Aucune valeur ne bouge.'),
     rubrique('Ensuite, la mer et la route'), valeurs(r.ensuite)] : valeurs(r.changements),
@@ -141,7 +149,8 @@ export function carte(vue, ctx) {
   // Le passé proche accompagne la carte : ce qu'on vient de faire, puis la nuit sans histoire.
   const nuit = r?.note ? [el('strong', {}, 'Cette nuit : '), saillante(r.causes),
     el('span', { class: 'fx' }, [...r.changements, ...(r.ensuite ?? [])].map((c) => el('span', { class: c.bon ? 'bon' : 'mauvais' },
-      `${c.nom.toLowerCase()} ${c.avant} → ${c.apres}`)))] : null;
+      `${c.nom.toLowerCase()} ${c.avant} → ${c.apres}`))),
+    r.repas === undefined ? null : el('span', { class: 'repas' }, ` ${direRepas(r)}`)] : null;
   const passe = ctx.avant && !e.grave ? el('span', { class: 'juste-avant' }, ctx.avant) : null;
   const note = nuit || passe ? el('div', { class: 'note' }, passe, nuit) : null;
   const base = { aide: e.aides.join(' '), replique: e.replique, grave: e.grave };
@@ -178,7 +187,7 @@ export function carte(vue, ctx) {
       return {
         ...base, type: e.etiquettes.map((t) => t.texte).join(' · '), art: `ile:${vue.scene.decor}:${vue.scene.ileId}`, titre: e.titre,
         recit: [pire.detail, sansRemede(e)],
-        extra: [(e.rappel ?? []).map((t) => el('p', { class: 'rappel' }, t)), note, soigner],
+        extra: [note, soigner],
         bords: [bord('g', e.actions[0].court, e.actions[0], { ton: fouiller ? 'oui' : 'non' }),
           bord('d', e.actions[1].court, e.actions[1], { ton: fouiller ? 'non' : 'oui' })],
       };
@@ -186,16 +195,16 @@ export function carte(vue, ctx) {
     case 'apparition': {
       const [approcher, ignorer] = e.actions;
       return {
-        ...base, type: 'En mer', art: e.art, titre: e.titre, recit: e.textes, extra: [note, danger(e.mer)],
-        bords: [{ ...bord('g', 'Garder le cap', ignorer), ton: 'gris', puces: [{ texte: 'rien ne change' }] },
-          { ...bord('d', 'Aller voir', approcher), ton: 'gris', puces: [{ texte: 'du butin ?', ton: 'bon' }, { texte: '⚠ peut-être un risque', ton: 'mauvais' }] }],
+        ...base, type: 'En mer', art: e.art, titre: e.titre, recit: e.textes, extra: [note],
+        bords: [{ ...bord('g', 'Garder le cap', ignorer), ton: 'gris', puces: [{ texte: 'la route continue' }] },
+          { ...bord('d', 'Aller voir', approcher), ton: 'gris', puces: [{ texte: '−½ journée', ton: 'mauvais' }, { texte: 'du butin ?', ton: 'bon' }, { texte: '⚠ peut-être un risque', ton: 'mauvais' }] }],
       };
     }
     case 'dilemme': {
       const [droite, gauche] = e.actions;
       return {
         ...base, type: 'En mer · une décision', art: `mer:${vue.scene.image}:${e.art}`, titre: e.titre, recit: e.textes,
-        extra: [note, danger(e.mer), e.actions.every((a) => a.connu) ? null
+        extra: [note, e.actions.every((a) => a.connu) ? null
           : el('p', { class: 'carnet' }, 'Chiffres cachés : choisissez une fois pour les voir.')],
         bords: [bord('g', gauche.court, gauche), bord('d', droite.court, droite)],
       };
@@ -298,22 +307,15 @@ function bilanTempete(vue, { envoyer }, base) {
   };
 }
 
-/** « Qui monte ? » : un candidat de chaque côté, avec le groupe qu'il renforce. */
+/** « Qui monte ? » : portrait, nom et groupe, rien d'autre. Le bonus se découvre quand la carte se retourne. */
 function recrutement(vue, { envoyer }, base) {
   const e = vue.ecran;
   const colonne = (c) => {
     const image = el('div', { class: 'art' });
     image.innerHTML = portrait(c.id); // dessin constant
-    const t = c.tablee;
-    return el('div', { class: `candidat${t.allume ? ' allume' : ''}` }, image,
+    return el('div', { class: 'candidat' }, image,
       el('strong', {}, c.nom),
-      el('span', { class: 'tablee' }, `${t.nom} ${t.avant} → ${t.apres}`),
-      t.nouveau ? el('span', { class: 'effet' }, 'Nouveau groupe à bord !') : null,
-      el('span', { class: 'effet' }, `Chaque jour : ${t.effet}`),
-      // Retirée en premier quand la carte manque de place (composants/carte.js).
-      t.effetAvant ? el('span', { class: 'discret avant' }, `Avant : ${t.effetAvant}`) : null,
-      el('span', { class: 'discret' }, `Tempête : ${t.tempete}`),
-      t.plus ? el('span', { class: 'effet' }, t.plus) : null);
+      el('span', { class: 'tablee' }, c.tablee.nom));
   };
   return {
     ...base, type: e.surtitre, titre: e.titre, recit: e.textes,
@@ -321,7 +323,8 @@ function recrutement(vue, { envoyer }, base) {
       // Chef Merlin : une fois par jour d'attente.
       e.relance ? el('button', { type: 'button', class: 'soigner', clic: () => envoyer({ type: 'RELANCER' }) }, e.relance) : null],
     bords: e.actions.map((a, i) => ({
-      cote: i ? 'd' : 'g', verbe: `Prendre ${e.candidats[i].nom}`, ton: e.candidats[i].tablee.allume ? 'oui' : 'gris',
+      // Gris des deux côtés : la couleur ne doit pas trahir le bonus.
+      cote: i ? 'd' : 'g', verbe: `Prendre ${e.candidats[i].nom}`, ton: 'gris',
       choisir: () => envoyer(a.action),
     })),
   };
@@ -377,7 +380,8 @@ function quai(vue, { envoyer, nav }, base) {
   };
   return {
     ...base, quai: true, type: q.etat, art: e.art, titre: e.titre, recit: e.textes,
-    extra: [el('p', { class: 'rappel' }, q.reserve), el('p', { class: 'rappel' }, q.attente)],
+    extra: [el('p', { class: 'rappel' }, q.reserve),
+      el('p', { class: 'rappel' }, q.attente)],
     bords: [bordDe('g', attendre, () => envoyer(attendre.action)), bordDe('d', partir, depart)],
   };
 }

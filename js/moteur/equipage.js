@@ -104,6 +104,6 @@ export function tuer(ctx, membre, cause, phrase) {
   const variantes = contenu.textes.morts[cause];
   const texte = phrase ?? variantes[(etat.compteurs[compteur] - 1) % variantes.length];
   ctx.ligne(`${f.nom} ${texte}`, 'mauvais');
-  if (membre.id === etat.chef) ctx.ligne(`${f.nom}, votre chef, n'est plus là. Son bonus reste.`, 'mauvais');
+  if (membre.id === etat.chef) ctx.ligne(`${f.nom}, votre chef, n'est plus là. Son bonus est perdu.`, 'mauvais');
   return true;
 }

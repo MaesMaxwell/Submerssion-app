@@ -20,12 +20,11 @@ export const textes = {
     'Ce jeu parle de survie dans un monde sous l\'eau\u00a0: faim, noyades et mort de membres de l\'équipage.',
     'Certaines situations graves, dont le cannibalisme en cas de famine, peuvent arriver. Il n\'y a aucune image choquante.',
   ],
-  /** Fenêtre « Comment jouer » : 4 cartes (textes-v4 § 7). `cle` = icône et ancre ; `{jours}` est remplacé à l'affichage. */
+  /** Fenêtre « Comment jouer » : 3 cartes (textes-v4 § 7). `cle` = icône et ancre ; `{jours}` est remplacé à l'affichage. */
   regles: [
-    { cle: 'refuge', titre: 'Le but', texte: '2 îles, la grande tempête, 2 îles, puis le refuge. Vous avez {jours} jours. Chaque soir, chacun mange 1 ration. Plus de jours ou plus personne : c\'est perdu.' },
+    { cle: 'refuge', titre: 'Le but', texte: '4 îles, puis le refuge. Vous avez {jours} jours. Chaque soir, chacun mange 1 ration. Plus de jours ou plus personne : c\'est perdu.' },
     { cle: 'equipage', titre: 'Vos gens', texte: 'Chaque personne a un groupe. Marins : plus vite. Cuisine : manger moins. Bricoleurs : trouver plus. Rescapés : moins de dégâts. Le bonus grandit à 1, 2 et 3.' },
-    { cle: 'choix', titre: 'Au quai', texte: 'Choisissez un chef. Puis attendez ou partez. Attendre : +2 personnes, mais 1 jour et un repas en moins. 3 jours au plus.' },
-    { cle: 'attention', titre: 'La grande tempête', texte: '4 problèmes. Envoyez 1 personne sur chacun. Bon groupe : réussi. Autre : à moitié. Personne : raté. Elle ne met jamais fin à la partie.' },
+    { cle: 'choix', titre: 'Au quai', texte: 'Choisissez un chef. Puis attendez ou partez. Attendre : +2 personnes, mais 1 jour passe et tout le monde mange. 3 jours au plus.' },
   ],
   /** Noms affichés à la place de ceux d'origine (design/specs/05-cartes.md § 7) ; les id ne changent pas. */
   noms: {
@@ -81,7 +80,7 @@ export const textes = {
   ],
   prologue: 'La mer monte. Trouvez le refuge.',
   meteoBis: {
-    tempete: ['Une grosse tempête vous tombe dessus !', 'Les vagues grossissent en quelques minutes !'],
+    tempete: ['Un gros grain vous tombe dessus !', 'Les vagues grossissent en quelques minutes !'],
     vents: ['Une brise régulière gonfle la voile.', 'Le courant vous porte.'],
     brouillard: ['Une brume épaisse cache tout.', 'Impossible de voir à dix pas.'],
     calme: ['Plus un souffle d\'air.', 'La voile pend, immobile.'],
@@ -146,7 +145,7 @@ export const textes = {
     artefacts: 'Les objets anciens rapportent de l\'expérience à la fin de la traversée.',
   },
   meteo: {
-    tempete: 'Tempête !',
+    tempete: 'Gros temps !',
     vents: 'Vents favorables.',
     brouillard: 'Brouillard épais.',
     calme: 'Calme plat.',

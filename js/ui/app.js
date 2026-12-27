@@ -12,7 +12,7 @@ import { trajet, lumiere, rencontre } from './scene/monde.js';
 import { jauges, route, reperes } from './composants/hud.js';
 import { poserCarte, attendreCarte } from './composants/carte.js';
 import { recruter } from './composants/recrutement.js';
-import { panneau, journal, explications, itineraire, fiche, ficheJauge, ficheGroupe, ficheTempete } from './composants/panneau.js';
+import { panneau, journal, explications, itineraire, fiche, ficheJauge, ficheGroupe } from './composants/panneau.js';
 import { equipage } from './composants/equipe.js';
 import { savoirs } from './composants/savoirs.js';
 import { antirebond } from './composants/antirebond.js';
@@ -219,12 +219,6 @@ export function demarrerApp(racine, service) {
     if (montree) ouvrir('Les groupes', fiche(montree.tablees));
   }
 
-  /** La pastille « Tempête » : ce que fait chaque groupe et qui est à bord. */
-  function ouvrirTempete() {
-    if (!montree?.orage) return logErreur('ui.tempete', 'panneau indisponible', null);
-    ouvrir('La grande tempête', ficheTempete(montree.orage));
-  }
-
   /**
    * Confirmation d'un geste coûteux : `garder` (le bouton qui ne change rien) a le
    * focus, `Échap` revient aussi. Aucun balayage n'y répond : le jeu derrière est inerte.
@@ -283,7 +277,7 @@ export function demarrerApp(racine, service) {
   const poserHud = (vue, prevu = {}, avant = null) => {
     hud.replaceChildren(...jauges(vue.bandeau, ouvrirJauge, prevu, avant));
     chemin.replaceChildren(...route(vue.bandeau));
-    rangee.replaceChildren(...reperes(vue, ouvrirTempete, ouvrirGroupe));
+    rangee.replaceChildren(...reperes(vue, ouvrirGroupe));
   };
 
   const poserAttributs = (vue) => {

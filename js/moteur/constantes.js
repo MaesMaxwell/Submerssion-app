@@ -1,12 +1,20 @@
 /** Toutes les valeurs de réglage (ARCHI § 5 et 6). L'étape 14 ajustera ce seul fichier. */
-/** Départ unique d'une partie (PLAN_V4) : le chef seul, attente comprise dans les jours. */
-export const DEPART = { vivres: 30, jours: 24, risque: 0.12, medicaments: 1, outils: 0 };
+/**
+ * Départ unique d'une partie (PLAN_V4) : le chef seul, attente comprise dans les jours.
+ * Réglage V6 (simulateur) : 30 jours, 36 rations, pour une mort de faim dans environ 1 partie sur 4.
+ */
+export const DEPART = { vivres: 36, jours: 30, risque: 0.12, medicaments: 1, outils: 0 };
 
 export const REGLES = {
   iles: 5, // îles à atteindre, la dernière est un refuge
   facteurRisqueMax: 4,
   risqueCannibalisme: 0.09,
   equipageMax: 12,
+  // Durée annoncée (traversee.js) : personnes gagnées en moyenne par traversée, mesurées au simulateur.
+  recruesParTrajet: 1.1,
+  // Et le moral monte en route (arrivées, repas), ce qui accélère le radeau : gain moyen par traversée, plafonné.
+  moralParTrajet: 12,
+  moralEnRouteMax: 90,
   // Vitesse en miles par jour : base × (n + ajout) / (n + moitie). Seul, on avance à peine (réglé au simulateur).
   vitesse: { base: 27.8, ajout: -0.75, moitie: 0.15 },
   // Bonus des groupes à 0, 1, 2 et 3 à bord (PLAN_V4). Chaque valeur est recopiée dans les textes de
@@ -14,6 +22,7 @@ export const REGLES = {
   groupes: {
     vitesse: [0, 0.05, 0.08, 0.1], repas: [0, 2, 4, 4], fouille: [0, 4, 7, 10], moralRepas: 2, accident: 0.5,
   },
+  rationsParOutil: 2, // ajoutées à chaque fouille, après le partage des fouilles répétées
   vivresParRecrueImpossible: 2,
   vivresParRecrue: 4, // ce qu'apporte la personne choisie (PLAN_V3 § 3.3)
   quai: { joursMax: 3, arrivees: 2, poidsRare: 1 },
@@ -28,7 +37,7 @@ export const REGLES = {
   freinMoralHaut: 0.4,
   moralFamine: -10,
   moralInhumain: -8,
-  pApparition: 0.8,
+  pApparition: 0.6, // rencontre par jour de mer (PLAN_V6 : la mer donne moins)
   pMeteo: 0.15,
   pEvenementIle: 0.5,
   // Maladies et soins (ARCHI § 6.6)

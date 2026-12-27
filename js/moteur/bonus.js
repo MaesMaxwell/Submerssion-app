@@ -1,11 +1,13 @@
 /**
  * Lit le bonus du chef et les « petits plus » des personnes à bord (contenu/chefs.js).
- * Le bonus du chef dure toute la partie, même après sa mort ; un plus demande d'être à bord.
+ * Le bonus du chef et le plus ne valent que tant que la personne est à bord (PLAN_V6 § 3) :
+ * le chef mort, son bonus est perdu ; ses dons du départ (rations, médicaments, jour) restent acquis.
  * Les deux se cumulent.
  */
 
-/** Valeur du bonus de chef de cette clé, ou 0. */
+/** Valeur du bonus de chef de cette clé, ou 0 (autre clé, ou chef qui n'est plus à bord). */
 export function bonusChef(etat, contenu, cle) {
+  if (!etat.equipage.some((m) => m.id === etat.chef)) return 0;
   const c = contenu.chefs.find((x) => x.id === etat.chef);
   return c?.cle === cle ? c.valeur : 0;
 }

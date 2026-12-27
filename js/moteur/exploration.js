@@ -10,8 +10,12 @@ import { appliquerEffets } from './effets.js';
 import { evenementIle } from './evenements.js';
 import { ileParId } from './traversee.js';
 
-/** Vivres rapportés pour un tirage brut donné entre recolteMin et recolteMax. */
-export function recolte(etat, contenu, tirage) {
+/**
+ * Ce que rapporte une fouille pour un tirage brut entre recolteMin et recolteMax, terme par terme :
+ * `base` (la récolte partagée par les fouilles répétées), puis ce qui s'ajoute en entier à chaque
+ * fouille (`outils`, `bricoleurs`, `chef`, `aBord`). L'aperçu et la fouille lisent cette seule fonction.
+ */
+export function detailRecolte(etat, contenu, tirage) {
   const pop = etat.equipage.length;
   const moral = moralEquipe(etat);
   const efficacite = Math.max(0.2, Math.min(1.2, Math.max(0.3, pop / 10))
@@ -20,13 +24,26 @@ export function recolte(etat, contenu, tirage) {
   if (moral > 70) brut += 2;
   if (moral < 30) brut -= 1;
   if (inaptes(etat) > pop / 2) brut -= 2;
-  brut += etat.inventaire.outils;
-  // Les Bricoleurs ajoutent après le partage : le bonus annoncé est celui que l'on touche.
   // Chef Morgan : la 2e fouille d'une île vaut la 1re.
   const recurrence = etat.recurrence === 2 && bonusChef(etat, contenu, 'secondeFouille') ? 1 : etat.recurrence;
-  return Math.max(1, Math.floor(brut / recurrence)) + bonusFouille(etat, contenu)
-    + bonusChef(etat, contenu, 'fouilleParBricoleur') * comptes(etat, contenu).atelier
-    + bonusChef(etat, contenu, 'fouille') + plusABord(etat, contenu, 'fouille');
+  const d = {
+    base: Math.max(1, Math.floor(brut / recurrence)),
+    outils: REGLES.rationsParOutil * etat.inventaire.outils,
+    bricoleurs: bonusFouille(etat, contenu),
+    chef: bonusChef(etat, contenu, 'fouilleParBricoleur') * comptes(etat, contenu).atelier + bonusChef(etat, contenu, 'fouille'),
+    aBord: plusABord(etat, contenu, 'fouille'),
+  };
+  return { ...d, total: d.base + d.outils + d.bricoleurs + d.chef + d.aBord };
+}
+
+/** Vivres rapportés pour un tirage brut donné entre recolteMin et recolteMax. */
+export const recolte = (etat, contenu, tirage) => detailRecolte(etat, contenu, tirage).total;
+
+/** « dont outils +2, Bricoleurs +4 », ou '' quand rien ne s'ajoute à la récolte. */
+export function direAjouts(d) {
+  const parts = [['outils', d.outils], ['Bricoleurs', d.bricoleurs], ['chef', d.chef], ['à bord', d.aBord]]
+    .filter(([, n]) => n).map(([nom, n]) => `${nom} +${n}`);
+  return parts.length ? `dont ${parts.join(', ')}` : '';
 }
 
 /** Danger de l'île : blessés, mort ou vivres perdus, à parts égales [ORIG]. */
@@ -59,9 +76,11 @@ function danger(ctx, ile) {
 export function explorer(ctx) {
   const { etat, contenu, rng } = ctx;
   const ile = ileParId(contenu, etat.ileActuelle);
-  const butin = recolte(etat, contenu, entier(rng, ile.recolteMin, ile.recolteMax));
+  const detail = detailRecolte(etat, contenu, entier(rng, ile.recolteMin, ile.recolteMax));
+  const butin = detail.total;
   etat.vivres += butin;
-  ctx.ligne(`La fouille rapporte ${butin} ration${butin > 1 ? 's' : ''}.`, 'bon');
+  const ajouts = direAjouts(detail);
+  ctx.ligne(`La fouille rapporte ${butin} ration${butin > 1 ? 's' : ''}${ajouts ? ` (${ajouts})` : ''}.`, 'bon');
   changerMoral(ctx, Math.round(5 / etat.recurrence)); // [DÉC-9]
   etat.recurrence += 1;
   etat.compteurs.explorations += 1;
