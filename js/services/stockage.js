@@ -6,10 +6,19 @@ import { ok, echec } from '../commun/resultat.js';
 import { logErreur } from '../commun/journal.js';
 
 export const CLES = {
-  partie: 'submerssion.partie.v3',
+  partie: 'submerssion.partie.v4',
   profil: 'submerssion.profil.v2',
   reglages: 'submerssion.reglages.v1', // l'avertissement déjà accepté reste acquis
 };
+
+/**
+ * Version annoncée par le message d'arrêt (PLAN_V6 § B) : une partie d'une version antérieure est arrêtée
+ * avec un message, une seule fois.
+ */
+export const ARRET_VERSION = 3;
+
+/** Partie d'avant les épreuves : arrêtée avec le message. */
+export const CLE_PARTIE_V3 = 'submerssion.partie.v3';
 
 /** Partie d'avant le chef et le quai : annoncée « arrêtée », pas « tout a été effacé ». */
 export const CLE_PARTIE_V2 = 'submerssion.partie.v2';

@@ -15,7 +15,7 @@ const MINIMUMS = {
 const MAX_DESCRIPTION = 220;
 const MAX_BOUTON = 45;
 const MAX_COURT = 18;
-const EPITAPHES = ['noyade', 'accident', 'maladie', 'famine', 'cannibalisme', 'enfant'];
+const EPITAPHES = ['noyade', 'enlevement', 'accident', 'maladie', 'famine', 'cannibalisme', 'enfant'];
 const AGES = ['enfant', 'jeune', 'adulte', 'vieux'];
 const RANGS = ['D', 'C', 'B', 'A', 'S', 'SS'];
 const TALENTS = ['Marin', 'Navigateur', 'Medecin', 'Explorateur', 'Cuisinier', 'Pecheur', 'Ingenieur',
@@ -30,7 +30,7 @@ export const IMAGES = ['personne', 'epave', 'barque', 'canot', 'troc', 'poissons
 // Clés que le moteur lit : une clé absente afficherait « undefined » en pleine partie.
 const TEXTES_REQUIS = { meteo: ['tempete', 'vents', 'brouillard', 'calme'], fins: ['victoire', 'population', 'submersion'] };
 const LISTES_REQUISES = {
-  morts: ['famine', 'maladie', 'noyade', 'accident', 'cannibalisme'],
+  morts: ['famine', 'maladie', 'noyade', 'enlevement', 'accident', 'cannibalisme'],
   repliques: ['recrue', 'ileDure', 'ileDouce', 'penurie'],
 };
 const OBJETS = ['medicaments', 'outils', 'armes', 'artefacts'];
@@ -178,28 +178,41 @@ function verifierTablees(tablees, equipiers, erreurs) {
   return undefined;
 }
 
-const EFFETS_TEMPETE = ['jours', 'vivres', 'moral', 'blesses', 'malades', 'medicaments', 'outils', 'vent', 'victime'];
-const VICTIME = ['meurt', 'blessee'];
+const EFFETS_EPREUVE = ['jours', 'vivres', 'moral', 'blesses', 'malades', 'medicaments', 'outils', 'armes', 'artefacts', 'vent', 'disparu'];
+const DISPARU = ['noyade', 'enlevement'];
 export const MESURES = ['parties', 'tempetesAtteintes', 'tempetesPassees', 'fouilles', 'meilleureTempete', 'victoires', 'chefsGagnants'];
 
-/** Les 8 problèmes : un groupe connu et trois effets à clés connues. */
-function verifierTempete(liste, tablees, erreurs) {
-  if (!Array.isArray(liste) || liste.length < 8) return erreurs.push('tempete.js : 8 problèmes attendus');
+/** Les épreuves : la tempête (8 missions au moins) et les autres (4) ; groupes, objets et effets connus. */
+function verifierEpreuves(liste, tablees, objets, erreurs) {
+  if (!Array.isArray(objets) || !objets.length) return erreurs.push('objets.js : liste attendue');
+  const connus = new Set(objets.map((o) => o?.id));
+  for (const o of objets) {
+    for (const champ of ['id', 'nom', 'texte', 'texteAvant']) if (!estTexte(o?.[champ])) erreurs.push(`objets.js : « ${o?.id} » : champ « ${champ} » manquant`);
+  }
+  if (!Array.isArray(liste) || !liste.some((e) => e?.id === 'tempete')) return erreurs.push('epreuves.js : la tempête est attendue');
   const groupes = new Set((Array.isArray(tablees) ? tablees : []).map((t) => t?.id));
   const ids = new Set();
-  for (const p of liste) {
-    const s = (m) => erreurs.push(`tempete.js : « ${p?.id} » : ${m}`);
-    if (!estObjet(p)) { s('invalide'); continue; }
-    textesRequis(p, ['id', 'groupe', 'titre', 'description'], s);
-    if (ids.has(p.id)) s('identifiant en double');
-    ids.add(p.id);
-    if (!groupes.has(p.groupe)) s('groupe inconnu');
-    for (const niveau of ['rate', 'moitie', 'gain']) {
-      const e = p[niveau];
-      if (!estObjet(e) || !Object.keys(e).length) { s(`« ${niveau} » absent`); continue; }
-      for (const [cle, v] of Object.entries(e)) {
-        if (!EFFETS_TEMPETE.includes(cle)) s(`« ${niveau} » : effet inconnu « ${cle} »`);
-        else if (cle === 'victime' ? !VICTIME.includes(v) : !Number.isInteger(v)) s(`« ${niveau} » : valeur invalide pour « ${cle} »`);
+  for (const e of liste) {
+    const se = (m) => erreurs.push(`epreuves.js : « ${e?.id} » : ${m}`);
+    if (!estObjet(e)) { se('invalide'); continue; }
+    textesRequis(e, ['id', 'titre', 'texte'], se);
+    const minimum = e.id === 'tempete' ? 8 : 4;
+    if (!Array.isArray(e.missions) || e.missions.length < minimum) { se(`${minimum} missions attendues`); continue; }
+    for (const p of e.missions) {
+      const s = (m) => se(`mission « ${p?.id} » : ${m}`);
+      if (!estObjet(p)) { s('invalide'); continue; }
+      textesRequis(p, ['id', 'groupe', 'titre', 'description', 'reussi', 'echec'], s);
+      if (ids.has(p.id)) s('identifiant en double');
+      ids.add(p.id);
+      if (!groupes.has(p.groupe)) s('groupe inconnu');
+      for (const o of [p.objet, ...(p.envoisObjet ?? [])]) if (o !== undefined && !connus.has(o)) s(`objet inconnu « ${o} »`);
+      for (const niveau of ['rate', 'moitie', 'gain']) {
+        const effets = p[niveau];
+        if (!estObjet(effets) || !Object.keys(effets).length) { s(`« ${niveau} » absent`); continue; }
+        for (const [cle, v] of Object.entries(effets)) {
+          if (!EFFETS_EPREUVE.includes(cle)) s(`« ${niveau} » : effet inconnu « ${cle} »`);
+          else if (cle === 'disparu' ? !DISPARU.includes(v) : !Number.isInteger(v)) s(`« ${niveau} » : valeur invalide pour « ${cle} »`);
+        }
       }
     }
   }
@@ -277,7 +290,8 @@ export function validerContenu(donnees) {
     }
     const t = donnees.textes;
     if (!estObjet(t) || !estTexte(t.prologue) || !estTexte(t.remiseAZero) || !estTexte(t.partieArretee) || !Array.isArray(t.avertissement) || !Array.isArray(t.regles)
-      || !estObjet(t.meteo) || !estObjet(t.fins)) {
+      || !estObjet(t.meteo) || !estObjet(t.fins)
+      || !estObjet(t.perte) || !estObjet(t.epreuves) || !estObjet(t.objets) || !estObjet(t.aLEau)) {
       erreurs.push('textes.js : textes communs incomplets');
     } else {
       for (const [famille, cles] of Object.entries(LISTES_REQUISES)) {
@@ -321,7 +335,7 @@ export function validerContenu(donnees) {
       }
     }
     verifierTablees(donnees.tablees, donnees.equipiers, erreurs);
-    verifierTempete(donnees.tempete, donnees.tablees, erreurs);
+    verifierEpreuves(donnees.epreuves, donnees.tablees, donnees.objets, erreurs);
     verifierDeblocages(donnees.deblocages, donnees.equipiers, erreurs);
     verifierChefs(donnees, erreurs);
     const images = donnees.images ?? {};

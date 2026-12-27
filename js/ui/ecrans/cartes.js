@@ -114,7 +114,8 @@ const bilanDeChoix = (r) => el('div', { class: 'bilan' },
   r.morts.length ? el('p', { class: 'morts' }, el('strong', {}, r.morts.length > 1 ? 'Disparus : ' : 'Disparu : '),
     liste.format(r.morts.map((m) => (m.cause ? `${m.nom} (${m.cause})` : m.nom))), '.') : null,
   r.recrues.length ? el('p', { class: 'recrues' }, el('strong', {}, 'À bord : '), liste.format(r.recrues), '.') : null,
-  r.causes.length ? el('ul', { class: 'causes' }, r.causes.map((c) => el('li', {},
+  r.objet ? el('p', { class: 'trouvaille' }, logoObjet(r.objet.id), el('span', {}, r.objet.texte)) : null,
+  r.causes.length ? el('ul', { class: 'causes' }, r.causes.filter((c) => c.texte !== r.objet?.texte).map((c) => el('li', {},
     c.genre ? el('strong', { class: c.ton }, `${c.genre} : `) : null, insecables(c.texte)))) : null);
 
 /** La carte de résultat ; `bord` la jette. */
@@ -203,7 +204,7 @@ export function carte(vue, ctx) {
     case 'dilemme': {
       const [droite, gauche] = e.actions;
       return {
-        ...base, type: 'En mer · une décision', art: `mer:${vue.scene.image}:${e.art}`, titre: e.titre, recit: e.textes,
+        ...base, type: e.surtitre, art: `mer:${vue.scene.image}:${e.art}`, titre: e.titre, recit: e.textes,
         extra: [note, e.actions.every((a) => a.connu) ? null
           : el('p', { class: 'carnet' }, 'Chiffres cachés : choisissez une fois pour les voir.')],
         bords: [bord('g', gauche.court, gauche), bord('d', droite.court, droite)],
@@ -238,7 +239,8 @@ export function carte(vue, ctx) {
         bords: [suivre],
       };
     }
-    case 'tempete': return { ouverture, probleme: unProbleme, bilan: bilanTempete }[e.tempete.phase](vue, ctx, base);
+    case 'epreuve': return { ouverture, probleme: unProbleme, bilan: bilanEpreuve }[e.epreuve.phase](vue, ctx, base);
+    case 'aLEau': return aLEau(vue, ctx, base);
     case 'butin': {
       const [meds, recrue] = e.actions;
       return {
@@ -263,47 +265,71 @@ export function carte(vue, ctx) {
   }
 }
 
-/** Les 4 problèmes, découverts ensemble : on peut garder quelqu'un pour la suite. */
+/** Les 4 missions, découvertes ensemble : on peut garder quelqu'un pour la suite. */
 function ouverture(vue, { envoyer }, base) {
   const e = vue.ecran;
   return {
-    ...base, orage: true, type: 'En mer', art: 'tempete', titre: e.titre, recit: e.textes,
-    extra: el('ol', { class: 'problemes' }, e.tempete.problemes.map((p) => el('li', {},
-      el('strong', {}, p.titre), el('span', {}, p.groupe)))),
+    ...base, couvre: true, orage: true, type: 'En mer', art: e.art, titre: e.titre, recit: e.textes,
+    extra: el('ol', { class: 'problemes' }, e.epreuve.missions.map((m) => el('li', {},
+      el('strong', {}, m.titre, el('span', { class: 'groupe-mission' }, m.groupe)),
+      ligneObjet(m.objet),
+      m.danger ? el('span', { class: 'mortel' }, `! ${m.danger}`) : null))),
     bords: [{ cote: 'seul', verbe: e.actions[0].libelle, choisir: () => envoyer(e.actions[0].action) }],
   };
 }
 
+/** Logo d'un objet, ou rien tant que l'image manque. */
+function logoObjet(id) {
+  const style = fond(`objets/${id}`);
+  return style ? el('span', { class: 'logo-objet', style, 'aria-hidden': 'true' }) : null;
+}
+
+/** « Longue-vue à bord. » (coche) ou « Sans longue-vue : … » (croix). */
+const ligneObjet = (o) => (o ? el('span', { class: `objet-mission ${o.a ? 'a-bord' : 'manque'}` },
+  logoObjet(o.id), el('span', {}, `${o.a ? '✓' : '✗'} ${o.texte}`)) : null);
+
 /** Le niveau et ses effets, tels qu'ils seront appliqués. */
 const issueDite = (x) => [el('b', { class: `niveau ${x.cle}` }, `${x.niveau} : `), x.effet];
 
-/** Un problème : une ligne par personne, le résultat écrit avant de choisir. */
+/** Une mission : une ligne par envoi possible, le résultat écrit avant de choisir. */
 function unProbleme(vue, { envoyer }, base) {
   const e = vue.ecran;
-  const t = e.tempete;
-  const ligne = (x) => {
-    const tete = el('strong', {}, `${x.nom} · ${x.groupe}`);
-    if (x.raison) return el('div', { class: 'envoi ferme', 'aria-disabled': 'true' }, tete, el('span', {}, x.raison));
-    return el('button', { type: 'button', class: 'envoi', clic: () => envoyer({ type: 'ENVOYER', id: x.id }) },
-      tete, el('span', {}, issueDite(x)));
-  };
+  const t = e.epreuve;
+  const ligne = (x) => el('button', { type: 'button', class: 'envoi', clic: () => envoyer({ type: 'ENVOYER', id: x.id }) },
+    el('strong', {}, x.groupe ? `${x.nom} · ${x.groupe}` : x.nom), el('span', {}, issueDite(x)));
+  const restent = t.personnes.filter((x) => x.raison).map((x) => `${x.nom} (${x.raison.replace(/\.$/, '').toLowerCase()})`);
   return {
-    ...base, probleme: true, orage: true, type: e.surtitre, art: e.art, titre: e.titre, recit: e.textes,
-    extra: [el('p', { class: 'consigne' }, t.consigne), t.gain ? el('p', { class: 'consigne discret' }, t.gain) : null,
-      el('div', { class: 'envois' }, t.personnes.map(ligne))],
-    bords: [{ cote: 'seul', verbe: 'N\'envoyer personne', puces: [{ texte: `${t.aucun.niveau} : ${t.aucun.effet}` }],
+    ...base, couvre: true, probleme: true, orage: true, type: e.surtitre, art: e.art, titre: e.titre, recit: e.textes,
+    extra: [ligneObjet(t.objet), el('p', { class: 'consigne' }, t.consigne), t.gain ? el('p', { class: 'consigne discret' }, t.gain) : null,
+      el('div', { class: 'envois' }, t.personnes.filter((x) => !x.raison).map(ligne),
+        restent.length ? el('p', { class: 'envoi ferme' }, `Restent à bord : ${restent.join(', ')}.`) : null)],
+    bords: [{ cote: 'seul', verbe: e.actions.at(-1).libelle, puces: [{ texte: `${t.aucun.niveau} : ${t.aucun.effet}` }],
       choisir: () => envoyer({ type: 'ENVOYER', id: null }) }],
   };
 }
 
 /** Le bilan des quatre envois. */
-function bilanTempete(vue, { envoyer }, base) {
+function bilanEpreuve(vue, { envoyer }, base) {
   const e = vue.ecran;
   return {
-    ...base, orage: true, resultat: true, type: 'En mer', art: 'tempete', titre: e.titre, recit: e.textes,
-    extra: el('ul', { class: 'problemes' }, e.tempete.resultats.map((r) => el('li', {},
+    ...base, orage: true, resultat: true, type: 'En mer', art: e.art, titre: e.titre, recit: e.textes,
+    extra: el('ul', { class: 'problemes' }, e.epreuve.resultats.map((r) => el('li', {},
       el('strong', {}, `${r.titre} · ${r.qui}`), el('span', {}, issueDite(r))))),
     bords: [{ cote: 'seul', verbe: e.actions[0].libelle, choisir: () => envoyer(e.actions[0].action) }],
+  };
+}
+
+/** Quelqu'un est à l'eau : on choisit qui plonge ou quoi lancer. */
+function aLEau(vue, { envoyer }, base) {
+  const e = vue.ecran;
+  const ligne = (x) => el('button', { type: 'button', class: 'envoi', clic: () => envoyer({ type: 'SAUVER', id: x.id }) },
+    el('strong', {}, x.nom), el('span', {}, x.effet));
+  const rien = e.aLEau.choix.at(-1);
+  return {
+    ...base, couvre: true, probleme: true, orage: true, grave: true, type: 'En mer', art: e.art, titre: e.titre, recit: e.textes,
+    extra: [e.aLEau.note ? el('p', { class: 'consigne' }, e.aLEau.note) : null,
+      el('div', { class: 'envois' }, e.aLEau.choix.slice(0, -1).map(ligne))],
+    bords: [{ cote: 'seul', verbe: rien.nom, puces: [{ texte: rien.effet }], choisir: () => envoyer({ type: 'SAUVER', id: null }) }],
   };
 }
 

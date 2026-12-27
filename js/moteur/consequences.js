@@ -3,10 +3,11 @@
  * l'état d'avant et d'après et on relit le récit de l'action, sans aucun tirage.
  * L'objet produit est du JSON simple : il est enregistré avec la partie.
  */
+import { nomObjet } from './objets.js';
 import { fiche } from './equipage.js';
 import { moralEquipe } from './moral.js';
 import { ileParId } from './traversee.js';
-import { dilemmeParId } from './dilemmes.js';
+import { dilemmeParId, selonBesoin } from './dilemmes.js';
 import { reformuler, decrire, chances } from './vue.js';
 import { changementsDeTablees } from './combos.js';
 import { besoin } from './famine.js';
@@ -64,6 +65,11 @@ function intitule(avant, action, contenu) {
     case 'IGNORER': return 'Garder le cap';
     case 'PARTIR': return 'Partir';
     case 'APPROCHER': return 'Aller voir';
+    case 'SAUVER': {
+      if (action.id === null) return 'Ne rien faire';
+      const objet = contenu.objets.find((o) => o.id === action.id);
+      return objet ? `Lancer : ${objet.nom}` : `Envoyer ${fiche(contenu, action.id).nom}`;
+    }
     case 'BUTIN': return action.genre === 'recrue' ? 'Une recrue' : 'Des médicaments';
     case 'RECRUTER': return `Accueillir ${fiche(contenu, action.id).nom}`;
     case 'CHOISIR': return dilemmeParId(contenu, avant.ecran.id).choix[action.choix].libelle;
@@ -83,7 +89,8 @@ function intitule(avant, action, contenu) {
 /** Les tirages d'un choix de dilemme : arrivés ou non, avec leur probabilité. */
 function tirages(avant, action, textes, contenu) {
   if (action.type !== 'CHOISIR') return [];
-  return dilemmeParId(contenu, avant.ecran.id).choix[action.choix].risques.map((r) => {
+  // Mêmes gains que ceux appliqués : le besoin se lit sur l'état d'avant le choix.
+  return selonBesoin(avant, contenu, dilemmeParId(contenu, avant.ecran.id).choix[action.choix]).risques.map((r) => {
     const effets = Object.entries(r.effets).map(([k, v]) => decrire(k, v, true));
     const heureux = effets.every((e) => e.ton === 'bon');
     const arrive = textes.includes(r.texte);
@@ -165,7 +172,7 @@ function repasDuSoir(avant, apres, lignes) {
 export function consequences(avant, apres, action, lignes, contenu, jalon) {
   const partis = avant.equipage.filter((m) => !apres.equipage.some((x) => x.id === m.id));
   const DE = {
-    famine: 'de faim', maladie: 'de maladie', noyade: 'noyade', accident: 'accident',
+    famine: 'de faim', maladie: 'de maladie', noyade: 'noyade', enlevement: 'enlèvement', accident: 'accident',
     cannibalisme: 'sacrifice, sur votre ordre',
   };
   const morts = partis.filter((m) => Object.hasOwn(apres.causes, m.id));
@@ -188,6 +195,9 @@ export function consequences(avant, apres, action, lignes, contenu, jalon) {
     c.causes.push({ genre: 'Santé', texte: `Le risque de maladie ${monte ? 'monte' : 'baisse'}.`, ton: monte ? 'mauvais' : 'bon' });
   }
   c.tablees = tablees(avant, apres, contenu);
+  // Un objet trouvé est montré à part, avec son logo.
+  const trouve = (apres.objets ?? []).find((o) => !(avant.objets ?? []).includes(o));
+  if (trouve) c.objet = { id: trouve, texte: contenu.textes.objets.trouve.replace('{objet}', nomObjet(contenu, trouve)) };
   const repas = repasDuSoir(avant, apres, lignes);
   if (repas) Object.assign(c, repas);
   c.phrase = conclusion(c, contenu);
@@ -205,4 +215,5 @@ export const resultatLisible = (r) => r !== null && typeof r === 'object' && r.v
   && liste(r.causes, (x) => texte(x.genre) && texte(x.texte))
   && liste(r.morts, (x) => texte(x.nom) && texte(x.cause))
   && Array.isArray(r.recrues) && r.recrues.every(texte)
+  && (r.objet === undefined || (texte(r.objet?.id) && texte(r.objet?.texte)))
   && (r.tablees === undefined || liste(r.tablees, (x) => texte(x.texte)));

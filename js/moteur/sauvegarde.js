@@ -14,20 +14,30 @@ const ligne = (l) => objet(l) && texte(l.texte);
 const lignes = (l) => Array.isArray(l) && l.every(ligne);
 
 const PHASES = ['ouverture', 'probleme', 'bilan'];
+const entierPositif = (v) => Number.isInteger(v) && v >= 0;
 
-/** La grande tempête relue : problèmes connus, personnes connues, résultats lisibles. */
-const tempeteValable = (t, ids, problemes) => objet(t) && Array.isArray(t.problemes) && t.problemes.length > 0
-  && t.problemes.every((p) => problemes.has(p)) && Number.isInteger(t.index) && t.index >= 0
-  && Array.isArray(t.partis) && t.partis.every((x) => ids.has(x)) && (t.victime === null || ids.has(t.victime))
-  && typeof t.faite === 'boolean' && typeof t.vent === 'boolean' && typeof t.annule === 'boolean' && typeof t.comptee === 'boolean' && Array.isArray(t.resultats)
-  && t.resultats.every((r) => objet(r) && problemes.has(r.probleme) && texte(r.niveau) && texte(r.texte));
+/** Les épreuves relues : programme et épreuve en cours lisibles, missions et personnes connues. */
+function epreuvesValables(v, ids, epreuves, missions, idsObjets) {
+  if (!objet(v) || typeof v.vent !== 'boolean' || typeof v.comptee !== 'boolean' || !entierPositif(v.vecues)
+    || !(v.tempete === null || entierPositif(v.tempete))) return false;
+  if (v.programme !== null && !(Array.isArray(v.programme) && v.programme.every((p) => objet(p) && epreuves.has(p.id)
+    && Number.isInteger(p.traversee) && typeof p.faite === 'boolean'))) return false;
+  const c = v.courante;
+  return c === null || (objet(c) && epreuves.has(c.id) && Array.isArray(c.missions) && c.missions.length > 0
+    && c.missions.every((m) => missions.has(m)) && entierPositif(c.index) && Array.isArray(c.partis) && c.partis.every((x) => ids.has(x))
+    && typeof c.annule === 'boolean' && typeof c.avantAccoster === 'boolean' && Array.isArray(c.resultats)
+    && c.resultats.every((r) => objet(r) && missions.has(r.probleme) && texte(r.niveau) && texte(r.texte)
+      && (r.id === null || ids.has(r.id) || idsObjets.has(r.id))));
+}
 
 /** Renvoie le nom du premier champ fautif, ou '' si la partie est complète. */
 export function champFautif(etat, contenu, typesEcran) {
-  if (!objet(etat) || etat.version !== 2) return 'version';
+  if (!objet(etat) || etat.version !== 3) return 'version';
 
   const idsIles = new Set([...contenu.iles, ...contenu.refuges].map((i) => i.id));
-  const idsProblemes = new Set(contenu.tempete.map((p) => p.id));
+  const idsEpreuves = new Set(contenu.epreuves.map((e) => e.id));
+  const idsMissions = new Set(contenu.epreuves.flatMap((e) => e.missions.map((m) => m.id)));
+  const idsObjets = new Set(contenu.objets.map((o) => o.id));
   const ids = new Set(contenu.equipiers.map((e) => e.id));
   const idsDilemmes = new Set(contenu.dilemmes.map((d) => d.id));
   const listeDe = (v, connus) => Array.isArray(v) && v.every((x) => connus.has(x));
@@ -52,7 +62,10 @@ export function champFautif(etat, contenu, typesEcran) {
     // Facultatif : absent des parties plus anciennes, qui n'auront pas la phrase d'arrivée.
     trajet: etat.trajet === undefined || etat.trajet === null || nombres(etat.trajet, ['jourDepart', 'prevu']),
     equipage: Array.isArray(etat.equipage) && etat.equipage.every(membre),
-    tempete: tempeteValable(etat.tempete, ids, idsProblemes),
+    epreuves: epreuvesValables(etat.epreuves, ids, idsEpreuves, idsMissions, idsObjets),
+    objets: listeDe(etat.objets, idsObjets),
+    caches: objet(etat.caches) && Object.entries(etat.caches).every(([ile, o]) => idsIles.has(ile) && idsObjets.has(o)),
+    aLEau: etat.aLEau === null || (objet(etat.aLEau) && ids.has(etat.aLEau.victime) && typeof etat.aLEau.arret === 'boolean'),
     enAttente: Array.isArray(etat.enAttente) && etat.enAttente.every((x) => objet(x) && ['recrue', 'quai'].includes(x.genre)),
     chef: etat.chef === null || ids.has(etat.chef),
     repasOffert: typeof etat.repasOffert === 'boolean',
@@ -76,8 +89,9 @@ export function champFautif(etat, contenu, typesEcran) {
       && (e.type !== 'recrutement' || (Array.isArray(e.candidats) && e.candidats.length === 2
         && listeDe(e.candidats, ids) && etat.enAttente?.length > 0
         && objet(e.suite) && typesEcran.includes(e.suite.type) && e.suite.type !== 'recrutement'))
-      && (e.type !== 'tempete' || (PHASES.includes(e.phase)
-        && (e.phase !== 'probleme' || etat.tempete?.index < etat.tempete?.problemes?.length)))
+      && (e.type !== 'epreuve' || (PHASES.includes(e.phase) && objet(etat.epreuves?.courante)
+        && (e.phase !== 'probleme' || etat.epreuves.courante.index < etat.epreuves.courante.missions?.length)))
+      && (e.type !== 'aLEau' || objet(etat.aLEau))
       && (e.type !== 'fin' || objet(etat.fin)),
     compteurs: nombres(etat.compteurs, Object.keys(modele.compteurs)),
     causes: objet(etat.causes),

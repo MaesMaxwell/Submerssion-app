@@ -334,6 +334,18 @@ progress { width: 100%; }
 .niveau.moitie, .niveau.rate { color: var(--mal); }
 .problemes { list-style: none; margin: 0 0 var(--p4); padding: 0; font-size: var(--t13); line-height: 1.2; }
 .problemes li { display: flex; flex-direction: column; padding: var(--p4) 0; border-top: var(--p1) dashed var(--neutre); }
+.problemes strong { display: flex; justify-content: space-between; gap: var(--p6); }
+.problemes .objet-mission .logo-objet { width: 18px; height: 18px; }
+.groupe-mission { font-weight: 400; white-space: nowrap; }
+.mortel { color: var(--mal); font-weight: 700; }
+.objet-mission, .trouvaille { display: flex; align-items: center; justify-content: center; gap: var(--p6); }
+.objet-mission.manque { color: var(--mal); }
+.carte.probleme .interieur > .objet-mission { font-size: var(--t13); margin-bottom: var(--p4); }
+.logo-objet { flex: none; display: inline-block; width: calc(var(--l) * 1px); height: calc(var(--h) * 1px); background-repeat: no-repeat; background-size: 100% 100%; image-rendering: pixelated; }
+.problemes .logo-objet { width: var(--p24, 24px); height: var(--p24, 24px); }
+.trouvaille { border: var(--p2) solid var(--encre); border-radius: var(--p10); padding: var(--p4) var(--p6); font-weight: 700; }
+.objets-a-bord ul { list-style: none; margin: 0 0 var(--p12); padding: 0; }
+.objets-a-bord li { display: flex; align-items: center; gap: var(--p6); padding: var(--p2) 0; }
 .rappel { font-size: var(--t13); font-weight: 700; margin: 0 0 var(--p2); line-height: 1.2; }
 .carte.quai .bord .fx { font-size: var(--t12); line-height: 1.2; }
 

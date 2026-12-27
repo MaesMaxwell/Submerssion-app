@@ -13,7 +13,7 @@ import { jauges, route, reperes } from './composants/hud.js';
 import { poserCarte, attendreCarte } from './composants/carte.js';
 import { recruter } from './composants/recrutement.js';
 import { panneau, journal, explications, itineraire, fiche, ficheJauge, ficheGroupe } from './composants/panneau.js';
-import { equipage } from './composants/equipe.js';
+import { equipage, objetsABord } from './composants/equipe.js';
 import { savoirs } from './composants/savoirs.js';
 import { antirebond } from './composants/antirebond.js';
 import { boutonsSon } from './composants/reglages-son.js';
@@ -178,6 +178,7 @@ export function demarrerApp(racine, service) {
       const vue = lire(service.vue());
       if (!vue) return null;
       return [el('p', { class: 'discret' }, `À bord : ${vue.equipe.length}. Médicaments : ${vue.bandeau.medicaments}. Touchez un nom.`),
+        objetsABord(vue.objets),
         equipage(vue.equipe, ouverts, (action) => {
           const suite = lire(service.envoyer(action, { resultat: false }));
           const dernier = suite?.journal.at(-1)?.texte ?? message;
@@ -339,7 +340,8 @@ export function demarrerApp(racine, service) {
       voile, viser: (prevu) => poserHud(montree, prevu),
       scene: { lumiere: eclairage, pluie, equipage: vue.scene.passagers },
       // La carte s'arrête sous le radeau et défile ; au choix du chef le radeau est masqué.
-      plancher: () => (desc.chef ? 0 : dessiner((m) => m.basRadeau()) ?? 0),
+      // Une épreuve ou un sauvetage se lit d'un seul coup d'oeil : la carte peut aussi couvrir le radeau.
+      plancher: () => (desc.chef || desc.couvre ? 0 : dessiner((m) => m.basRadeau()) ?? 0),
       ajustee: () => {
         // L'île déjà en grand dans le décor n'est pas répétée sur la carte.
         const art = zone.querySelector('.interieur > .art');

@@ -1,6 +1,7 @@
 /** Effet de chaque action sur l'état de travail. */
 import { explorer } from './exploration.js';
-import { partir, finirTraversee, jourEnMer, choisirDestination, accoster } from './traversee.js';
+import { sauver } from './sauvetage.js';
+import { partir, finirTraversee, apresMeteo, jourEnMer, choisirDestination, arriver } from './traversee.js';
 import { passerLaNuit, finDesSoins, reponseCorps, reponseSacrifices } from './nuit.js';
 import { piocherDilemme, resoudreDilemme, dilemmeParId, indisponible } from './dilemmes.js';
 import { soigner } from './maladie.js';
@@ -9,7 +10,7 @@ import { monter } from './competences.js';
 import { embarquer, prochainRecrutement, relancer } from './recrutement.js';
 import { recruter } from './equipage.js';
 import { choisirChef, attendre, quitterLeQuai } from './quai.js';
-import { envoyer, terminerTempete } from './tempete.js';
+import { envoyer, cloturer, recompensee } from './epreuves.js';
 import { REGLES } from './constantes.js';
 
 /** Sur une île : le choix entre fouiller et partir. */
@@ -18,25 +19,35 @@ function auMatin(ctx) {
   return { type: 'planification' };
 }
 
-/** Enchaîne selon l'écran : tempête, matin, nuit ou nouvelle journée. */
+/** Après une épreuve : on accoste si l'on arrivait, sinon le soir tombe en mer. */
+function apresEpreuve(ctx) {
+  return ctx.etat.epreuves.courante?.avantAccoster ? arriver(ctx) : { type: 'rapport', titre: 'En mer' };
+}
+
+/** Le bilan lu : récompense à 3 réussites, sinon la suite. */
+function finEpreuve(ctx) {
+  cloturer(ctx);
+  return recompensee(ctx.etat) ? { type: 'butin' } : apresEpreuve(ctx);
+}
+
+/** Enchaîne selon l'écran : épreuve, matin, nuit ou nouvelle journée. */
 function continuer(ctx) {
   const { type, phase } = ctx.etat.ecran;
-  if (type === 'tempete') return phase === 'bilan' ? terminerTempete(ctx) : { type: 'tempete', phase: 'probleme' };
+  if (type === 'epreuve') return phase === 'bilan' ? finEpreuve(ctx) : { type: 'epreuve', phase: 'probleme' };
   if (type === 'rapport' || type === 'arrivee') return passerLaNuit(ctx);
   if (type === 'prologue') return { type: 'chef' };
   if (ctx.etat.lieu === 'mer') return jourEnMer(ctx); // la traversée reprend seule
   return auMatin(ctx);
 }
 
-/** La récompense d'après la tempête, puis l'île suivante. */
+/** La récompense d'après l'épreuve, puis la suite. */
 function prendreButin(ctx, genre) {
   if (genre === 'recrue') recruter(ctx);
   else {
     ctx.etat.inventaire.medicaments += REGLES.butinMedicaments;
     ctx.ligne(`Vous récupérez ${REGLES.butinMedicaments} médicaments.`, 'bon');
   }
-  accoster(ctx);
-  return auMatin(ctx);
+  return apresEpreuve(ctx);
 }
 
 /** Actions d'écran : chacune renvoie l'écran suivant. */
@@ -48,6 +59,7 @@ export const ACTIONS = {
   EXPLORER: (ctx) => explorer(ctx),
   ENVOYER: (ctx, { id }) => envoyer(ctx, id),
   BUTIN: (ctx, { genre }) => prendreButin(ctx, genre),
+  SAUVER: (ctx, { id }) => apresMeteo(ctx, sauver(ctx, id)),
   TRAVERSER: (ctx) => partir(ctx),
   APPROCHER: (ctx) => {
     const id = piocherDilemme(ctx);

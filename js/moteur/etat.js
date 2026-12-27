@@ -4,13 +4,14 @@ import { suivant, melanger } from './hasard.js';
 import { debloques } from './quai.js';
 import { debloquer } from './deblocages.js';
 import { assainirProfil } from './competences.js';
-import { tirerProblemes } from './tempete.js';
+import { epreuvesNeuves } from './epreuves.js';
+import { cacher } from './objets.js';
 
 /** Crée l'état initial. Les entrées sont déjà validées par la porte d'entrée. */
 export function nouvelEtat(graine, profil, contenu) {
   const reglage = DEPART;
   const etat = {
-    version: 2, graine, hasard: graine | 0,
+    version: 3, graine, hasard: graine | 0,
     jour: 1, joursTotal: reglage.jours,
     ilesAtteintes: 0, ilesTotal: REGLES.iles,
     // Traversée en cours : { jourDepart, prevu, gros, vent } (traversee.js), sinon null.
@@ -25,8 +26,10 @@ export function nouvelEtat(graine, profil, contenu) {
     // Le quai (quai.js) : jours attendus, repas en suspens, refusés du jour.
     quai: { jours: 0, repasDu: false, total: 0, repas: 0, refuses: [], relance: false },
     enAttente: [], // choix dus après l'action en cours (recrutement.js)
-    // La grande tempête (tempete.js). `vent` : le prochain trajet est raccourci.
-    tempete: { problemes: [], index: 0, partis: [], victime: null, resultats: [], faite: false, vent: false, annule: false, comptee: false },
+    // Les épreuves (epreuves.js), les objets trouvés et ceux que cachent les îles (objets.js).
+    epreuves: epreuvesNeuves(), objets: [], caches: {},
+    // Quelqu'un à l'eau (sauvetage.js). Les champs suivants attendent les lots à venir : les parties n'auront pas à être arrêtées.
+    aLEau: null, activites: null, miniJeu: null, miniJeuxJoues: [], negociation: null, negociationsVues: [],
     repasOffert: false, // chef Antoine : le premier repas après une île
     mortAnnulee: false, // chef Noé : la première mort de la partie
     debloquesPartie: [], // annoncés à la fin
@@ -36,7 +39,7 @@ export function nouvelEtat(graine, profil, contenu) {
     ecran: { type: 'prologue', lignes: [] },
     compteurs: {
       famine: 0, maladie: 0, accident: 0, sacrifies: 0, cannibalisme: 0, recrues: 0, dilemmes: 0,
-      explorations: 0, moments: 0, meteos: 0, apparitions: 0,
+      explorations: 0, moments: 0, meteos: 0, apparitions: 0, enlevement: 0, aLEau: 0,
     },
     xpGagnee: 0,
     causes: {}, // id du mort → cause, pour le bilan
@@ -53,6 +56,7 @@ export function nouvelEtat(graine, profil, contenu) {
   // Un profil migré peut avoir déjà rempli une condition.
   debloquer(etat.profil, contenu);
   etat.pioche = debloques(etat.profil, contenu);
-  etat.tempete.problemes = tirerProblemes(rng, contenu, etat.pioche);
+  // Les 4 îles que la route atteindra sont les premières du paquet.
+  etat.caches = cacher(rng, contenu, etat.paquets.iles);
   return etat;
 }

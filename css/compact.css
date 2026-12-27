@@ -17,9 +17,13 @@
 .carte.resultat .aide { font-size: var(--t12); }
 .carte.resultat .bord { min-height: var(--p48); }
 .carte.resultat .soigner { margin-top: var(--p2); }
+/* Bilan d'épreuve : quatre phrases et leurs effets, plus « À savoir », sans défiler à 360×640. */
+.carte.resultat .problemes { margin-bottom: 0; line-height: 1.15; }
+.carte.resultat .problemes li { padding: var(--p2) 0; }
+.carte.resultat .interieur:has(.problemes) :is(.recit p, .aide) { margin-block: 0 var(--p2); }
 /* « Qui monte ? » : portraits plus petits. */
 .candidat { gap: 0; line-height: 1.1; }
 .candidat .art { height: var(--p48); }
 .candidat .art[hidden] { display: none; }
 /* Tempête : la carte est haute ; seules les jauges et le menu restent sur la mer. */
-#app[data-ecran="tempete"] :is(button#route, button#cap, #reperes) { display: none; }
+#app:is([data-ecran="epreuve"], [data-ecran="aLEau"]) :is(button#route, button#cap, #reperes) { display: none; }

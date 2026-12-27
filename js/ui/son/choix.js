@@ -6,7 +6,7 @@
 import { ok, echec } from '../../commun/resultat.js';
 import { logErreur } from '../../commun/journal.js';
 
-/** Les épreuves et les mini-jeux qui ont leur musique (seule la tempête existe aujourd'hui). */
+/** Les épreuves et les mini-jeux qui ont leur musique (les mini-jeux n'existent pas encore). */
 export const EPREUVES = ['tempete', 'pirates', 'douane', 'brouillard', 'feu', 'fievre', 'paquebot', 'bete',
   'clochers', 'rats', 'calme', 'pluie', 'naufrages'];
 export const JEUX = ['poisson', 'filet', 'marchandage', 'mouette', 'gaffe', 'ecoper', 'toits', 'decombres',
@@ -24,12 +24,13 @@ function secoursDe(musique, ile) {
   return [];
 }
 export const AMBIANCES = ['amb_vagues', 'amb_vent', 'amb_pluie', 'amb_ile'];
-/** `sfx_objet` et `sfx_a_l_eau` attendent le lot D, qui crée ces moments. */
 export const BRUITAGES = ['ui_carte', 'ui_choix', 'sfx_repas', 'sfx_recrue', 'sfx_fouille', 'sfx_objet',
   'sfx_reussie', 'sfx_moitie', 'sfx_ratee', 'sfx_a_l_eau', 'sfx_competence', 'sfx_victoire'];
 
 /** La fête de victoire est à l'écran (pas seulement derrière une carte de résultat). */
 const fete = (vue) => Boolean(vue?.ecran?.fin?.victoire) && !vue.resultat?.attente;
+/** La carte « à l'eau » est à l'écran (pas encore cachée par une carte de résultat). */
+const aLEau = (vue) => vue?.ecran?.type === 'aLEau' && !vue.resultat?.attente;
 const mort = (vue) => Boolean(vue.ecran.morts?.length || vue.resultat?.morts?.length);
 
 /**
@@ -37,7 +38,7 @@ const mort = (vue) => Boolean(vue.ecran.morts?.length || vue.resultat?.morts?.le
  * des niveaux de 0 à 1 qui multiplient le volume de la fiche. `vue` null : hors partie.
  * `lumiere` : celle de la scène dessinée ; `avant` : la musique précédente ;
  * `eauHaute` : la carte montre de la pluie à cause de la montée de l'eau.
- * `epreuve`, `jeu` : identifiants de l'épreuve ou du mini-jeu affiché, pour les lots à venir.
+ * `epreuve` : remplace l'épreuve lue dans la vue ; `jeu` : mini-jeu affiché, pour les lots à venir.
  */
 export function sceneSonore(vue, { lumiere = null, avant = null, eauHaute = false, epreuve = null, jeu = null } = {}) {
   try {
@@ -53,7 +54,7 @@ export function sceneSonore(vue, { lumiere = null, avant = null, eauHaute = fals
     const large = (vue.bandeau?.iles ?? 0) % 2 === 1;
     // Sur une île, sa musique dure toute la visite.
     const lieu = ile ? (ileId ? `mus_ile_${ileId}` : 'mus_ile') : large ? 'mus_mer_large' : 'mus_mer';
-    const enEpreuve = epreuve ?? (type === 'tempete' ? 'tempete' : null);
+    const enEpreuve = epreuve ?? (type === 'epreuve' ? vue.ecran.epreuve?.id ?? null : null);
     let musique;
     if (grave) musique = null;
     // Carte de résultat : la suite n'est pas encore montrée, le son ne l'annonce pas.
@@ -63,7 +64,7 @@ export function sceneSonore(vue, { lumiere = null, avant = null, eauHaute = fals
     else if (jeu && !(ile && jeu === 'decombres')) musique = `mus_jeu_${jeu}`;
     else if (enEpreuve) musique = `mus_epreuve_${enEpreuve}`;
     else musique = lumiere === 'nuit' ? 'mus_soir' : lieu;
-    const orage = lumiere === 'tempete' && !(attente && type === 'tempete');
+    const orage = lumiere === 'tempete' && !(attente && type === 'epreuve');
     const fond = {
       musique, secours: secoursDe(musique, ileId), eau: vue.niveauEau, amb_vagues: ile ? 0.5 : 1, amb_vent: ile ? 0.15 : 0.3,
       amb_pluie: eauHaute ? 0.3 : 0, amb_ile: ile ? 1 : 0,
@@ -87,16 +88,20 @@ const MISSION = { gain: 'sfx_reussie', reussi: 'sfx_reussie', moitie: 'sfx_moiti
 export function bruitDuGeste(action, avant, vue) {
   try {
     if (fete(vue) && !fete(avant)) return ok('sfx_victoire');
+    // Avant le bruit de carte : elle arrive souvent en jetant un résultat.
+    if (aLEau(vue) && !aLEau(avant)) return ok('sfx_a_l_eau');
     if (!action) return ok('ui_carte');
     // Une mort se passe de bruitage.
     if (mort(vue)) return ok(null);
     const passagers = new Set(avant.scene.passagers);
     if (vue.scene.passagers.some((id) => !passagers.has(id))) return ok('sfx_recrue');
     if (action.type === 'ENVOYER') {
-      const t = avant.ecran.tempete;
+      const t = avant.ecran.epreuve;
       const envoi = action.id === null ? t?.aucun : t?.personnes.find((x) => x.id === action.id);
       return ok(MISSION[envoi?.cle] ?? 'ui_choix');
     }
+    // L'objet trouvé l'emporte sur le bruit de la fouille.
+    if (vue.resultat?.objet) return ok('sfx_objet');
     if (action.type === 'EXPLORER') return ok('sfx_fouille');
     if (vue.resultat?.repas !== undefined) return ok('sfx_repas');
     return ok('ui_choix');

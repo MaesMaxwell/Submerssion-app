@@ -17,10 +17,11 @@ import { gagnerXp, refusApprentissage, assainirProfil, monter } from './competen
 import { construireVue, vueSavoirs } from './vue.js';
 import { champFautif } from './sauvegarde.js';
 import { prochainRecrutement } from './recrutement.js';
-import { indisponibilite } from './tempete.js';
+import { indisponibilite, envoiObjet, missionParId } from './epreuves.js';
 import { chefsPossibles, refusAttente } from './quai.js';
 import { peutRelancer } from './recrutement.js';
 import { mesurer, debloquer } from './deblocages.js';
+import { envois } from './sauvetage.js';
 import { consequences, resultatLisible, INFORMATIFS } from './consequences.js';
 
 import { dilemmeParId, indisponible } from './dilemmes.js';
@@ -40,13 +41,16 @@ const PAR_ECRAN = {
   sacrifices: (etat) => Array.from({ length: etat.ecran.max + 1 }, (_, nombre) => ({ type: 'SACRIFIER', nombre })),
   recrutement: (etat, contenu) => [...etat.ecran.candidats.map((id) => ({ type: 'RECRUTER', id })),
     ...(contenu && peutRelancer(etat, contenu) ? [{ type: 'RELANCER' }] : [])],
-  tempete: (etat, contenu) => {
+  epreuve: (etat, contenu) => {
     if (etat.ecran.phase !== 'probleme') return [{ type: 'CONTINUER' }];
-    const probleme = etat.tempete.problemes[etat.tempete.index];
+    const c = etat.epreuves.courante;
     // Sans le contenu, personne ne peut être jugé disponible : seul « personne » reste offert.
-    const envoyables = contenu ? etat.equipage.filter((m) => !indisponibilite(etat, contenu, m.id, probleme)) : [];
-    return [...envoyables.map((m) => ({ type: 'ENVOYER', id: m.id })), { type: 'ENVOYER', id: null }];
+    const mission = contenu ? missionParId(contenu, c.missions[c.index]) : null;
+    const objets = (mission?.envoisObjet ?? []).filter((o) => envoiObjet(etat, mission, o));
+    const envoyables = contenu ? etat.equipage.filter((m) => !indisponibilite(etat, contenu, m.id)).map((m) => m.id) : [];
+    return [...objets, ...envoyables, null].map((id) => ({ type: 'ENVOYER', id }));
   },
+  aLEau: (etat, contenu) => (contenu ? envois(etat, contenu) : [null]).map((id) => ({ type: 'SAUVER', id })),
   butin: (etat) => [{ type: 'BUTIN', genre: 'medicaments' },
     ...(etat.equipage.length < REGLES.equipageMax && etat.pioche.length ? [{ type: 'BUTIN', genre: 'recrue' }] : [])],
   fin: () => [],
@@ -81,7 +85,7 @@ const CHAMPS = ['type', 'choix', 'id', 'accepter', 'nombre', 'genre'];
 const identiques = (a, b) => CHAMPS.every((c) => a[c] === b?.[c]);
 
 /** hasOwn : une clé héritée d'Object (« constructor ») n'est pas un écran. */
-const etatValide = (etat) => etat?.version === 2 && Object.hasOwn(PAR_ECRAN, etat.ecran?.type)
+const etatValide = (etat) => etat?.version === 3 && Object.hasOwn(PAR_ECRAN, etat.ecran?.type)
   && Array.isArray(etat.equipage);
 
 /** Exécute `travail` et convertit toute exception en échec logué. */
@@ -283,8 +287,8 @@ export function resumer(avant, apres, action, lignes, contenu, options) {
     }
     // Au quai, le choix se lit sur l'écran suivant : pas de carte de résultat.
     if (avant.ecran.type === 'chef' || avant.quai.repasDu || apres.ecran.type === 'quai') return ok(null);
-    // Dans la tempête, chaque résultat est écrit avant le choix et redit au bilan.
-    if (apres.ecran.type === 'tempete' || avant.ecran.type === 'tempete') return ok(null);
+    // Dans une épreuve, chaque résultat est écrit avant le choix et redit au bilan.
+    if (apres.ecran.type === 'epreuve' || avant.ecran.type === 'epreuve') return ok(null);
     const r = consequences(avant, apres, action, lignes, contenu, options?.jalon);
     const raconte = INFORMATIFS.includes(apres.ecran.type);
     // Avant une carte à décider, une simple réplique ne vaut pas un appui de plus.

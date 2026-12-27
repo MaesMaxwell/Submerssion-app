@@ -7,7 +7,8 @@ import { moralEquipe, changerMoral, vitesseDuMoral } from './moral.js';
 import { terminer } from './fin.js';
 import { bonusVitesse, comptes } from './combos.js';
 import { bonusChef, plusABord } from './bonus.js';
-import { auBord, ouvrir as ouvrirTempete } from './tempete.js';
+import { tomber } from './sauvetage.js';
+import { TEMPETE, prevue, programmer, tirerJour, reporter, ouvrir as ouvrirEpreuve } from './epreuves.js';
 
 /** Île ou refuge par identifiant. */
 export const ileParId = (contenu, id) => [...contenu.iles, ...contenu.refuges].find((i) => i.id === id);
@@ -31,13 +32,15 @@ export function estimation(etat, contenu, miles) {
   return v > 0 ? Math.max(1, Math.ceil(miles / v)) : 1;
 }
 
-const moyenne = (lieux) => lieux.reduce((s, l) => s + l.distance, 0) / lieux.length;
+/** Miles à parcourir pour atteindre `lieu` : sa distance écrite, réduite par le réglage (les épreuves prennent des jours). */
+export const distanceDe = (lieu) => Math.round(lieu.distance * REGLES.distances);
+
+const moyenne = (lieux) => lieux.reduce((s, l) => s + distanceDe(l), 0) / lieux.length;
 
 /**
  * Jours de mer prévus jusqu'au refuge, avant arrondi (0 : arrivé, ou personne à bord).
  * Chaque traversée compte sa durée moyenne plus un demi-jour (un jour entamé est perdu), la dernière
- * a la distance du refuge. La grande tempête compte comme une traversée ordinaire : une durée propre
- * à elle laisserait deviner sa place, qui est secrète. L'équipage grossit en route de
+ * a la distance du refuge. Les épreuves ne sont pas comptées : leur place est secrète. L'équipage grossit en route de
  * `REGLES.recruesParTrajet` par traversée, sans dépasser le radeau ni la pioche ; son moral monte de
  * `REGLES.moralParTrajet` par traversée suivante, jusqu'à `REGLES.moralEnRouteMax`.
  */
@@ -50,7 +53,8 @@ export function voyageExact(etat, contenu) {
   const allure = (pop) => (pop + ajout) / (pop + moitie);
   const moral = moralEquipe(etat);
   const plafond = Math.min(REGLES.equipageMax, n + etat.pioche.filter((id) => !etat.equipage.some((m) => m.id === id)).length);
-  const refuge = ileParId(contenu, etat.paquets.refuges[0])?.distance ?? moyenne(contenu.refuges);
+  const lieuRefuge = ileParId(contenu, etat.paquets.refuges[0]);
+  const refuge = lieuRefuge ? distanceDe(lieuRefuge) : moyenne(contenu.refuges);
   let jours = 0;
   for (let k = 0; k < restantes; k += 1) {
     let miles = k === restantes - 1 ? refuge : moyenne(contenu.iles);
@@ -82,18 +86,18 @@ export function choisirDestination(ctx) {
     }
     etat.destination = etat.paquets.iles.shift();
   }
-  etat.milesRestants = ileParId(contenu, etat.destination).distance;
-  // Voile bien tenue dans la tempête : environ un jour de route en moins, une fois.
-  if (etat.tempete.vent && etat.tempete.faite) {
+  etat.milesRestants = distanceDe(ileParId(contenu, etat.destination));
+  // Vent gagné dans une épreuve : environ un jour de route en moins, une fois.
+  if (etat.epreuves.vent) {
     etat.milesRestants = Math.max(1, etat.milesRestants - Math.round(vitesse(etat, contenu)));
-    etat.tempete.vent = false;
+    etat.epreuves.vent = false;
   }
 }
 
 /** Une étape de 4 heures. Renvoie true si l'île est atteinte. */
-function etape(ctx) {
+function etape(ctx, part = 1) {
   const { etat, rng } = ctx;
-  const pas = Math.max(1, Math.round(vitesse(etat, ctx.contenu, reel(rng, 0.85, 1.15)) / 2));
+  const pas = Math.max(1, Math.round((vitesse(etat, ctx.contenu, reel(rng, 0.85, 1.15)) / 2) * part));
   etat.milesRestants = Math.max(0, etat.milesRestants - pas);
   ctx.ligne(etat.milesRestants
     ? `Le radeau parcourt ${pas} miles. Il en reste ${etat.milesRestants}.`
@@ -149,7 +153,11 @@ export function accoster(ctx) {
   return ile;
 }
 
-function arriver(ctx) {
+/** Accoste, sauf si une épreuve attend encore : la tempête éclate juste avant, les autres sont reportées. */
+export function arriver(ctx) {
+  const entree = prevue(ctx.etat);
+  if (entree?.id === TEMPETE && ctx.etat.equipage.length) return ouvrirEpreuve(ctx, entree, { avantAccoster: true });
+  if (entree) reporter(ctx.etat, entree);
   const ile = accoster(ctx);
   return { type: 'arrivee', ileId: ile.id };
 }
@@ -161,7 +169,7 @@ const METEOS = [
   { cle: 'calme', ton: 'mauvais', miles: [5, 11], sens: 1, moral: -3 },
 ];
 
-/** Météo du jour : retard ou avance et moral. Elle ne noie plus personne (PLAN_V6 § 3). */
+/** Météo du jour : retard ou avance et moral. Rend sa clé, ou undefined par temps ordinaire. */
 function meteo(ctx) {
   const { etat, contenu, rng } = ctx;
   if (!chance(rng, REGLES.pMeteo)) return;
@@ -187,20 +195,29 @@ function meteo(ctx) {
     etat.milesRestants = Math.max(0, etat.milesRestants - courant);
     ctx.ligne(`${ile.texteMeteo} : ${courant > 0 ? `${courant} miles de gagnés` : `${-courant} miles de perdus`}.`);
   }
+  return m.cle;
 }
 
 /**
- * Fin de journée en mer : météo puis seconde étape. `arret` : on est allé voir, la demi-journée est
- * prise (PLAN_V6 § 4) et il n'y a pas de seconde étape ; la météo peut quand même faire arriver.
+ * Fin de journée en mer : météo puis seconde étape. `arret` : on est allé voir, la seconde étape est
+ * perdue à hauteur de `REGLES.detour` (PLAN_V6 § 4 : toute la demi-journée).
+ * Par gros temps quelqu'un peut tomber : la carte s'ouvre et la journée reprend après le choix.
  */
 export function finirTraversee(ctx, { arret = false } = {}) {
   ctx.marquer?.();
-  meteo(ctx);
+  if (meteo(ctx) === 'tempete' && tomber(ctx, arret)) return { type: 'aLEau' };
+  return apresMeteo(ctx, { arret });
+}
+
+/** La suite de la journée, une fois la météo (et l'éventuel sauvetage) passée. */
+export function apresMeteo(ctx, { arret = false } = {}) {
   // Le vent peut suffire à faire arriver.
   if (!ctx.etat.equipage.length) return { type: 'rapport', titre: 'En mer' };
   if (ctx.etat.milesRestants === 0) return arriver(ctx);
   if (arret) ctx.ligne('Le détour a pris une demi-journée.');
-  else if (etape(ctx)) return arriver(ctx);
+  // Détour complet : aucune seconde étape (`etape` avancerait sinon d'au moins 1 mile).
+  const part = arret ? 1 - REGLES.detour : 1;
+  if (part > 0 && etape(ctx, part)) return arriver(ctx);
   return { type: 'rapport', titre: 'La nuit tombe en mer' };
 }
 
@@ -213,6 +230,11 @@ export function jourEnMer(ctx) {
     etat.vivres += peche;
     ctx.ligne(`La pêche rapporte ${peche} ration${peche > 1 ? 's' : ''}.`, 'bon');
   }
+  // Le jour de l'épreuve : elle prend la journée, le radeau n'avance pas et rien d'autre n'arrive.
+  const entree = prevue(etat);
+  if (entree && etat.equipage.length && etat.jour - (etat.trajet?.jourDepart ?? etat.jour) + 1 >= (etat.trajet?.jourEpreuve ?? 1)) {
+    return ouvrirEpreuve(ctx, entree);
+  }
   if (etape(ctx)) return arriver(ctx);
   if (chance(ctx.rng, REGLES.pApparition)) {
     ctx.etat.compteurs.apparitions += 1;
@@ -221,12 +243,13 @@ export function jourEnMer(ctx) {
   return finirTraversee(ctx);
 }
 
-/** Quitte l'île vers la destination ; sur la dernière île avant elle, c'est la tempête. */
+/** Quitte l'île vers la destination. Au départ du quai, le programme des épreuves est tiré. */
 export function partir(ctx) {
+  if (!ctx.etat.epreuves.programme) programmer(ctx);
   choisirDestination(ctx);
-  if (auBord(ctx.etat)) return ouvrirTempete(ctx);
   // La même durée que celle annoncée sur l'île, pour la redire à l'arrivée.
   ctx.etat.trajet = { jourDepart: ctx.etat.jour, prevu: estimation(ctx.etat, ctx.contenu, ctx.etat.milesRestants) };
+  if (prevue(ctx.etat)) ctx.etat.trajet.jourEpreuve = tirerJour(ctx.rng, ctx.etat.trajet.prevu);
   ctx.etat.lieu = 'mer';
   ctx.ligne(`Vous prenez la mer vers ${ileParId(ctx.contenu, ctx.etat.destination).nom}.`);
   return jourEnMer(ctx);

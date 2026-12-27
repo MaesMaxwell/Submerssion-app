@@ -9,6 +9,7 @@ import { moralEquipe, changerMoral } from './moral.js';
 import { appliquerEffets } from './effets.js';
 import { evenementIle } from './evenements.js';
 import { ileParId } from './traversee.js';
+import { decouvrir } from './objets.js';
 
 /**
  * Ce que rapporte une fouille pour un tirage brut entre recolteMin et recolteMax, terme par terme :
@@ -85,6 +86,8 @@ export function explorer(ctx) {
   etat.recurrence += 1;
   etat.compteurs.explorations += 1;
   gagnerXp(ctx, REGLES.xp.exploration);
+  // Avant le danger : l'objet caché ne se perd pas.
+  decouvrir(ctx);
   evenementIle(ctx, ile);
   if (etat.equipage.length) danger(ctx, ile);
   return { type: 'rapport', titre: `Fouille : ${ile.nom}` };

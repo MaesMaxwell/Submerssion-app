@@ -4,6 +4,7 @@ import { chance, melanger } from './hasard.js';
 import { appliquerEffets } from './effets.js';
 import { changerMoral } from './moral.js';
 import { gagnerXp } from './competences.js';
+import { besoin } from './famine.js';
 
 export const dilemmeParId = (contenu, id) => contenu.dilemmes.find((d) => d.id === id);
 
@@ -20,6 +21,38 @@ export function indisponible(etat, choix) {
   return manque ? `Impossible : ${OBJET_REQUIS[manque]}` : '';
 }
 
+/** Ce qui manque à bord en ce moment : peu de repas d'avance, peu de monde, quelqu'un à soigner. */
+export function manques(etat, contenu) {
+  const { repas, monde } = REGLES.besoin;
+  return {
+    rations: etat.vivres < repas * besoin(etat, contenu),
+    monde: etat.equipage.length < monde,
+    remedes: etat.equipage.some((m) => m.estBlesse || m.estMalade),
+  };
+}
+
+/**
+ * Le choix tel qu'il vaut maintenant : ses gains sont plus gros quand on manque. Le moteur, la carte et la
+ * carte de résultat passent tous par ici : ce qui est montré est ce qui est appliqué. Ne tire aucun hasard
+ * et ne modifie ni l'état ni le contenu.
+ */
+export function selonBesoin(etat, contenu, choix) {
+  const manque = manques(etat, contenu);
+  const { rations, personnes, remedes } = REGLES.besoin;
+  const ajouts = {
+    vivres: manque.rations ? rations : 0,
+    recrues: manque.monde ? personnes : 0,
+    medicaments: manque.remedes ? remedes : 0,
+  };
+  const grossir = (effets) => Object.fromEntries(Object.entries(effets).map(([cle, v]) => {
+    const n = ajouts[cle] ?? 0;
+    // Une perte (valeur négative) reste telle qu'écrite.
+    if (!n || (Array.isArray(v) ? v[0] : v) <= 0) return [cle, v];
+    return [cle, Array.isArray(v) ? [v[0] + n, v[1] + n] : v + n];
+  }));
+  return { ...choix, effets: grossir(choix.effets), risques: choix.risques.map((r) => ({ ...r, effets: grossir(r.effets) })) };
+}
+
 /** Pioche un dilemme ; le paquet n'est remélangé qu'une fois épuisé. */
 export function piocherDilemme(ctx) {
   const { etat, contenu, rng } = ctx;
@@ -29,7 +62,8 @@ export function piocherDilemme(ctx) {
 
 /** Effets fixes, puis chaque risque tiré séparément, puis la part inhumaine. */
 export function resoudreDilemme(ctx, id, index) {
-  const choix = dilemmeParId(ctx.contenu, id).choix[index];
+  // Le besoin se lit avant tout effet : c'est celui que la carte montrait.
+  const choix = selonBesoin(ctx.etat, ctx.contenu, dilemmeParId(ctx.contenu, id).choix[index]);
   ctx.etat.compteurs.dilemmes += 1;
   // Le carnet retient l'option : la prochaine fois, ses chiffres seront visibles.
   ctx.etat.profil.carnet ??= {};

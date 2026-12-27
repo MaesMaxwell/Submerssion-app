@@ -14,8 +14,60 @@ export const textes = {
   },
   /** Affiché une fois quand une partie d'avant la version 2 est trouvée. */
   /** Affiché une fois quand une partie d'avant la V4 est arrêtée par la mise à jour (PLAN_V4 § D). */
-  partieArretee: 'Le jeu a changé. Votre partie en cours est arrêtée. Votre expérience et vos bonus sont gardés.',
+  partieArretee: 'Le jeu a beaucoup changé. Votre partie en cours est arrêtée. Votre expérience et vos bonus sont gardés.',
   remiseAZero: 'Tout a été effacé : partie, expérience et bonus. Le jeu a changé, on repart de zéro.',
+  /** Perdre quelqu'un (redaction/v6/3.md § 2) : avant, sans nom ; après, avec. */
+  perte: {
+    apercu: {
+      personne: 'Quelqu\'un disparaîtra pour toujours.',
+      moitie: 'Quelqu\'un sera blessé.',
+      reussi: 'Tout le monde reste à bord.',
+      leclerc: 'Votre chef empêche la noyade. Quelqu\'un sera blessé.',
+      noe: 'La 1re mort est annulée. Personne ne disparaît.',
+      rescapes: 'Les Rescapés sauvent : personne ne disparaît.',
+      dernierAdulte: 'Plus qu\'un adulte : une blessure, pas plus.',
+    },
+    bilan: { noyade: 'La mer garde {nom}.', enlevement: 'Les pirates emmènent {nom}.', blesse: '{nom} se blesse.', sauve: '{nom} reste à bord.' },
+  },
+  /** Textes communs des épreuves (§ 1). */
+  epreuves: {
+    consigne: '4 missions. 1 personne pour chacune. Chacun aide 1 fois.',
+    surtitre: 'Mission {n} sur 4',
+    question: 'Qui envoyer ? Bon groupe : {groupe}.',
+    gain: 'Avec 2 {groupe} à bord : un bonus.',
+    moitie: 'Autre groupe : à moitié.',
+    aBord: { corde: 'Corde à bord.', bouee: 'Bouée à bord.', 'longue-vue': 'Longue-vue à bord.', corne: 'Corne à bord.', pompe: 'Pompe à bord.' },
+    sansObjet: { corde: 'Sans corde : au mieux à moitié.', bouee: 'Sans bouée : au mieux à moitié.', 'longue-vue': 'Sans longue-vue : au mieux à moitié.', corne: 'Sans corne : au mieux à moitié.', pompe: 'Sans pompe : au mieux à moitié.' },
+    cordeBouee: 'Corde ou bouée : vaut un Marin.',
+    danger: 'Personne envoyé : quelqu\'un disparaîtra pour toujours.',
+    personne: 'N\'envoyer personne',
+    bilanTitre: 'C\'est fini',
+    bilan: '{r} missions réussies sur 4.',
+    recompenseOui: 'Choisissez une récompense',
+    recompenseNon: 'Pas de récompense : il en faut 3.',
+  },
+  /** Quelqu'un à l'eau (§ 5). */
+  aLEau: {
+    titre: '{nom} est à l\'eau !',
+    question: 'Qui plonge, ou quoi lancer ?',
+    corde: 'Lancer la corde. {nom} remonte à coup sûr.',
+    bouee: 'Lancer la bouée. {nom} remonte à coup sûr.',
+    marin: '{sauveteur}, Marin : sauvetage sûr.',
+    autre: '{sauveteur} : 2 sur 3 sauvé. 1 sur 3, les deux disparaissent.',
+    rien: 'Ne rien faire. {nom} disparaît.',
+    aucun: 'Personne ne peut plonger.',
+    leclerc: 'Leclerc est chef : {nom} revient toujours.',
+    protege: { noe: 'La 1re mort est annulée.', rescapes: 'Les Rescapés empêchent la mort.' },
+    resultat: {
+      sauve: '{nom} remonte à bord.', sauvePar: '{sauveteur} ramène {nom}.',
+      deux: 'La mer garde {nom} et {sauveteur}.', seul: 'La mer garde {nom}.',
+    },
+  },
+  objets: {
+    trouve: 'Trouvé : {objet}. On la garde toute la partie.',
+    titre: 'Objets',
+    vide: 'Aucun objet. Fouillez les îles.',
+  },
   avertissement: [
     'Ce jeu parle de survie dans un monde sous l\'eau\u00a0: faim, noyades et mort de membres de l\'équipage.',
     'Certaines situations graves, dont le cannibalisme en cas de famine, peuvent arriver. Il n\'y a aucune image choquante.',
@@ -24,7 +76,8 @@ export const textes = {
   regles: [
     { cle: 'refuge', titre: 'Le but', texte: '4 îles, puis le refuge. Vous avez {jours} jours. Chaque soir, chacun mange 1 ration. Plus de jours ou plus personne : c\'est perdu.' },
     { cle: 'equipage', titre: 'Vos gens', texte: 'Chaque personne a un groupe. Marins : plus vite. Cuisine : manger moins. Bricoleurs : trouver plus. Rescapés : moins de dégâts. Le bonus grandit à 1, 2 et 3.' },
-    { cle: 'choix', titre: 'Au quai', texte: 'Choisissez un chef. Puis attendez ou partez. Attendre : +2 personnes, mais 1 jour passe et tout le monde mange. 3 jours au plus.' },
+    { cle: 'choix', titre: 'Au quai', texte: 'Choisissez un chef. S\'il meurt, son bonus est perdu. Attendre : +2 personnes, mais 1 jour passe et tout le monde mange. 3 jours au plus.' },
+    { cle: 'route', titre: 'En route', texte: 'Fouiller une île : 1 jour. Aller voir en mer : une demi-journée. Certaines îles cachent un objet : on le garde.' },
   ],
   /** Noms affichés à la place de ceux d'origine (design/specs/05-cartes.md § 7) ; les id ne changent pas. */
   noms: {
@@ -102,6 +155,7 @@ export const textes = {
   ],
   /** Épitaphes des disparus : sobres pour la faim, le sacrifice et les enfants. */
   epitaphes: {
+    enlevement: ['Sa place reste vide.', 'Aucune rançon n\'a été demandée.'],
     noyade: ['La mer ne rend rien.', 'Voulait voir le fond. C\'est fait.', 'A appris à nager un jour trop tard.'],
     accident: ['Le monde d\'avant tenait mal. Celui d\'après, pas mieux.', 'Une dernière fouille, et plus de suivante.',
       'Cherchait de quoi vivre. C\'était mal rangé.'],
@@ -113,6 +167,7 @@ export const textes = {
   morts: {
     famine: ['meurt de faim.', 's\'éteint, à bout de forces.', 'n\'a pas survécu à la faim.'],
     maladie: ['meurt de la maladie.', 'ne se réveille pas : la fièvre a gagné.', 'n\'a pas survécu à la maladie.'],
+    enlevement: ['part avec les pirates.'],
     noyade: ['disparaît dans les vagues.', 'coule sans qu\'on puisse rien faire.', 'passe par-dessus bord et ne remonte pas.'],
     accident: ['n\'a pas survécu à un accident.', 'meurt dans un accident.', 'nous quitte après un accident.'],
     cannibalisme: ['ne reviendra pas : c\'était votre ordre.'],

@@ -164,7 +164,7 @@ function aBord({ lumiere = 'nuit', pluie = false, equipage = [] }) {
  */
 export function illustration(cle, gens, scene = {}) {
   const [famille, genre, id] = String(cle ?? '').split(':');
-  const cleImage = { quai: `cartes/quai/${genre}`, tempete: genre ? `cartes/tempete/${genre}` : 'cartes/tempete', ile: `cartes/iles/${id}`, mer: `cartes/dilemmes/${id}`, loin: `cartes/loin/${genre}` }[famille]
+  const cleImage = { quai: `cartes/quai/${genre}`, tempete: genre ? `cartes/tempete/${genre}` : 'cartes/tempete', ile: `cartes/iles/${id}`, mer: `cartes/dilemmes/${id}`, loin: `cartes/loin/${genre}`, epreuve: `cartes/epreuves/${genre}` }[famille]
     ?? `cartes/${famille}`;
   const enImage = (famille === 'nuit' && aBord(scene)) || bandeau(cleImage, famille === 'victoire' ? arrives(gens) : '');
   if (enImage) return enImage;
@@ -182,5 +182,6 @@ export function illustration(cle, gens, scene = {}) {
     const dessin = LOIN[Number(genre)] ?? LOIN[0];
     return cadre(vague(62, '#10555a') + dessin() + vague(90, '#0b3f47'), '#a9c6c4');
   }
-  return (SCENES[famille] ?? SCENES.mouette)(gens);
+  // Sans image, une épreuve garde le ciel d'orage dessiné.
+  return (SCENES[famille === 'epreuve' ? 'tempete' : famille] ?? SCENES.mouette)(gens);
 }

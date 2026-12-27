@@ -5,16 +5,18 @@
 import { REGLES, ECRANS_FERMES } from './constantes.js';
 import { fiche, inaptes } from './equipage.js';
 import { moralEquipe } from './moral.js';
-import { ileParId, estimation, voyage } from './traversee.js';
+import { ileParId, estimation, voyage, distanceDe } from './traversee.js';
 import { recolte, detailRecolte, direAjouts } from './exploration.js';
 import { besoin, detailRepas, previsionSacrifices } from './famine.js';
 import { soinsUtiles } from './maladie.js';
 import { refusApprentissage } from './competences.js';
-import { dilemmeParId, indisponible, connue } from './dilemmes.js';
+import { dilemmeParId, indisponible, connue, selonBesoin } from './dilemmes.js';
 import { comptes, niveauDe, tableeDe, poidsDe, NIVEAU_MAX } from './combos.js';
 import {
-  issue, enClair, indisponibilite, problemeParId, reussis, NIVEAUX,
-} from './tempete.js';
+  issue, enClair, indisponibilite, envoiObjet, mortelle, missionParId, epreuveParId, reussis, recompensee, NIVEAUX,
+} from './epreuves.js';
+import { aObjet, nomObjet } from './objets.js';
+import { envois, leclerc, marin, protection } from './sauvetage.js';
 import { fichesDesJauges } from './jauges.js';
 import { chefsPossibles, refusAttente, debloques } from './quai.js';
 import { peutRelancer } from './recrutement.js';
@@ -132,7 +134,7 @@ const decalage = (etat) => Math.abs(etat.graine | 0) % 997;
 /** Une tombe par disparu : nom, cause et épitaphe (toujours sobre pour un enfant). */
 function tombes(etat, contenu) {
   const CAUSES = {
-    famine: 'De faim', maladie: 'De maladie', noyade: 'Noyade en mer',
+    famine: 'De faim', maladie: 'De maladie', noyade: 'Noyade en mer', enlevement: 'Enlèvement en mer',
     accident: 'Accident', cannibalisme: 'Sacrifice, sur votre ordre',
   };
   return Object.entries(etat.causes ?? {}).map(([id, cause], rang) => {
@@ -160,7 +162,7 @@ function variations(choix, chiffres) {
 
 // --- Indicateurs ---
 
-const distanceMoyenne = (contenu) => contenu.iles.reduce((s, i) => s + i.distance, 0) / contenu.iles.length;
+const distanceMoyenne = (contenu) => contenu.iles.reduce((s, i) => s + distanceDe(i), 0) / contenu.iles.length;
 
 /** Jours estimés de la prochaine traversée. Rien ici ne dépend des évènements à venir : ils ne sont jamais annoncés. */
 const traversee = (etat, contenu) => estimation(etat, contenu, etat.destination ? etat.milesRestants : distanceMoyenne(contenu));
@@ -187,7 +189,7 @@ const voyageAffiche = (etat, contenu) => (estimable(etat) ? voyage(etat, contenu
  * La distance à parcourir en mots : le nombre de jours ne s'affiche pas sans le demander (panneau « Direction »).
  * Seuils en miles : les destinations vont de 70 à 230.
  */
-const eloignement = (miles) => (miles <= 110 ? 'tout près' : miles <= 180 ? 'loin' : 'très loin');
+const eloignement = (miles) => (miles <= 110 * REGLES.distances ? 'tout près' : miles <= 180 * REGLES.distances ? 'loin' : 'très loin');
 
 /** Couleur des jours : les jours restants seuls, sans la route. */
 const JOURS_JUSTE = 6;
@@ -284,7 +286,7 @@ function planification(etat, contenu) {
       }),
       // Ni jours ni rations de la traversée, pas même pendant le glisser : la distance en mots seulement.
       action({ type: 'TRAVERSER' }, 'Prendre la mer', {
-        duree: eloignement(etat.destination ? etat.milesRestants : cible.distance),
+        duree: eloignement(etat.destination ? etat.milesRestants : distanceDe(cible)),
         sur: [effet('refuge', `1 étape, jusqu'${vers(cible.nom)}`, 'bon')],
         risques: [{ chance: '', effets: [effet('', 'météo et rencontres')] }],
       }),
@@ -445,85 +447,119 @@ function equipe(etat, contenu) {
   });
 }
 
-// --- La grande tempête : tout ce qui est écrit vient de `issue()`, donc égale ce qui arrivera ---
+// --- Les épreuves : tout ce qui est écrit vient de `issue()`, donc égale ce qui arrivera ---
 
 const nomDuGroupe = (contenu, id) => contenu.tablees.find((t) => t.id === id)?.nom ?? '';
+const courante = (etat, contenu) => epreuveParId(contenu, etat.epreuves.courante.id);
+/** La tempête garde une image par mission ; les autres épreuves, une image pour les quatre. */
+const artEpreuve = (id, mission) => {
+  if (id !== 'tempete') return `epreuve:${id}`;
+  return mission ? `tempete:${mission}` : 'tempete';
+};
 
-/** Un problème avec le nom de la personne à l'eau. */
-function problemeLisible(etat, contenu, id) {
-  const p = problemeParId(contenu, id);
-  const victime = etat.tempete.victime ? fiche(contenu, etat.tempete.victime).nom : 'Quelqu\'un';
-  const nommer = (t) => t.replaceAll('{victime}', victime);
+/** La ligne d'objet d'une mission ({ id, a, texte }), ou null. */
+function ligneObjet(etat, contenu, m) {
+  const t = contenu.textes.epreuves;
+  if (m.objet) return { id: m.objet, a: aObjet(etat, m.objet), texte: (aObjet(etat, m.objet) ? t.aBord : t.sansObjet)[m.objet] };
+  if (!m.envoisObjet) return null;
+  const a = m.envoisObjet.find((o) => aObjet(etat, o));
+  return { id: a ?? m.envoisObjet[0], a: Boolean(a), texte: t.cordeBouee };
+}
+
+/** Ce que risque une mission mortelle si l'on n'envoie personne (protections comprises), sinon ''. */
+function ligneDanger(etat, contenu, m) {
+  if (!mortelle(m)) return '';
+  // Sans l'annulation de Henri : elle peut être dépensée sur une mission d'avant, le danger doit rester écrit.
+  const { courante: c } = etat.epreuves;
+  const { effets } = issue({ ...etat, epreuves: { ...etat.epreuves, courante: { ...c, annule: true } } }, contenu, m.id, null);
+  return effets.disparu ? contenu.textes.epreuves.danger : enClair(effets, contenu, m);
+}
+
+function missionLisible(etat, contenu, id) {
+  const m = missionParId(contenu, id);
   return {
-    id, titre: nommer(p.titre), description: nommer(p.description), groupe: nomDuGroupe(contenu, p.groupe),
-    groupeId: p.groupe, victime,
+    id, titre: m.titre, description: m.description, groupe: nomDuGroupe(contenu, m.groupe), groupeId: m.groupe,
+    objet: ligneObjet(etat, contenu, m), danger: ligneDanger(etat, contenu, m),
   };
 }
 
-/** La liste des 4 problèmes, à l'ouverture. */
+/** La liste des 4 missions, à l'ouverture. */
 function ouverture(etat, contenu) {
+  const e = courante(etat, contenu);
   return {
-    titre: 'La grande tempête !',
-    textes: ['4 problèmes. 1 personne pour chacun. Chacun n\'aide qu\'une fois.'],
-    tempete: { phase: 'ouverture', problemes: etat.tempete.problemes.map((id) => problemeLisible(etat, contenu, id)) },
+    titre: e.titre,
+    textes: [e.texte, contenu.textes.epreuves.consigne],
+    art: artEpreuve(e.id),
+    epreuve: { id: e.id, phase: 'ouverture', missions: etat.epreuves.courante.missions.map((id) => missionLisible(etat, contenu, id)) },
     actions: [action({ type: 'CONTINUER' }, 'Continuer')],
   };
 }
 
-/** Un problème : chaque personne, son résultat écrit, ou la raison pour laquelle elle reste à bord. */
+/** Une mission : chaque envoi possible et son résultat écrit, puis ceux qui restent à bord. */
 function unProbleme(etat, contenu) {
-  const { index, problemes } = etat.tempete;
-  const p = problemeLisible(etat, contenu, problemes[index]);
+  const { index, missions, id: epreuve } = etat.epreuves.courante;
+  const p = missionLisible(etat, contenu, missions[index]);
+  const mission = missionParId(contenu, p.id);
+  const t = contenu.textes.epreuves;
   const apercuDe = (id) => {
     const r = issue(etat, contenu, p.id, id);
-    return { niveau: NIVEAUX[r.niveau], cle: r.niveau, effet: enClair(r.effets, p.victime) };
+    return { niveau: NIVEAUX[r.niveau], cle: r.niveau, effet: r.annule ? 'Aucun dégât : Henri l\'annule.' : enClair(r.effets, contenu, mission) };
   };
+  const objets = (mission.envoisObjet ?? []).filter((o) => envoiObjet(etat, mission, o))
+    .map((o) => ({ id: o, nom: nomObjet(contenu, o), groupe: '', raison: '', objet: true, ...apercuDe(o) }));
   const personnes = etat.equipage.map((m) => {
-    const raison = indisponibilite(etat, contenu, m.id, p.id);
+    const raison = indisponibilite(etat, contenu, m.id);
     return {
       id: m.id, nom: fiche(contenu, m.id).nom, groupe: tableeDe(contenu, m.id)?.nom ?? '', raison,
       ...(raison ? {} : apercuDe(m.id)),
     };
-  // Le bon groupe d'abord, les personnes restées à bord à la fin.
+  // La meilleure issue d'abord, les personnes restées à bord à la fin.
   }).sort((a, b) => ordre(a) - ordre(b));
+  const envois = [...objets, ...personnes];
   return {
-    surtitre: `Problème ${index + 1} sur ${problemes.length}`,
+    surtitre: t.surtitre.replace('{n}', index + 1),
     titre: p.titre,
     textes: [p.description],
-    art: `tempete:${p.id}`,
-    tempete: {
-      phase: 'probleme', personnes, aucun: apercuDe(null),
-      consigne: `Qui envoyer ? Bon groupe : ${p.groupe}.`,
-      gain: (comptes(etat, contenu)[p.groupeId] ?? 0) < 2 ? `Avec 2 ${p.groupe} à bord, vous gagnez un bonus.` : '',
+    art: artEpreuve(epreuve, p.id),
+    epreuve: {
+      id: epreuve, phase: 'probleme', personnes: envois, aucun: apercuDe(null), objet: p.objet,
+      consigne: t.question.replace('{groupe}', p.groupe),
+      gain: (comptes(etat, contenu)[p.groupeId] ?? 0) < 2 ? t.gain.replace('{groupe}', p.groupe) : '',
     },
-    actions: [...personnes.filter((x) => !x.raison).map((x) => action({ type: 'ENVOYER', id: x.id }, x.nom)),
-      action({ type: 'ENVOYER', id: null }, 'N\'envoyer personne')],
+    actions: [...envois.filter((x) => !x.raison).map((x) => action({ type: 'ENVOYER', id: x.id }, x.nom)),
+      action({ type: 'ENVOYER', id: null }, t.personne)],
   };
 }
 
 const ORDRE = ['gain', 'reussi', 'moitie'];
 const ordre = (x) => (x.raison ? ORDRE.length : ORDRE.indexOf(x.cle));
 
-/** Les quatre résultats, une fois la tempête passée. */
-function bilanTempete(etat, contenu) {
-  const resultats = etat.tempete.resultats.map((r) => ({
-    titre: problemeLisible(etat, contenu, r.probleme).titre,
-    qui: r.id ? fiche(contenu, r.id).nom : 'Personne', niveau: NIVEAUX[r.niveau], cle: r.niveau, effet: r.texte,
-  }));
+/** Les quatre résultats, une fois l'épreuve passée. */
+function bilanEpreuve(etat, contenu) {
+  const t = contenu.textes.epreuves;
+  const resultats = etat.epreuves.courante.resultats.map((r) => {
+    const m = missionParId(contenu, r.probleme);
+    let qui = 'Personne';
+    if (r.id) qui = m.envoisObjet?.includes(r.id) ? nomObjet(contenu, r.id) : fiche(contenu, r.id).nom;
+    // La phrase d'abord ; « Aucun dégât. » n'ajoute rien derrière elle. Partie sauvegardée avant : pas de phrase.
+    const effet = r.phrase ? [r.phrase, r.texte === 'Aucun dégât.' ? '' : r.texte].filter(Boolean).join(' ') : r.texte;
+    return { titre: m.titre, qui, niveau: NIVEAUX[r.niveau], cle: r.niveau, effet };
+  });
   return {
-    titre: 'La tempête est passée',
-    textes: [`${reussis(etat)} réussis sur ${resultats.length}. 1 jour de traversée.`],
-    tempete: { phase: 'bilan', resultats },
+    titre: t.bilanTitre,
+    textes: [t.bilan.replace('{r}', reussis(etat)), recompensee(etat) ? '' : t.recompenseNon].filter(Boolean),
+    art: artEpreuve(etat.epreuves.courante.id),
+    epreuve: { id: etat.epreuves.courante.id, phase: 'bilan', resultats },
     actions: [action({ type: 'CONTINUER' }, 'Continuer')],
   };
 }
 
-const ECRANS_TEMPETE = { ouverture, probleme: unProbleme, bilan: bilanTempete };
+const ECRANS_EPREUVE = { ouverture, probleme: unProbleme, bilan: bilanEpreuve };
 
 function butin(etat, contenu) {
   return {
-    surtitre: 'La tempête est passée',
-    titre: 'Choisissez une récompense',
+    surtitre: contenu.textes.epreuves.bilanTitre,
+    titre: contenu.textes.epreuves.recompenseOui,
     textes: [],
     actions: [
       action({ type: 'BUTIN', genre: 'medicaments' }, `${REGLES.butinMedicaments} médicaments`),
@@ -531,6 +567,39 @@ function butin(etat, contenu) {
         indisponible: etat.equipage.length < REGLES.equipageMax && etat.pioche.length ? '' : 'Plus de place',
       }),
     ],
+  };
+}
+
+/** Les objets à bord ; leur texte ne nomme une épreuve qu'après en avoir vécu une. */
+const vueObjets = (etat, contenu) => {
+  const vecu = Boolean(etat.profil.mesures?.epreuvesVecues);
+  return etat.objets.map((id) => {
+    const o = contenu.objets.find((x) => x.id === id);
+    return { id, nom: o.nom, texte: vecu ? o.texte : o.texteAvant };
+  });
+};
+
+/** Quelqu'un à l'eau : le nom est donné, chaque envoi dit ce qu'il donnera. */
+function aLEau(etat, contenu) {
+  const t = contenu.textes.aLEau;
+  const nom = fiche(contenu, etat.aLEau.victime).nom;
+  const dire = (texte, sauveteur = '') => texte.replace('{nom}', nom).replace('{sauveteur}', sauveteur);
+  const sur = leclerc(etat, contenu);
+  const liste = envois(etat, contenu);
+  const choix = liste.map((id) => {
+    if (id === null) return { id, nom: t.rien.replace(' {nom} disparaît.', ''), effet: sur ? dire(t.leclerc) : dire('{nom} disparaît.') };
+    if (id === 'corde' || id === 'bouee') return { id, nom: nomObjet(contenu, id), effet: dire(t[id]) };
+    const qui = fiche(contenu, id).nom;
+    return { id, nom: `${qui} · ${tableeDe(contenu, id)?.nom ?? ''}`, effet: sur ? dire(t.leclerc) : dire(marin(etat, contenu, id) ? t.marin : t.autre, qui) };
+  });
+  const protege = protection(etat, contenu);
+  return {
+    titre: dire(t.titre),
+    textes: [t.question],
+    art: 'aLEau',
+    aLEau: { choix, note: [sur ? dire(t.leclerc) : '', protege ? t.protege[protege] : '',
+      liste.every((id) => id === null) ? t.aucun : ''].filter(Boolean).join(' ') },
+    actions: choix.map((c) => action({ type: 'SAUVER', id: c.id }, c.nom)),
   };
 }
 
@@ -584,7 +653,7 @@ function choixDuChef(etat, contenu) {
       if (rares.has(id) && !possibles.has(id)) {
         const d = contenu.deblocages.find((x) => x.id === id);
         // Une condition qui nomme la tempête reste secrète tant qu'aucune n'a été vécue : rien ne l'annonce.
-        if (/tempete/i.test(d.mesure) && !etat.profil.mesures?.tempetesAtteintes) {
+        if (/tempete/i.test(d.mesure) && !etat.profil.mesures?.tempetesAtteintes && !etat.profil.mesures?.epreuvesVecues) {
           return { id, secret: true, nom: '???', bloque: 'Condition secrète.' };
         }
         const fait = Math.min(d.valeur, valeurDe(etat.profil, d.mesure));
@@ -660,7 +729,7 @@ export function vueSavoirs(profil, contenu) {
 /** Un conseil qui répond à la cause réelle de la défaite. */
 function conseilDefaite(etat) {
   const c = etat.compteurs;
-  if (etat.tempete.faite && reussis(etat) < 2) return 'Prenez au moins 3 groupes différents.';
+  if (etat.epreuves.tempete !== null && etat.epreuves.tempete < 2) return 'Prenez au moins 3 groupes différents.';
   if (etat.fin.motif === 'submersion') {
     return c.explorations >= 2 * Math.max(1, etat.ilesAtteintes)
       ? 'Fouillez moins. Avec assez de rations, partez.' : 'Au quai, attendez moins ou prenez des Marins.';
@@ -708,7 +777,7 @@ function fin(etat, contenu) {
       ],
       detail: [
         chiffre('Rations restantes', etat.vivres), chiffre('Morts de faim', c.famine),
-        chiffre('Morts de maladie', c.maladie), chiffre('Morts par noyade ou accident', c.accident),
+        chiffre('Morts de maladie', c.maladie), chiffre('Morts par noyade ou accident', c.accident), chiffre('Enlèvements', c.enlevement),
         chiffre('Sacrifiés', c.sacrifies), chiffre('Recrues', c.recrues),
         chiffre('Décisions en mer', c.dilemmes), chiffre('Expérience gagnée', `+${etat.xpGagnee}`),
       ],
@@ -725,7 +794,7 @@ function resultats(etat, contenu) {
   const noms = (ids) => (ids ?? []).map((id) => fiche(contenu, id).nom);
   const causes = [
     ['famine', 'Morts de faim'], ['maladie', 'Morts de maladie'], ['noyade', 'Disparus en mer'],
-    ['accident', 'Morts par accident'], ['cannibalisme', 'Sacrifiés'],
+    ['accident', 'Morts par accident'], ['cannibalisme', 'Sacrifiés'], ['enlevement', 'Enlevés'],
   ];
   // Vivres perdus en route : le total seul peut monter et masquer la perte.
   const pertes = (etat.ecran.lignes ?? []).reduce((s, l) => s + Number(/(?:Vivres|Rations) (?:perdus|perdues|en moins) : (\d+)/.exec(l.texte)?.[1] ?? 0), 0);
@@ -766,8 +835,10 @@ function contenuEcran(etat, contenu) {
       return soins(etat, contenu);
     case 'recrutement':
       return recrutement(etat, contenu);
-    case 'tempete':
-      return ECRANS_TEMPETE[ecran.phase](etat, contenu);
+    case 'epreuve':
+      return ECRANS_EPREUVE[ecran.phase](etat, contenu);
+    case 'aLEau':
+      return aLEau(etat, contenu);
     case 'butin':
       return butin(etat, contenu);
     case 'corps':
@@ -785,7 +856,7 @@ function contenuEcran(etat, contenu) {
         textes: [phrase],
         replique: mouette(contenu, 'apparition', decalage(etat) + etat.compteurs.apparitions),
         actions: [
-          action({ type: 'APPROCHER' }, 'Aller voir', { note: 'Coûte une demi-journée. Souvent des rations ou des compagnons à gagner. Parfois un risque. Vous verrez avant de choisir.' }),
+          action({ type: 'APPROCHER' }, 'Aller voir', { note: 'Coûte une demi-journée. Des rations ou des compagnons à gagner, davantage si vous en manquez. Parfois un risque. Vous verrez avant de choisir.' }),
           action({ type: 'IGNORER' }, 'Garder le cap', { note: 'La route continue.' }),
         ],
       };
@@ -793,13 +864,16 @@ function contenuEcran(etat, contenu) {
     case 'dilemme': {
       const d = dilemmeParId(contenu, ecran.id);
       const su = d.choix.map((_, i) => connue(etat.profil, d.id, i));
+      const choix = d.choix.map((c) => selonBesoin(etat, contenu, c));
+      // Dit pourquoi les gains sont plus gros, seulement s'ils le sont ; dans le surtitre pour rester court.
+      const grossi = JSON.stringify(choix) !== JSON.stringify(d.choix);
       return {
-        surtitre: 'En mer · une décision',
+        surtitre: grossi ? 'En mer · vous manquez : gains plus gros' : 'En mer · une décision',
         titre: d.titre,
         textes: [d.description],
         replique: d.replique ?? '',
         art: d.id,
-        actions: d.choix.map((c, i) => action({ type: 'CHOISIR', choix: i }, c.libelle, {
+        actions: choix.map((c, i) => action({ type: 'CHOISIR', choix: i }, c.libelle, {
           ...apercu(c, su[i]), court: d.courts?.[i] ?? c.libelle, prevu: variations(c, su[i]),
           indisponible: indisponible(etat, c), connu: su[i],
         })),
@@ -870,7 +944,7 @@ export function construireVue(etat, contenu) {
       iles: etat.ilesAtteintes,
       ilesTotal: etat.ilesTotal,
       progresEtape: etat.lieu === 'mer' && destination
-        ? Math.min(1, Math.max(0, 1 - etat.milesRestants / destination.distance)) : 0,
+        ? Math.min(1, Math.max(0, 1 - etat.milesRestants / distanceDe(destination))) : 0,
       vivres: etat.vivres,
       soirs: soirsDeVivres(etat, contenu),
       besoin: besoin(etat, contenu),
@@ -908,7 +982,8 @@ export function construireVue(etat, contenu) {
       destination: destination ? { id: destination.id, nom: destination.nom, decor: destination.decor ?? 'rocher' } : null,
       passagers: etat.equipage.map((m) => m.id),
       // La carte qui annonce une tempête montre son ciel ; la marque part avec ses lignes.
-      meteo: etat.ecran.type === 'tempete' || (etat.ecran.lignes ?? []).some((l) => l.meteo === 'tempete') ? 'tempete' : null,
+      meteo: (etat.ecran.type === 'epreuve' && etat.epreuves.courante.id === 'tempete')
+        || (etat.ecran.lignes ?? []).some((l) => l.meteo === 'tempete') ? 'tempete' : null,
     },
     ecran: {
       type: etat.ecran.type,
@@ -921,6 +996,7 @@ export function construireVue(etat, contenu) {
       ...contenuEcran(etat, contenu),
     },
     equipe: equipe(etat, contenu),
+    objets: vueObjets(etat, contenu),
     tombes: tombes(etat, contenu),
     savoirs: vueSavoirs(etat.profil, contenu),
     journal: etat.journal.map(reformuler),

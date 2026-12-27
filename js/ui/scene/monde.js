@@ -71,7 +71,6 @@ export function lumiere(vue, precedente = null) {
     // La tempête du jour, sur la carte qui l'annonce (repère posé par le moteur).
     if (vue.scene?.meteo === 'tempete') return 'tempete';
     const { type } = vue.ecran;
-    if (type === 'tempete') return 'tempete';
     // La carte de résultat raconte encore le moment précédent.
     if (vue.resultat?.attente) return precedente ?? (vue.lieu === 'mer' ? 'apresMidi' : 'matin');
     if (NUIT.includes(type)) return 'nuit';

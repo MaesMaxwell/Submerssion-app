@@ -2,7 +2,7 @@
  * Personnages à débloquer (PLAN_V4, lot D) : ce que le profil mesure d'une partie à l'autre,
  * les conditions, et l'annonce. Un déblocage est gagné même si la partie est perdue.
  */
-import { reussis } from './tempete.js';
+import { TEMPETE, reussis } from './epreuves.js';
 
 /**
  * Compare avant et après une action et avance les compteurs du profil. Chaque fait n'est compté
@@ -11,14 +11,17 @@ import { reussis } from './tempete.js';
 export function mesurer(avant, apres, action) {
   const m = apres.profil.mesures;
   if (action.type === 'EXPLORER') m.fouilles += 1;
-  const tempete = (e) => e.ecran.type === 'tempete' || (e.ecran.suite?.type === 'tempete');
-  if (tempete(apres) && !tempete(avant) && apres.ecran.phase === 'ouverture') m.tempetesAtteintes += 1;
-  if (apres.ecran.type === 'tempete' && apres.ecran.phase === 'bilan') {
+  const ouverte = (e) => e.ecran.type === 'epreuve' || e.ecran.suite?.type === 'epreuve';
+  if (ouverte(apres) && !ouverte(avant)) {
+    m.epreuvesVecues += 1;
+    if (apres.epreuves.courante.id === TEMPETE) m.tempetesAtteintes += 1;
+  }
+  if (apres.ecran.type === 'epreuve' && apres.ecran.phase === 'bilan' && apres.epreuves.courante.id === TEMPETE) {
     m.meilleureTempete = Math.max(m.meilleureTempete, reussis(apres));
   }
-  // « Passer la tempête » : toucher l'île d'après celle où elle vous dépose (la récompense y mène).
-  if (action.type !== 'BUTIN' && apres.tempete.faite && !apres.tempete.comptee && apres.ilesAtteintes > avant.ilesAtteintes) {
-    apres.tempete.comptee = true;
+  // « Passer la tempête » : toucher une île après elle.
+  if (apres.epreuves.tempete !== null && !apres.epreuves.comptee && apres.ilesAtteintes > avant.ilesAtteintes) {
+    apres.epreuves.comptee = true;
     m.tempetesPassees += 1;
   }
   if (apres.fin && !avant.fin) {

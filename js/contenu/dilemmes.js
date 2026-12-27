@@ -14,7 +14,7 @@ export const dilemmes = [
     courts: ['Faire monter', 'Prendre le sac'],
     choix: [
       choix('Faire monter la personne', { recrues: 1, moral: 5 }),
-      choix('Prendre le sac et repartir', { vivres: [3, 5], moral: -5 }),
+      choix('Prendre le sac et repartir', { vivres: [1, 2], moral: -5 }),
     ],
   },
   {
@@ -23,10 +23,10 @@ export const dilemmes = [
     replique: 'Personne n\'a frappé pour entrer.',
     courts: ['Plonger', 'Ramasser autour'],
     choix: [
-      choix('Plonger pour fouiller', { vivres: [7, 10] },
+      choix('Plonger pour fouiller', { vivres: [3, 4] },
         [risque(0.25, { blesses: [1, 2] }, 'La coque bascule et blesse les plongeurs.'),
           risque(0.15, { outils: 1 }, 'Vous remontez aussi des outils.')]),
-      choix('Ramasser ce qui flotte autour', { vivres: [2, 4] }),
+      choix('Ramasser ce qui flotte autour', { vivres: [1, 2] }),
     ],
   },
   {
@@ -45,9 +45,9 @@ export const dilemmes = [
     replique: 'Les poissons, eux, savent où nager.',
     courts: ['Lancer les filets', 'Pêcher à la ligne'],
     choix: [
-      choix('Plonger les filets au plus vite', { vivres: [9, 12] },
+      choix('Plonger les filets au plus vite', { vivres: [4, 5] },
         [risque(0.25, { blesses: 1, moral: -3 }, 'Un débris entaille la jambe d\'un pêcheur.')]),
-      choix('Pêcher à la ligne, prudemment', { vivres: [2, 3], moral: 2 }),
+      choix('Pêcher à la ligne, prudemment', { vivres: 1, moral: 2 }),
     ],
   },
   {
@@ -56,9 +56,9 @@ export const dilemmes = [
     replique: 'Je ne regarde pas. Si, un peu.',
     courts: ['Les voler', 'Échanger'],
     choix: [
-      choix('Les voler pendant leur sommeil', { vivres: [9, 13], moral: -5 },
+      choix('Les voler pendant leur sommeil', { vivres: [4, 5], moral: -5 },
         [risque(0.25, { blesses: [1, 2] }, 'Ils se réveillent et se défendent.')], true),
-      choix('Les réveiller et faire un échange', { vivres: [3, 5], moral: 3 }),
+      choix('Les réveiller et faire un échange', { vivres: [1, 2], moral: 3 }),
     ],
   },
   {
@@ -68,7 +68,7 @@ export const dilemmes = [
     courts: ['Approcher', 'Garder le cap'],
     choix: [
       choix('Approcher pour secourir', { moral: 5 },
-        [risque(0.7, { recrues: 1, vivres: 3 }, 'Quelqu\'un vous rejoint avec des réserves.'),
+        [risque(0.7, { recrues: 1, vivres: 1 }, 'Quelqu\'un vous rejoint avec des réserves.'),
           risque(0.2, { vivres: -4 }, 'Le radeau heurte les rochers et perd des provisions.')]),
       choix('Garder le cap', { moral: -3, vivres: 1 }),
     ],
@@ -79,9 +79,9 @@ export const dilemmes = [
     replique: 'Année inconnue. Très inconnue.',
     courts: ['Goûter', 'Garder le bois'],
     choix: [
-      choix('L\'ouvrir et goûter', { vivres: [6, 10] },
+      choix('L\'ouvrir et goûter', { vivres: [2, 4] },
         [risque(0.3, { moral: -6 }, 'La nourriture a tourné. Toute l\'équipe est dégoûtée.')]),
-      choix('Le vider et garder le bois', { outils: 1, vivres: 2 }),
+      choix('Le vider et garder le bois', { outils: 1, vivres: 1 }),
     ],
   },
   {
@@ -91,7 +91,7 @@ export const dilemmes = [
     courts: ['Offrir un repas', 'Punir'],
     choix: [
       choix('Partager un repas pour les calmer', { vivres: -3, moral: 7 }),
-      choix('Punir et reprendre leur nourriture', { vivres: 3, moral: -4 }),
+      choix('Punir et reprendre leur nourriture', { vivres: 1, moral: -4 }),
     ],
   },
   {
@@ -110,9 +110,9 @@ export const dilemmes = [
     replique: 'L\'armée a pensé à tout, sauf à rester.',
     courts: ['Forcer les coffres', 'Prendre les bâches'],
     choix: [
-      choix('Forcer les coffres', { armes: 1, vivres: [6, 8] },
+      choix('Forcer les coffres', { armes: 1, vivres: [2, 3] },
         [risque(0.2, { blesses: 1 }, 'Un coffre piégé blesse un équipier.')]),
-      choix('Récupérer les bâches et les rames', { outils: 1, vivres: [2, 4] }),
+      choix('Récupérer les bâches et les rames', { outils: 1, vivres: [1, 2] }),
     ],
   },
   {
@@ -122,7 +122,7 @@ export const dilemmes = [
     courts: ['Sauver les objets', 'Prendre le grain'],
     choix: [
       choix('Sauver les objets du passé', { artefacts: 1, moral: 5 }),
-      choix('Ne prendre que le grain', { vivres: [5, 8], moral: -2 }),
+      choix('Ne prendre que le grain', { vivres: [2, 3], moral: -2 }),
     ],
   },
   {
@@ -132,7 +132,7 @@ export const dilemmes = [
     courts: ['Ramer vers elle', 'Lancer un sac'],
     choix: [
       choix('Ramer vers la voix', { moral: 3 },
-        [risque(0.7, { recrues: 1, moral: 3, vivres: 3 }, 'Vous hissez la personne à bord, avec son sac.'), risque(0.25, { blesses: 1 }, 'Le radeau heurte un rocher.')]),
+        [risque(0.7, { recrues: 1, moral: 3, vivres: 1 }, 'Vous hissez la personne à bord, avec son sac.'), risque(0.25, { blesses: 1 }, 'Le radeau heurte un rocher.')]),
       choix('Lancer un sac de rations et passer', { vivres: -2, moral: 1 }),
     ],
   },
@@ -142,9 +142,9 @@ export const dilemmes = [
     replique: 'Des cousins. Je préfère ne rien voir.',
     courts: ['Grimper aux nids', 'Pêcher dessous'],
     choix: [
-      choix('Grimper prendre les œufs', { vivres: [6, 10] },
+      choix('Grimper prendre les œufs', { vivres: [2, 4] },
         [risque(0.25, { blesses: 1 }, 'Le toit casse sous un grimpeur.')]),
-      choix('Pêcher dessous, là où ils plongent', { vivres: [2, 4], moral: 2 }),
+      choix('Pêcher dessous, là où ils plongent', { vivres: [1, 2], moral: 2 }),
     ],
   },
   {
@@ -153,7 +153,7 @@ export const dilemmes = [
     replique: 'Ni reprise, ni échange, ni terre ferme.',
     courts: ['Vendre un outil', 'Acheter un remède'],
     choix: [
-      choix('Céder un outil contre des rations', { outils: -1, vivres: [6, 9] }),
+      choix('Céder un outil contre des rations', { outils: -1, vivres: [2, 4] }),
       choix('Payer en rations un remède', { vivres: -2, medicaments: 1 }),
     ],
   },
@@ -163,9 +163,9 @@ export const dilemmes = [
     replique: 'La soupe est servie, avec piquants.',
     courts: ['Pêcher au milieu', 'Contourner'],
     choix: [
-      choix('Pêcher au milieu des méduses', { vivres: [7, 11] },
+      choix('Pêcher au milieu des méduses', { vivres: [3, 4] },
         [risque(0.35, { malades: 1, moral: -2 }, 'Des piqûres rendent un pêcheur malade.')]),
-      choix('Contourner prudemment', { vivres: [2, 3], moral: 1 }),
+      choix('Contourner prudemment', { vivres: 1, moral: 1 }),
     ],
   },
   {
@@ -175,7 +175,7 @@ export const dilemmes = [
     courts: ['Payer', 'Résister'],
     choix: [
       choix('Payer le passage', { vivres: -4, moral: -2 }),
-      choix('Résister', { armes: 1, vivres: [4, 7] },
+      choix('Résister', { armes: 1, vivres: [2, 3] },
         [risque(0.45, { blesses: [1, 2], moral: -4 }, 'Le combat tourne mal avant leur fuite.')]),
     ],
   },
@@ -186,7 +186,7 @@ export const dilemmes = [
     courts: ['Faire un festin', 'Au travail'],
     choix: [
       choix('Faire une grande soirée avec un bon repas', { vivres: -3, moral: 10 }),
-      choix('Mettre chacun au travail', { vivres: [2, 3], moral: -3 }),
+      choix('Mettre chacun au travail', { vivres: 1, moral: -3 }),
     ],
   },
   {
@@ -195,9 +195,9 @@ export const dilemmes = [
     replique: 'Vue sur mer, faibles charges.',
     courts: ['Entrer', 'Prendre le bois'],
     choix: [
-      choix('Entrer par la porte', { vivres: [6, 9] },
+      choix('Entrer par la porte', { vivres: [2, 4] },
         [risque(0.2, { blesses: 1, moral: -3 }, 'Le plancher bascule.'), risque(0.2, { medicaments: 1 }, 'Une pharmacie de salle de bains est intacte.')]),
-      choix('Démonter le toit pour le bois', { outils: 1, vivres: 2, moral: 2 }),
+      choix('Démonter le toit pour le bois', { outils: 1, vivres: 1, moral: 2 }),
     ],
   },
   {
@@ -207,7 +207,7 @@ export const dilemmes = [
     courts: ['L\'adopter', 'Fouiller dessous'],
     choix: [
       choix('L\'adopter et le nourrir', { vivres: -2, moral: 9 }),
-      choix('Fouiller le grenier sous le toit', { vivres: [2, 4], moral: -4 }),
+      choix('Fouiller le grenier sous le toit', { vivres: [1, 2], moral: -4 }),
     ],
   },
   {
@@ -218,7 +218,7 @@ export const dilemmes = [
     choix: [
       choix('Les faire essayer par un volontaire', {},
         [risque(0.6, { medicaments: 2 }, 'Ce sont bien des médicaments.'), risque(0.4, { malades: 1, moral: -3 }, 'Le volontaire est pris de fièvre.')]),
-      choix('Échanger les bouteilles vides plus tard', { vivres: [1, 2], moral: 1 }),
+      choix('Échanger les bouteilles vides plus tard', { vivres: 1, moral: 1 }),
     ],
   },
   {
@@ -228,7 +228,7 @@ export const dilemmes = [
     courts: ['Soigner', 'Prendre le sac'],
     choix: [
       choix('Soigner et embarquer', { recrues: 1, vivres: -1, moral: 4 }),
-      choix('Arracher le sac', { vivres: [6, 9], moral: -6 }, [], true),
+      choix('Arracher le sac', { vivres: [2, 4], moral: -6 }, [], true),
     ],
   },
   {
@@ -237,9 +237,9 @@ export const dilemmes = [
     replique: 'Un grand homme. Surtout profond.',
     courts: ['Plonger', 'Poser des pièges'],
     choix: [
-      choix('Plonger chercher la boîte', { artefacts: 1, moral: 4, vivres: [4, 6] },
+      choix('Plonger chercher la boîte', { artefacts: 1, moral: 4, vivres: 1 },
         [risque(0.3, { blesses: 1 }, 'Un plongeur se coupe sur le métal.')]),
-      choix('Poser des pièges à poissons', { vivres: [3, 5] }),
+      choix('Poser des pièges à poissons', { vivres: [1, 2] }),
     ],
   },
   {
@@ -248,9 +248,9 @@ export const dilemmes = [
     replique: 'Le feu au milieu de l\'eau. Bravo.',
     courts: ['Sauver le stock', 'Attendre'],
     choix: [
-      choix('Sauver ce qui peut l\'être', { vivres: [8, 12] },
+      choix('Sauver ce qui peut l\'être', { vivres: [3, 5] },
         [risque(0.35, { blesses: [1, 2], moral: -3 }, 'Le toit s\'effondre.')]),
-      choix('Attendre et trier les restes', { vivres: [1, 3], outils: 1, moral: -2 }),
+      choix('Attendre et trier les restes', { vivres: 1, outils: 1, moral: -2 }),
     ],
   },
   {

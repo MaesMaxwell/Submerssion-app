@@ -2,6 +2,7 @@
 import { el, bouton, surEvenement } from '../dom.js';
 import { icone } from './icones.js';
 import { visage } from '../dessins/personnages.js';
+import { fond } from '../scene/pixels.js';
 
 function jauge(moral) {
   const barre = el('span', { class: 'jauge', 'aria-hidden': 'true' }, el('span', {}));
@@ -14,6 +15,17 @@ const geste = (libelle, g, clic) => {
   if (!g.possible) b.setAttribute('aria-disabled', 'true');
   return b;
 };
+
+/** En tête du panneau : les objets gardés toute la partie, avec leur logo. */
+export function objetsABord(objets) {
+  if (!objets?.length) return el('p', { class: 'discret' }, 'Objets : aucun. Fouillez les îles.');
+  return el('div', { class: 'objets-a-bord' }, el('p', {}, el('strong', {}, 'Objets')),
+    el('ul', {}, objets.map((o) => {
+      const style = fond(`objets/${o.id}`);
+      return el('li', {}, style ? el('span', { class: 'logo-objet', style, 'aria-hidden': 'true' }) : null,
+        el('span', {}, el('strong', {}, o.nom), ` · ${o.texte}`));
+    })));
+}
 
 /** `ouverts` garde les fiches dépliées d'un affichage à l'autre. */
 export function equipage(membres, ouverts, envoyer) {

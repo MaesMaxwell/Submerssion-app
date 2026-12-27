@@ -24,7 +24,8 @@ export const profilNeuf = () => ({
   boss: {}, // rencontres et victoires par boss (avant la V4) : reprises une fois comme tempêtes
   // Personnages à débloquer (moteur/deblocages.js).
   debloques: [], aPresenter: [], chefsGagnants: [],
-  mesures: { parties: 0, tempetesAtteintes: 0, tempetesPassees: 0, meilleureTempete: 0, fouilles: 0, victoires: 0 },
+  mesures: { parties: 0, tempetesAtteintes: 0, tempetesPassees: 0, meilleureTempete: 0, fouilles: 0, victoires: 0, epreuvesVecues: 0 },
+  dernieresEpreuves: [], // les autres épreuves de la partie précédente : elles ne ressortent pas
 });
 
 const estObjet = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -51,6 +52,7 @@ export function assainirProfil(profil) {
     debloques: textes(profil?.debloques),
     aPresenter: textes(profil?.aPresenter),
     chefsGagnants: textes(profil?.chefsGagnants),
+    dernieresEpreuves: textes(profil?.dernieresEpreuves),
     mesures: Object.fromEntries(Object.keys(profilNeuf().mesures).map((k) => [k, nombre(ancien[k])])),
     version: 1,
     xpTotal: nombre(profil?.xpTotal),

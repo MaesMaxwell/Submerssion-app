@@ -97,7 +97,7 @@ export function tuer(ctx, membre, cause, phrase) {
   etat.equipage = etat.equipage.filter((m) => m.id !== membre.id);
   ctx.deuil += 5 + (membre.traits.sociabilite > 0.7 ? 3 : 0) + (membre.traits.loyaute > 0.8 ? 2 : 0)
     + rang(f) + 0.2 * (etat.jour - membre.jourArrivee);
-  const compteur = { famine: 'famine', maladie: 'maladie', cannibalisme: 'sacrifies' }[cause] ?? 'accident';
+  const compteur = { famine: 'famine', maladie: 'maladie', cannibalisme: 'sacrifies', enlevement: 'enlevement' }[cause] ?? 'accident';
   etat.compteurs[compteur] += 1;
   etat.causes[membre.id] = cause === 'infection' ? 'maladie' : cause;
   // Les phrases tournent : deux morts de même cause ne se disent pas pareil.

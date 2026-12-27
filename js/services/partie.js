@@ -9,7 +9,9 @@ import {
 } from '../moteur/index.js';
 import { profilNeuf, assainirProfil } from '../moteur/competences.js';
 import { DEPART } from '../moteur/constantes.js';
-import { creerStockage, CLES, ANCIENNES_CLES, CLE_PARTIE_V2 } from './stockage.js';
+import {
+  creerStockage, CLES, ANCIENNES_CLES, CLE_PARTIE_V2, CLE_PARTIE_V3, ARRET_VERSION,
+} from './stockage.js';
 
 /** Graine d'une nouvelle partie. */
 const graineAleatoire = () => Math.floor(Math.random() * 0x7fffffff);
@@ -37,7 +39,7 @@ export function creerService(contenu, options) {
   let etat = null;
   let profil = profilNeuf();
   let avertissementAccepte = false;
-  let arretVu = false;
+  let arretVersion = 0; // dernière version dont l'arrêt a été annoncé
   let son = { musique: true, bruitages: true }; // réglages du son (PLAN_V6 § 8)
   let remise = false; // des données d'avant la version 2 attendent d'être annoncées
   let remiseVue = false;
@@ -82,7 +84,7 @@ export function creerService(contenu, options) {
     const reglages = stockage.lire(CLES.reglages);
     avertissementAccepte = reglages.data?.avertissement === true;
     remiseVue = reglages.data?.remiseVue === true;
-    arretVu = reglages.data?.arretVu === true;
+    arretVersion = Number(reglages.data?.arretVersion) || 0;
     // Absents (réglages d'avant le son) ou abîmés : le son est activé.
     son = { musique: reglages.data?.musique !== false, bruitages: reglages.data?.bruitages !== false };
     // Illisible ou non, une ancienne clé présente suffit : on l'annonce une fois.
@@ -106,19 +108,26 @@ export function creerService(contenu, options) {
     etat = saine.data.etat;
   }
 
-  /** Partie d'avant le chef et le quai (PLAN_V4 § D) : arrêtée avec un message, le profil est gardé. */
+  /**
+   * Parties d'avant la mise à jour (clés v2 et v3) : arrêtées avec un message, le profil est gardé.
+   * Qui a vu le message précédent (`arretVu`) le revoit pour sa partie v3 ; son reste v2 s'efface sans bruit.
+   */
   function lireAncienne(reglages) {
-    if (!stockage.existe?.(CLE_PARTIE_V2).data) return;
-    const ancienne = stockage.lire(CLE_PARTIE_V2);
-    // Le profil vit aussi dans la partie : on le reprend si sa propre clé manque.
-    const dedans = ancienne.data?.profil;
-    if (stockage.lire(CLES.profil).data === null && profilValide(dedans)) {
-      profil = assainirProfil(dedans);
-      ecrire(CLES.profil, profil);
+    if (reglages.data?.arretVu === true && stockage.existe?.(CLE_PARTIE_V2).data) stockage.effacer?.(CLE_PARTIE_V2);
+    // La plus récente d'abord : c'est son profil qu'on reprend.
+    for (const cle of [CLE_PARTIE_V3, CLE_PARTIE_V2]) {
+      if (!stockage.existe?.(cle).data) continue;
+      const ancienne = stockage.lire(cle);
+      // Le profil vit aussi dans la partie : on le reprend si sa propre clé manque.
+      const dedans = ancienne.data?.profil;
+      if (stockage.lire(CLES.profil).data === null && profilValide(dedans)) {
+        profil = assainirProfil(dedans);
+        ecrire(CLES.profil, profil);
+      }
+      // Une partie finie, ou déjà annoncée, disparaît sans rien dire ; illisible, elle compte comme en cours.
+      if (arretVersion >= ARRET_VERSION || ancienne.data?.fin) stockage.effacer?.(cle);
+      else arretee = true;
     }
-    // Une partie finie disparaît sans rien dire ; illisible, elle compte comme en cours.
-    if (reglages.data?.arretVu === true || ancienne.data?.fin) stockage.effacer?.(CLE_PARTIE_V2);
-    else arretee = true;
   }
 
   proteger('services.charger', () => { charger(); return ok(); });
@@ -127,7 +136,7 @@ export function creerService(contenu, options) {
   const vue = () => proteger('services.vue', () => (etat ? lire(etat, contenu) : sansPartie('services.vue')));
 
   const enCours = () => etat !== null && !etat.fin;
-  const reglagesLus = () => ({ avertissement: avertissementAccepte, remiseVue, arretVu, ...son });
+  const reglagesLus = () => ({ avertissement: avertissementAccepte, remiseVue, arretVersion, ...son });
 
   const api = {
     vue,
@@ -173,9 +182,9 @@ export function creerService(contenu, options) {
     /** Le message « partie arrêtée » est fermé : l'ancienne partie est effacée. */
     acquitterArret: () => proteger('services.acquitterArret', () => {
       arretee = false;
-      arretVu = true;
+      arretVersion = ARRET_VERSION;
       ecrire(CLES.reglages, reglagesLus());
-      stockage.effacer?.(CLE_PARTIE_V2);
+      for (const cle of [CLE_PARTIE_V2, CLE_PARTIE_V3]) stockage.effacer?.(cle);
       return ok();
     }),
     /** Démarre une partie (l'ancienne est remplacée) et renvoie sa vue. */
