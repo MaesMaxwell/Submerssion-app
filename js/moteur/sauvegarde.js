@@ -4,6 +4,7 @@
  * de bloquer le jeu plus tard.
  */
 import { nouvelEtat } from './etat.js';
+import { occasions, RATE, MOYEN, REUSSI } from './minijeux.js';
 
 const objet = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const nombre = (v) => Number.isFinite(v);
@@ -28,6 +29,55 @@ function epreuvesValables(v, ids, epreuves, missions, idsObjets) {
     && typeof c.annule === 'boolean' && typeof c.avantAccoster === 'boolean' && Array.isArray(c.resultats)
     && c.resultats.every((r) => objet(r) && missions.has(r.probleme) && texte(r.niveau) && texte(r.texte)
       && (r.id === null || ids.has(r.id) || idsObjets.has(r.id))));
+}
+
+/** Les identifiants des personnes à bord ; liste vide si l'équipage est illisible (signalé par son propre contrôle). */
+const idsABord = (etat) => new Set(Array.isArray(etat.equipage) ? etat.equipage.map((m) => m?.id) : []);
+
+/** La suite notée par un jeu ou une négociation doit pouvoir reprendre là où en est la partie. */
+function suiteValable(suite, etat) {
+  if (!objet(suite)) return false;
+  if (suite.type === 'traversee') return etat.lieu === 'mer';
+  if (suite.type === 'planification') return etat.lieu === 'ile';
+  if (suite.type === 'epreuve') return objet(etat.epreuves?.courante);
+  return suite.type === 'aLEau' && objet(etat.aLEau);
+}
+
+/**
+ * Le mini-jeu en cours : connu, disposé, avec tout ce qu'il faut pour le conclure. Les personnes qu'il nomme
+ * sont à bord. Absent ou vide : aucun jeu.
+ */
+function miniJeuValable(etat, contenu) {
+  const m = etat.miniJeu;
+  if (!objet(m) || !Object.hasOwn(contenu.minijeux, m.id) || !objet(m.disposition) || !Array.isArray(m.touches)
+    || !entierPositif(m.reussites) || ![null, RATE, MOYEN, REUSSI].includes(m.issue)
+    || !suiteValable(m.suite, etat) || !Array.isArray(etat.miniJeuxJoues)) return false;
+  const d = m.disposition;
+  if (m.id === 'filet' || m.id === 'poisson') {
+    const liste = d[m.id === 'filet' ? 'jets' : 'sauts'];
+    if (m.suite.type !== 'traversee' || !Array.isArray(liste) || !liste.length || !liste.every(objet)) return false;
+  } else if (m.id === 'repecher') {
+    const aBord = idsABord(etat);
+    // L'envoi est un objet ou quelqu'un d'autre que la victime, qui doit être celle de la partie.
+    if (m.suite.type !== 'aLEau' || m.victime !== etat.aLEau.victime
+      || !(['corde', 'bouee'].includes(m.envoi) || (aBord.has(m.envoi) && m.envoi !== m.victime))
+      || !nombre(m.tirage) || !nombre(d.marins) || !texte(d.courant)) return false;
+  } else if (m.id !== 'ecoper' || m.suite.type !== 'epreuve'
+    || ![d.perdues, d.moyen, d.reussi, d.max].every(entierPositif)) return false;
+  // Jeu non conclu : il doit rester une occasion, sinon aucun toucher ne s'applique.
+  return m.issue === null ? m.touches.length < occasions(m) : m.touches.length <= occasions(m);
+}
+
+/** La négociation en cours : occasion connue, orateur à bord, suite possible, jauge et tour dans les bornes. */
+function negociationValable(etat, contenu) {
+  const g = etat.negociation;
+  return objet(g) && contenu.negociations.some((n) => n.id === g.id)
+    && ['entree', 'dialogue', 'fin'].includes(g.phase) && entierPositif(g.tour) && g.tour <= 3
+    && (g.phase !== 'dialogue' || g.tour < 3) && entierPositif(g.jauge) && g.jauge <= 5
+    && suiteValable(g.suite, etat) && ['traversee', 'planification'].includes(g.suite.type)
+    && (g.orateur === null || idsABord(etat).has(g.orateur))
+    && (g.derniere === null || (objet(g.derniere) && entierPositif(g.derniere.tour) && g.derniere.tour < 3
+      && entierPositif(g.derniere.choix) && g.derniere.choix < 3));
 }
 
 /** Renvoie le nom du premier champ fautif, ou '' si la partie est complète. */
@@ -65,7 +115,17 @@ export function champFautif(etat, contenu, typesEcran) {
     epreuves: epreuvesValables(etat.epreuves, ids, idsEpreuves, idsMissions, idsObjets),
     objets: listeDe(etat.objets, idsObjets),
     caches: objet(etat.caches) && Object.entries(etat.caches).every(([ile, o]) => idsIles.has(ile) && idsObjets.has(o)),
-    aLEau: etat.aLEau === null || (objet(etat.aLEau) && ids.has(etat.aLEau.victime) && typeof etat.aLEau.arret === 'boolean'),
+    // Facultatifs : absents des parties d'avant les mini-jeux, lus comme vides.
+    miniJeu: etat.miniJeu === undefined || etat.miniJeu === null ? etat.ecran?.type !== 'miniJeu'
+      : miniJeuValable(etat, contenu),
+    miniJeuxJoues: etat.miniJeuxJoues === undefined || (Array.isArray(etat.miniJeuxJoues)
+      && etat.miniJeuxJoues.every((x) => objet(x) && texte(x.id) && nombre(x.jour))),
+    negociation: etat.negociation === undefined || etat.negociation === null ? etat.ecran?.type !== 'negociation'
+      : negociationValable(etat, contenu),
+    negociationsVues: etat.negociationsVues === undefined || (Array.isArray(etat.negociationsVues)
+      && etat.negociationsVues.every((x) => objet(x) && texte(x.id) && nombre(x.jour) && nombre(x.iles))),
+    aLEau: (etat.aLEau === null && etat.miniJeu?.id !== 'repecher') || (objet(etat.aLEau) && idsABord(etat).has(etat.aLEau.victime)
+      && typeof etat.aLEau.arret === 'boolean'),
     enAttente: Array.isArray(etat.enAttente) && etat.enAttente.every((x) => objet(x) && ['recrue', 'quai'].includes(x.genre)),
     chef: etat.chef === null || ids.has(etat.chef),
     repasOffert: typeof etat.repasOffert === 'boolean',

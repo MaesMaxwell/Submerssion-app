@@ -3,7 +3,7 @@ import { explorer } from './exploration.js';
 import { sauver } from './sauvetage.js';
 import { partir, finirTraversee, apresMeteo, jourEnMer, choisirDestination, arriver } from './traversee.js';
 import { passerLaNuit, finDesSoins, reponseCorps, reponseSacrifices } from './nuit.js';
-import { piocherDilemme, resoudreDilemme, dilemmeParId, indisponible } from './dilemmes.js';
+import { piocherDilemme, resoudreDilemme, dilemmeParId, choixDe, indisponible } from './dilemmes.js';
 import { soigner } from './maladie.js';
 import { encourager } from './evenements.js';
 import { monter } from './competences.js';
@@ -12,11 +12,16 @@ import { recruter } from './equipage.js';
 import { choisirChef, attendre, quitterLeQuai } from './quai.js';
 import { envoyer, cloturer, recompensee } from './epreuves.js';
 import { REGLES } from './constantes.js';
+import { essai, versLeFilet, conclureMini, ouvrirSauvetage, proposerEcopage, finir } from './minijeux.js';
+import {
+  negociationPermise, ouvrirNegociation, parler, repliquer, conclureNegociation, proposerSurIle,
+} from './negociations.js';
 
 /** Sur une île : le choix entre fouiller et partir. */
 function auMatin(ctx) {
   choisirDestination(ctx);
-  return { type: 'planification' };
+  // Quelqu'un à qui parler attend parfois sur l'île ; la journée reprend ensuite.
+  return proposerSurIle(ctx) ?? { type: 'planification' };
 }
 
 /** Après une épreuve : on accoste si l'on arrivait, sinon le soir tombe en mer. */
@@ -27,12 +32,29 @@ function apresEpreuve(ctx) {
 /** Le bilan lu : récompense à 3 réussites, sinon la suite. */
 function finEpreuve(ctx) {
   cloturer(ctx);
-  return recompensee(ctx.etat) ? { type: 'butin' } : apresEpreuve(ctx);
+  // L'eau sur le pont : après une tempête qui a coûté des rations, on peut en reprendre.
+  return proposerEcopage(ctx, ctx.etat.epreuves.courante?.perdues, { type: 'epreuve' }) ?? apresBilan(ctx);
 }
+
+/** La récompense si l'épreuve l'a gagnée, sinon la suite. */
+const apresBilan = (ctx) => (recompensee(ctx.etat) ? { type: 'butin' } : apresEpreuve(ctx));
+
+/** Ce qui reprend après un mini-jeu ou une négociation : la suite notée à son ouverture. */
+function reprendreSuite(ctx, suite) {
+  if (suite?.type === 'aLEau') return apresMeteo(ctx, { arret: suite.arret });
+  if (suite?.type === 'epreuve') return apresBilan(ctx);
+  if (suite?.type === 'traversee') return ctx.etat.equipage.length ? finirTraversee(ctx, { arret: Boolean(suite.arret) }) : { type: 'rapport', titre: 'En mer' };
+  if (suite?.type === 'planification') return { type: 'planification' };
+  return { type: 'rapport', titre: 'En mer' };
+}
+
+/** Termine le mini-jeu en cours puis reprend la partie. */
+const finMini = (ctx, facon) => reprendreSuite(ctx, conclureMini(ctx, facon));
 
 /** Enchaîne selon l'écran : épreuve, matin, nuit ou nouvelle journée. */
 function continuer(ctx) {
   const { type, phase } = ctx.etat.ecran;
+  if (type === 'negociation') return reprendreSuite(ctx, conclureNegociation(ctx));
   if (type === 'epreuve') return phase === 'bilan' ? finEpreuve(ctx) : { type: 'epreuve', phase: 'probleme' };
   if (type === 'rapport' || type === 'arrivee') return passerLaNuit(ctx);
   if (type === 'prologue') return { type: 'chef' };
@@ -61,21 +83,44 @@ export const ACTIONS = {
   BUTIN: (ctx, { genre }) => prendreButin(ctx, genre),
   SAUVER: (ctx, { id }) => apresMeteo(ctx, sauver(ctx, id)),
   TRAVERSER: (ctx) => partir(ctx),
+  MINI_ESSAI: (ctx, { choix }) => essai(ctx, choix),
+  MINI_CALME: (ctx) => versLeFilet(ctx),
+  MINI_ZONE: (ctx, { choix }) => finir(ctx, choix),
+  MINI_FIN: (ctx) => finir(ctx),
+  // Même envoi que SAUVER, mais joué ; « ne rien faire » ne se joue pas.
+  REPECHER: (ctx, { id }) => ouvrirSauvetage(ctx, id),
+  MINI_CONCLURE: (ctx) => finMini(ctx, 'fin'),
+  MINI_PASSER: (ctx) => finMini(ctx, 'passer'),
+  MINI_INTERROMPU: (ctx) => finMini(ctx, 'interrompu'),
   APPROCHER: (ctx) => {
     const id = piocherDilemme(ctx);
-    const interdits = dilemmeParId(ctx.contenu, id).choix
-      .flatMap((c, i) => (indisponible(ctx.etat, c) ? [i] : []));
-    return { type: 'dilemme', id, ...(interdits.length ? { interdits } : {}) };
+    const { negociation } = dilemmeParId(ctx.contenu, id);
+    // Possible à parler aujourd'hui : noté à l'approche, la carte ne changera plus.
+    const ecran = { type: 'dilemme', id, ...(negociation && negociationPermise(ctx.etat, ctx.contenu, negociation.id) ? { parler: true } : {}) };
+    const interdits = choixDe(ctx.contenu, ecran).flatMap((c, i) => (indisponible(ctx.etat, c) ? [i] : []));
+    return { ...ecran, ...(interdits.length ? { interdits } : {}) };
   },
   IGNORER: (ctx) => {
     ctx.ligne('Vous gardez le cap sans vous approcher.');
     return finirTraversee(ctx);
   },
   CHOISIR: (ctx, { choix }) => {
-    resoudreDilemme(ctx, ctx.etat.ecran.id, choix);
-    // Un choix de rencontre suit toujours « Aller voir » : la demi-journée est prise.
-    return ctx.etat.equipage.length ? finirTraversee(ctx, { arret: true }) : { type: 'rapport', titre: 'En mer' };
+    const { ecran } = ctx.etat;
+    // Une rencontre libre suit « Aller voir » (demi-journée prise) ; une rencontre imposée ne coûte pas de temps.
+    const arret = !ecran.impose;
+    const { parler: occasion } = choixDe(ctx.contenu, ecran)[choix];
+    if (occasion) return ouvrirNegociation(ctx, occasion, { type: 'traversee', arret }, 'dialogue');
+    resoudreDilemme(ctx, ecran.id, choix);
+    return ctx.etat.equipage.length ? finirTraversee(ctx, { arret }) : { type: 'rapport', titre: 'En mer' };
   },
+  PARLER: (ctx) => parler(ctx),
+  PASSER_CHEMIN: (ctx) => {
+    const { suite } = ctx.etat.negociation;
+    ctx.etat.negociation = null;
+    ctx.ligne('Vous passez votre chemin.');
+    return reprendreSuite(ctx, suite);
+  },
+  REPLIQUE: (ctx, { choix }) => repliquer(ctx, choix),
   PASSER: (ctx) => finDesSoins(ctx),
   // Choix d'un candidat ; null : la file est vide, l'écran gardé de côté revient.
   RELANCER: (ctx) => relancer(ctx),

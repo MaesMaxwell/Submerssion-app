@@ -8,6 +8,8 @@ import { terminer } from './fin.js';
 import { bonusVitesse, comptes } from './combos.js';
 import { bonusChef, plusABord } from './bonus.js';
 import { tomber } from './sauvetage.js';
+import { proposerPeche } from './minijeux.js';
+import { proposerImposee } from './negociations.js';
 import { TEMPETE, prevue, programmer, tirerJour, reporter, ouvrir as ouvrirEpreuve } from './epreuves.js';
 
 /** Île ou refuge par identifiant. */
@@ -237,6 +239,9 @@ export function jourEnMer(ctx) {
   }
   if (etape(ctx)) return arriver(ctx);
   if (chance(ctx.rng, REGLES.pApparition)) {
+    // Une voile noire, la Douane ou un mini-jeu prennent parfois la place de la rencontre : jamais par-dessus.
+    const special = proposerImposee(ctx) ?? proposerPeche(ctx, { type: 'traversee' });
+    if (special) return special;
     ctx.etat.compteurs.apparitions += 1;
     return { type: 'apparition' };
   }

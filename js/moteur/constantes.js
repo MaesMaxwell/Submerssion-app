@@ -3,9 +3,9 @@
  * Départ unique d'une partie (PLAN_V4) : le chef seul, attente comprise dans les jours.
  * Réglage V6, lot D (simulateur) : 35 jours, 32 rations, 92 % des distances, « Aller voir » à une demi-journée,
  * gains plus gros dans le besoin : près d'1 victoire sur 2 en s'arrêtant à propos, moins de 4 sur 10 sans
- * jamais s'arrêter.
+ * jamais s'arrêter. Avec la pêche et les négociations (annexe L), 25 rations au départ gardent l'équilibre proche de celui d'avant.
  */
-export const DEPART = { vivres: 32, jours: 35, risque: 0.12, medicaments: 1, outils: 0 };
+export const DEPART = { vivres: 25, jours: 35, risque: 0.12, medicaments: 1, outils: 0 };
 
 export const REGLES = {
   iles: 5, // îles à atteindre, la dernière est un refuge
@@ -39,6 +39,17 @@ export const REGLES = {
   epreuves: { traversees: [2, 3, 4, 5], autres: [0.25, 0.5, 0.25], seuilRecompense: 3 },
   // Quelqu'un à l'eau (§ 3) : par gros temps, à partir de `equipageMin`, `max` fois par partie ; `echec` : envoi d'un non-Marin.
   aLEau: { chance: 0.8, equipageMin: 3, max: 2, echec: 1 / 3 },
+  // Mini-jeux (PLAN_V6, annexe L) : ils remplacent une rencontre en mer. `chance` : par rencontre permise ;
+  // `ecartJours` entre deux ; le même jeu (poisson et filet comptent ensemble) pas avant `memeJeuJours`,
+  // `memeJeuMax` fois au plus. `peche` : rations gagnées si Raté, Moyen, Réussi.
+  miniJeux: { chance: 0.28, ecartJours: 2, memeJeuJours: 6, memeJeuMax: 3, peche: [1, 3, 6],
+    // Écoper (L.3) : rations reprises (raté, moyen, réussi), gestes à faire et gestes comptés au plus.
+    ecoper: [0, 2, 4], ecopage: { moyen: 5, reussi: 10, max: 12 },
+    // Repêcher (L.4) : chance de perdre les deux (raté, moyen, réussi) si l'envoi n'est pas sûr ; vague en ms.
+    sauvetage: { risque: [1 / 2, 1 / 3, 1 / 6], essais: 3, vague: 2000, fenetre: 500, parMarin: 100, moral: 5 } },
+  // Négociations (annexe L.5) : `parPartie` au plus ; `impose` : chance qu'une voile noire ou la Douane prenne la
+  // place d'une rencontre ; `surIle` : chance d'une rencontre à qui parler sur une île ; `ose`, `gonfle` : réussite.
+  negociations: { parPartie: 4, impose: 0.1, surIle: 0.3, ose: 2 / 3, gonfle: 1 / 3 },
   tempete: { problemes: 4, maxParGroupe: 2, groupesMin: 3 },
   butinMedicaments: 2,
   deuilMax: 15,
@@ -87,4 +98,4 @@ export const REGLES = {
 };
 
 /** Écrans sans geste libre (soin, encouragement) : la vue ne doit pas les offrir, le moteur les refuse. */
-export const ECRANS_FERMES = ['fin', 'chef', 'quai', 'recrutement', 'epreuve', 'aLEau', 'butin'];
+export const ECRANS_FERMES = ['fin', 'chef', 'quai', 'recrutement', 'epreuve', 'aLEau', 'butin', 'miniJeu', 'negociation'];

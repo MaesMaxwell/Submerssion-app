@@ -8,6 +8,17 @@ import { besoin } from './famine.js';
 
 export const dilemmeParId = (contenu, id) => contenu.dilemmes.find((d) => d.id === id);
 
+/**
+ * Les deux choix de la carte telle qu'elle est posée : `parler` remplace l'un d'eux par « Parler », qui ne
+ * donne ni ne coûte rien tant que le dialogue n'est pas fini. Le moteur et la vue passent par ici.
+ */
+export function choixDe(contenu, ecran) {
+  const d = dilemmeParId(contenu, ecran.id);
+  if (!d) return undefined;
+  return d.choix.map((c, i) => (ecran.parler && d.negociation?.choix === i
+    ? { libelle: 'Parler', effets: {}, risques: [], inhumain: false, parler: d.negociation.id } : c));
+}
+
 /** Clé du carnet pour une option d'un dilemme. */
 export const cleCarnet = (id, index) => `${id}:${index}`;
 /** Vrai si cette option a déjà été choisie : ses effets complets sont alors montrés. */
@@ -56,7 +67,10 @@ export function selonBesoin(etat, contenu, choix) {
 /** Pioche un dilemme ; le paquet n'est remélangé qu'une fois épuisé. */
 export function piocherDilemme(ctx) {
   const { etat, contenu, rng } = ctx;
-  if (!etat.paquets.dilemmes.length) etat.paquets.dilemmes = melanger(rng, contenu.dilemmes.map((d) => d.id));
+  // Les cartes retirées restent dans le contenu (parties enregistrées) mais ne sortent plus.
+  const piochable = (id) => !dilemmeParId(contenu, id)?.retire && !dilemmeParId(contenu, id)?.impose;
+  etat.paquets.dilemmes = etat.paquets.dilemmes.filter(piochable);
+  if (!etat.paquets.dilemmes.length) etat.paquets.dilemmes = melanger(rng, contenu.dilemmes.map((d) => d.id).filter(piochable));
   return etat.paquets.dilemmes.shift();
 }
 

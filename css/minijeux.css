@@ -1,0 +1,80 @@
+/* Mini-jeux et négociations (design/specs 12 à 14) : calques plein écran au-dessus de la mer. */
+/* Seules les jauges restent derrière un calque. */
+#app.en-calque :is(#zone, #route, button#cap, #plus, #reperes) { visibility: hidden; }
+#minijeu { position: absolute; z-index: 9; inset: 0; display: flex; flex-direction: column; gap: var(--p6); padding: calc(var(--p64) + env(safe-area-inset-top)) var(--p16) calc(var(--p12) + env(safe-area-inset-bottom)); overflow: hidden; }
+#minijeu h1 { font-size: var(--t18); margin: 0; }
+#minijeu h1:focus { outline: none; }
+.jeu-plaque { background: var(--fond-jauge); color: var(--clair); border-radius: var(--p12); padding: var(--p8) var(--p12); text-align: center; }
+.jeu-plaque p { margin: var(--p2) 0 0; font-size: var(--t14); }
+.jeu-plaque .jeu-consigne { font-size: var(--t16); font-weight: 700; }
+.jeu-plaque p:empty { display: none; }
+.jeu-zone { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; justify-content: center; gap: var(--p8); touch-action: none; }
+.jeu-mot { margin: 0; min-height: var(--p34); text-align: center; font: 400 var(--t20) / 1.3 var(--titre); color: var(--clair); text-shadow: 0 var(--p1) var(--p4) var(--nuit); }
+.jeu-mot.bon { color: var(--bon-clair); }
+.jeu-mot.mauvais { color: var(--mal-clair); }
+.jeu-pied { min-height: var(--p48); display: flex; flex-direction: column; justify-content: flex-end; }
+.jeu-depart { margin-top: auto; display: flex; flex-direction: column; gap: var(--p8); align-items: stretch; }
+.jeu-depart .action { min-height: var(--p56); }
+.jeu-depart .lien { color: var(--clair); min-height: var(--p44); }
+.jeu-indice { margin: 0; align-self: center; padding: var(--p4) var(--p10); border-radius: var(--p8); background: var(--fond-jauge); color: var(--clair); font-size: var(--t13); text-align: center; }
+.jeu-pause { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: var(--p12); padding: var(--p24); background: var(--fond-jauge); color: var(--clair); text-align: center; }
+.jeu-cible { position: relative; min-width: var(--p56); min-height: var(--p56); border: var(--p2) solid var(--clair-doux); border-radius: var(--p12); background: var(--trempe); color: var(--clair); overflow: hidden; touch-action: none; }
+.filet-zones { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--p6); flex: 0 1 60%; min-height: var(--p140); }
+.filet-zone { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: var(--p4); padding: var(--p6); background: var(--fond-jauge); }
+.filet-zone.barree { opacity: 0.55; border-style: dashed; }
+.filet-zone .lance { position: absolute; top: 30%; }
+.filet-nom { font-size: var(--t13); font-weight: 700; }
+.poisson-eau { flex: 1; min-height: var(--p140); background: var(--fond-jauge); }
+.poisson-ombre { position: absolute; bottom: 22%; }
+.poisson-corps { position: absolute; bottom: 40%; }
+.poisson-eclat { position: absolute; left: 42%; bottom: 25%; }
+.sprite { display: inline-block; flex: none; width: calc(var(--l) * var(--p-art, var(--p2))); height: calc(var(--h) * var(--p-art, var(--p2))); background-size: calc(var(--n) * var(--l) * var(--p-art, var(--p2))) calc(var(--h) * var(--p-art, var(--p2))); background-position: calc(var(--i) * var(--l) * var(--p-art, var(--p2)) * -1) 0; background-repeat: no-repeat; image-rendering: pixelated; pointer-events: none; }
+/* Très petit écran : les indices tiennent dans leur zone. */
+@media (max-height: 600px) { .filet-zone .ombre { display: none; } }
+
+/* Négociation : plein écran, sans défiler ; la zone de réaction et les marges rétrécissent les premières. */
+#negociation { position: absolute; z-index: 9; inset: 0; display: flex; flex-direction: column; gap: var(--p6); padding: calc(var(--p8) + env(safe-area-inset-top)) var(--p16) calc(var(--p12) + env(safe-area-inset-bottom)); background: var(--carte); color: var(--encre); overflow-y: auto; }
+.nego-tete { display: flex; justify-content: space-between; align-items: baseline; gap: var(--p8); font-size: var(--t13); }
+.nego-tete h1 { margin: 0; font-size: var(--t18); }
+.nego-autre { margin: 0; padding: var(--p8) var(--p12); border: var(--p2) solid var(--encre); border-radius: var(--p12); background: var(--carte-claire); font-size: var(--t16); }
+.nego-jauge { display: flex; flex-wrap: wrap; align-items: center; gap: var(--p8); }
+.nego-jauge small { width: 100%; color: var(--encre-douce); font-size: var(--t12); }
+.nego-cases { display: flex; gap: var(--p4); }
+.nego-cases i { width: var(--p44); height: var(--p24); border: var(--p2) solid var(--encre); border-radius: var(--p4); }
+.nego-cases i.pleine { background: var(--encre); }
+.nego-resultats { margin: 0; padding: 0; list-style: none; font-size: var(--t13); white-space: pre-wrap; }
+.nego-resultats .courant { font-weight: 700; }
+.nego-qui { margin: 0; font-size: var(--t13); color: var(--encre-douce); }
+.nego-reaction { margin: 0; flex: 1 1 var(--p34); min-height: 0; overflow: hidden; font-weight: 700; font-size: var(--t14); }
+.nego-choix { display: flex; flex-direction: column; gap: var(--p6); margin-top: auto; }
+.replique { flex: none; display: flex; flex-direction: column; justify-content: center; gap: var(--p2); min-height: var(--p64); padding: var(--p6) var(--p10); border: var(--p2) solid var(--encre); border-radius: var(--p12); background: var(--carte-claire); text-align: left; }
+.replique:disabled { opacity: 0.55; }
+.replique-risque { font-size: var(--t12); font-weight: 700; white-space: pre-wrap; }
+.replique-texte { font-size: var(--t15); }
+@media (max-height: 600px) {
+  #negociation { gap: var(--p4); }
+  .nego-jauge small, .nego-qui { display: none; }
+  .replique { min-height: var(--p56); }
+}
+
+/* Repêcher : la personne sur la vague ; au sommet, un anneau d'écume la signale par la forme. */
+.repecher-mer { flex: 1; min-height: var(--p140); display: flex; align-items: center; justify-content: center; background: var(--fond-jauge); }
+.repecher-personne { --p-art: var(--p3); position: relative; z-index: 1; }
+.repecher-mer.haut .repecher-personne { transform: translateY(calc(-1 * var(--p34))); }
+.repecher-mer.haut::after { content: ''; position: absolute; left: calc(50% - var(--p90)); top: calc(50% - var(--p20)); width: var(--p180); height: var(--p56); border: var(--p4) dashed var(--clair); border-radius: 50%; }
+.repecher-lancer { position: absolute; left: var(--p12); bottom: var(--p12); }
+.repecher-image { flex: 1; min-height: var(--p140); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--p12); border-radius: var(--p12); background: var(--fond-jauge); }
+.repecher-courant.vers-gauche { transform: scaleX(-1); }
+.repecher-fixe { --p-art: var(--p3); }
+.repecher-zones { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--p6); }
+.repecher-zone { min-height: var(--p64); display: flex; flex-direction: column; justify-content: center; align-items: center; padding: var(--p6); font-size: var(--t14); }
+.repecher-zone.barree { opacity: 0.55; border-style: dashed; }
+.repecher-zone:disabled small { font-size: var(--t12); }
+/* Écoper : un seul grand bouton, l'eau en bas, le temps qui file en haut. */
+.ecoper-pont { flex: 1; min-height: var(--p140); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: var(--p8); background: var(--fond-jauge); }
+.ecoper-compte { font: 400 var(--t20) / 1 var(--titre); }
+.ecoper-seau { --p-art: var(--p3); }
+.ecoper-eau { display: flex; justify-content: center; width: 100%; overflow: hidden; --p-art: var(--p3); }
+.ecoper-temps { position: absolute; top: 0; left: 0; width: 100%; height: var(--p6); background: var(--clair); transform: scaleX(var(--reste, 1)); transform-origin: left; }
+.ecoper-temps.court { animation: ecoper-temps var(--duree) linear forwards; }
+@keyframes ecoper-temps { from { transform: scaleX(var(--reste)); } to { transform: scaleX(0); } }

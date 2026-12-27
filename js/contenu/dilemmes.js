@@ -8,7 +8,8 @@ const risque = (p, effets, texte) => ({ p, effets, texte });
 
 export const dilemmes = [
   {
-    id: 'naufrage', image: 'personne', titre: 'Un appel sur l\'eau',
+    // « Parler » remplace « Faire monter » quand la négociation est possible (annexe L.1).
+    id: 'naufrage', negociation: { id: 'porte', choix: 0 }, image: 'personne', titre: 'Un appel sur l\'eau',
     description: 'On vous appelle depuis une porte à la dérive. La porte a l\'air en bon état.',
     replique: 'La porte n\'a rien demandé non plus.',
     courts: ['Faire monter', 'Prendre le sac'],
@@ -40,7 +41,8 @@ export const dilemmes = [
     ],
   },
   {
-    id: 'filets', image: 'poissons', titre: 'Un banc de poissons',
+    // Remplacé par les mini-jeux de pêche (annexe L.1) : plus pioché, gardé pour les parties enregistrées.
+    id: 'filets', retire: true, image: 'poissons', titre: 'Un banc de poissons',
     description: 'L\'eau bouillonne de poissons. Des débris tranchants dérivent au milieu.',
     replique: 'Les poissons, eux, savent où nager.',
     courts: ['Lancer les filets', 'Pêcher à la ligne'],
@@ -148,7 +150,7 @@ export const dilemmes = [
     ],
   },
   {
-    id: 'marchand', image: 'troc', titre: 'Le marchand des flots',
+    id: 'marchand', negociation: { id: 'marchand', choix: 1 }, image: 'troc', titre: 'Le marchand des flots',
     description: 'Un marchand vous propose un échange depuis sa barque chargée.',
     replique: 'Ni reprise, ni échange, ni terre ferme.',
     courts: ['Vendre un outil', 'Acheter un remède'],
@@ -169,7 +171,8 @@ export const dilemmes = [
     ],
   },
   {
-    id: 'pirates', image: 'voile', titre: 'Une voile noire',
+    // Rencontre imposée (moteur/negociations.js) : plus piochée avec « Aller voir ».
+    id: 'pirates', impose: true, negociation: { id: 'voile', choix: 0 }, image: 'voile', titre: 'Une voile noire',
     description: 'Un bateau armé barre votre route. Leur chef veut être payé.',
     replique: 'Un péage en pleine mer. Ils osent tout.',
     courts: ['Payer', 'Résister'],

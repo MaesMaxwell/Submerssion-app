@@ -41,6 +41,7 @@ export function creerService(contenu, options) {
   let avertissementAccepte = false;
   let arretVersion = 0; // dernière version dont l'arrêt a été annoncé
   let son = { musique: true, bruitages: true }; // réglages du son (PLAN_V6 § 8)
+  let miniJeux = 'jouer'; // ou 'passer' : le résultat moyen est donné sans ouvrir le jeu
   let remise = false; // des données d'avant la version 2 attendent d'être annoncées
   let remiseVue = false;
   let arretee = false; // une partie d'avant la mise à jour attend d'être annoncée
@@ -89,6 +90,8 @@ export function creerService(contenu, options) {
     son = { musique: reglages.data?.musique !== false, bruitages: reglages.data?.bruitages !== false };
     // Illisible ou non, une ancienne clé présente suffit : on l'annonce une fois.
     remise = !remiseVue && ANCIENNES_CLES.some((c) => stockage.existe?.(c).data === true);
+    // Absent ou abîmé : on joue.
+    miniJeux = reglages.data?.miniJeux === 'passer' ? 'passer' : 'jouer';
     const lu = stockage.lire(CLES.profil);
     if (lu.ok && lu.data !== null) {
       if (profilValide(lu.data)) profil = assainirProfil(lu.data);
@@ -106,6 +109,27 @@ export function creerService(contenu, options) {
       return;
     }
     etat = saine.data.etat;
+    reprendreJeu();
+  }
+
+  /**
+   * Page rechargée en plein mini-jeu : le jeu ne se rouvre pas. Les essais faits comptent (Moyen au plus) ;
+   * un jeu déjà fini garde son résultat.
+   */
+  function reprendreJeu() {
+    if (etat.ecran.type !== 'miniJeu' || !etat.miniJeu) return;
+    conclureSansJouer({ type: etat.miniJeu.issue === null ? 'MINI_INTERROMPU' : 'MINI_CONCLURE' });
+    enregistrer();
+  }
+
+  /** Conclut le mini-jeu ouvert par `action` et pose la carte de résultat. Un échec laisse le jeu ouvert. */
+  function conclureSansJouer(action) {
+    const avant = etat;
+    const r = appliquer(etat, action, contenu);
+    if (!r.ok) return;
+    etat = r.data.etat;
+    const resume = resumer(avant, etat, action, r.data.evenements, contenu, { jalon: r.data.jalon });
+    etat.resultat = resume.ok ? resume.data : null;
   }
 
   /**
@@ -136,7 +160,7 @@ export function creerService(contenu, options) {
   const vue = () => proteger('services.vue', () => (etat ? lire(etat, contenu) : sansPartie('services.vue')));
 
   const enCours = () => etat !== null && !etat.fin;
-  const reglagesLus = () => ({ avertissement: avertissementAccepte, remiseVue, arretVersion, ...son });
+  const reglagesLus = () => ({ avertissement: avertissementAccepte, remiseVue, arretVersion, ...son, miniJeux });
 
   const api = {
     vue,
@@ -148,6 +172,7 @@ export function creerService(contenu, options) {
       } : null,
       avertissementAccepte,
       son: { ...son },
+      miniJeux,
       remiseAZero: remise ? contenu.textes.remiseAZero : '',
       partieArretee: arretee ? contenu.textes.partieArretee : '',
       // « {jours} » reste une variable : un bonus peut en ajouter.
@@ -169,6 +194,16 @@ export function creerService(contenu, options) {
       son = { ...son, [cle]: actif };
       ecrire(CLES.reglages, reglagesLus());
       return ok({ ...son });
+    }),
+    /** `jouer` ou `passer` les mini-jeux ; data : le réglage. */
+    reglerMiniJeux: (valeur) => proteger('services.reglerMiniJeux', () => {
+      if (!['jouer', 'passer'].includes(valeur)) {
+        logErreur('services.reglerMiniJeux', 'réglage inconnu', valeur);
+        return echec('Réglage inconnu.');
+      }
+      miniJeux = valeur;
+      ecrire(CLES.reglages, reglagesLus());
+      return ok(miniJeux);
     }),
     /** Le message de remise à zéro est fermé : les anciennes données sont alors effacées. */
     acquitterRemise: () => proteger('services.acquitterRemise', () => {
@@ -224,6 +259,8 @@ export function creerService(contenu, options) {
         const resume = resumer(avant, etat, action, lignes, contenu, { nuitCalme, jalon });
         etat.resultat = resume.ok ? resume.data : null;
       }
+      // Réglage « toujours passer » : le jeu ne s'ouvre pas, la carte du résultat moyen s'affiche.
+      if (miniJeux === 'passer' && etat.ecran.type === 'miniJeu') conclureSansJouer({ type: 'MINI_PASSER' });
       enregistrer();
       return vue();
     }),

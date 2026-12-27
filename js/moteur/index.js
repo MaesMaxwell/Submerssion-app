@@ -22,9 +22,11 @@ import { chefsPossibles, refusAttente } from './quai.js';
 import { peutRelancer } from './recrutement.js';
 import { mesurer, debloquer } from './deblocages.js';
 import { envois } from './sauvetage.js';
+import { actionsDuJeu } from './minijeux.js';
+import { actionsDeNegociation } from './negociations.js';
 import { consequences, resultatLisible, INFORMATIFS } from './consequences.js';
 
-import { dilemmeParId, indisponible } from './dilemmes.js';
+import { choixDe, indisponible } from './dilemmes.js';
 
 const PAR_ECRAN = {
   prologue: () => [{ type: 'CONTINUER' }],
@@ -50,9 +52,12 @@ const PAR_ECRAN = {
     const envoyables = contenu ? etat.equipage.filter((m) => !indisponibilite(etat, contenu, m.id)).map((m) => m.id) : [];
     return [...objets, ...envoyables, null].map((id) => ({ type: 'ENVOYER', id }));
   },
-  aLEau: (etat, contenu) => (contenu ? envois(etat, contenu) : [null]).map((id) => ({ type: 'SAUVER', id })),
+  aLEau: (etat, contenu) => (contenu ? envois(etat, contenu) : [null])
+    .flatMap((id) => [{ type: 'SAUVER', id }, ...(id === null ? [] : [{ type: 'REPECHER', id }])]),
   butin: (etat) => [{ type: 'BUTIN', genre: 'medicaments' },
     ...(etat.equipage.length < REGLES.equipageMax && etat.pioche.length ? [{ type: 'BUTIN', genre: 'recrue' }] : [])],
+  miniJeu: (etat) => actionsDuJeu(etat),
+  negociation: (etat, contenu) => actionsDeNegociation(etat, contenu),
   fin: () => [],
 };
 
@@ -65,7 +70,7 @@ function permises(etat, contenu) {
   if (ECRANS_FERMES.includes(etat.ecran.type)) return liste;
   if (etat.ecran.type === 'dilemme') {
     // `interdits` est noté à l'approche : la liste reste juste même sans le contenu.
-    const choix = dilemmeParId(contenu ?? { dilemmes: [] }, etat.ecran.id)?.choix;
+    const choix = choixDe(contenu ?? { dilemmes: [] }, etat.ecran);
     const interdit = (i) => etat.ecran.interdits?.includes(i) || (choix && indisponible(etat, choix[i]));
     for (let i = liste.length - 1; i >= 0; i -= 1) {
       if (interdit(liste[i].choix)) liste.splice(i, 1);
@@ -289,12 +294,16 @@ export function resumer(avant, apres, action, lignes, contenu, options) {
     if (avant.ecran.type === 'chef' || avant.quai.repasDu || apres.ecran.type === 'quai') return ok(null);
     // Dans une épreuve, chaque résultat est écrit avant le choix et redit au bilan.
     if (apres.ecran.type === 'epreuve' || avant.ecran.type === 'epreuve') return ok(null);
+    // Un toucher d'un mini-jeu : le résultat ne se montre qu'à la fin.
+    if (apres.ecran.type === 'miniJeu' || apres.ecran.type === 'negociation') return ok(null);
     const r = consequences(avant, apres, action, lignes, contenu, options?.jalon);
     const raconte = INFORMATIFS.includes(apres.ecran.type);
     // Avant une carte à décider, une simple réplique ne vaut pas un appui de plus.
     const notable = r.changements.length || r.ensuite.length || r.morts.length || r.recrues.length || r.tablees.length
       || r.repas !== undefined;
-    if (!raconte && !notable) return ok(null);
+    // La fin d'un mini-jeu se dit toujours, même sans rien gagner.
+    const conclu = avant.ecran.type === 'miniJeu' || (avant.ecran.type === 'negociation' && action.type === 'CONTINUER');
+    if (!raconte && !notable && !conclu) return ok(null);
     r.note = Boolean(options?.nuitCalme) && !raconte && !apres.fin && !r.morts.length && !r.recrues.length;
     return ok(r);
   });

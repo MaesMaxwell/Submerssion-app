@@ -10,18 +10,20 @@ import { recolte, detailRecolte, direAjouts } from './exploration.js';
 import { besoin, detailRepas, previsionSacrifices } from './famine.js';
 import { soinsUtiles } from './maladie.js';
 import { refusApprentissage } from './competences.js';
-import { dilemmeParId, indisponible, connue, selonBesoin } from './dilemmes.js';
-import { comptes, niveauDe, tableeDe, poidsDe, NIVEAU_MAX } from './combos.js';
+import { dilemmeParId, choixDe, indisponible, connue, selonBesoin } from './dilemmes.js';
+import { negociationParId, effetDe, issueDe, JAUGE_MAX } from './negociations.js';
+import { comptes, groupesDe, niveauDe, tableeDe, poidsDe, NIVEAU_MAX } from './combos.js';
 import {
   issue, enClair, indisponibilite, envoiObjet, mortelle, missionParId, epreuveParId, reussis, recompensee, NIVEAUX,
 } from './epreuves.js';
 import { aObjet, nomObjet } from './objets.js';
-import { envois, leclerc, marin, protection } from './sauvetage.js';
+import { envois, envoiSur, leclerc, marin, protection } from './sauvetage.js';
 import { fichesDesJauges } from './jauges.js';
 import { chefsPossibles, refusAttente, debloques } from './quai.js';
 import { peutRelancer } from './recrutement.js';
 import { valeurDe } from './deblocages.js';
 import { bonusChef, plusDe } from './bonus.js';
+import { aideDe, occasions, note as noteMini, MOYEN } from './minijeux.js';
 
 const pluriel = (n, mot, mots = `${mot}s`) => `${n} ${Math.abs(n) > 1 ? mots : mot}`;
 const signe = (n) => (n > 0 ? `+${n}` : `−${-n}`);
@@ -591,7 +593,8 @@ function aLEau(etat, contenu) {
     if (id === 'corde' || id === 'bouee') return { id, nom: nomObjet(contenu, id), effet: dire(t[id]) };
     const qui = fiche(contenu, id).nom;
     return { id, nom: `${qui} · ${tableeDe(contenu, id)?.nom ?? ''}`, effet: sur ? dire(t.leclerc) : dire(marin(etat, contenu, id) ? t.marin : t.autre, qui) };
-  });
+  // `effetJeu` : ce qu'il faut lire quand le sauvetage se joue.
+  }).map((c) => (c.id === null ? c : { ...c, effetJeu: risqueDe(etat, contenu, c.id) }));
   const protege = protection(etat, contenu);
   return {
     titre: dire(t.titre),
@@ -600,6 +603,148 @@ function aLEau(etat, contenu) {
     aLEau: { choix, note: [sur ? dire(t.leclerc) : '', protege ? t.protege[protege] : '',
       liste.every((id) => id === null) ? t.aucun : ''].filter(Boolean).join(' ') },
     actions: choix.map((c) => action({ type: 'SAUVER', id: c.id }, c.nom)),
+  };
+}
+
+/** « +3 rations » : ce que vaut une issue du jeu `id`. */
+const gainDe = (id, issue) => `+${pluriel(REGLES.miniJeux.peche[issue], 'ration')}`;
+
+const gainEcope = (n) => `${n} ration${n > 1 ? 's' : ''}`;
+
+/**
+ * Le mini-jeu en cours : tout ce qu'il faut pour le dessiner et l'écrire. L'interface ne calcule aucun gain.
+ * `jouees` : nombre de fois que ce genre de jeu a été proposé (au 3e, on offre de toujours passer).
+ */
+function miniJeu(etat, contenu) {
+  const m = etat.miniJeu;
+  const t = contenu.minijeux;
+  const jeu = t[m.id];
+  const niveau = aideDe(etat, contenu, m.id);
+  const groupe = contenu.tablees.find((x) => x.id === jeu.groupe)?.nom ?? '';
+  const n = comptes(etat, contenu)[jeu.groupe] ?? 0;
+  if (m.id === 'repecher' || m.id === 'ecoper') return miniJeuDuBord(etat, contenu);
+  return {
+    titre: jeu.titre,
+    textes: [jeu.consigne],
+    art: null,
+    miniJeu: {
+      id: m.id,
+      consigne: jeu.consigne,
+      consigneReduite: jeu.consigneReduite ?? jeu.consigne,
+      enjeu: jeu.enjeu,
+      indice: jeu.indice ?? '',
+      aide: t.commun.aide.replace('{groupe}', groupe).replace('{n}', n).replace('{effet}', jeu.aide[niveau]),
+      passer: m.touches.length ? '' : t.commun.passer.replace('{gain}', gainDe(m.id, MOYEN)),
+      commun: t.commun,
+      mots: jeu,
+      disposition: structuredClone(m.disposition),
+      touches: [...m.touches],
+      reussites: m.reussites,
+      essais: occasions(m),
+      // Résultat de chaque essai fait, pour les marques et le mot qui suit un jet.
+      marques: m.touches.map((x, i) => (m.id === 'filet' ? x === m.disposition.jets[i].banc : x === 1)),
+      fini: m.issue !== null,
+      resultat: m.issue === null ? '' : jeu[['rate', 'moyen', 'reussi'][noteMini(m)]],
+      jouees: (etat.miniJeuxJoues ?? []).length,
+    },
+    actions: [],
+  };
+}
+
+/** Le risque de l'envoi `id`, écrit avant de jouer, repris mot pour mot sur les deux écrans. */
+const risqueDe = (etat, contenu, id) => {
+  const t = contenu.minijeux.repecher.risque;
+  if (leclerc(etat, contenu)) return t.protege;
+  return envoiSur(etat, contenu, id) ? t.sur : t.autre;
+};
+
+/** Repêcher et écoper : même forme que les jeux de pêche, avec leurs propres consignes et enjeux. */
+function miniJeuDuBord(etat, contenu) {
+  const m = etat.miniJeu;
+  const t = contenu.minijeux;
+  const jeu = t[m.id];
+  const d = m.disposition;
+  const eau = m.id === 'repecher';
+  const nom = eau ? fiche(contenu, m.victime).nom : '';
+  const titre = jeu.titre.replace('{nom}', nom);
+  const n = eau ? d.marins : comptes(etat, contenu)[jeu.groupe] ?? 0;
+  const groupe = contenu.tablees.find((x) => x.id === jeu.groupe)?.nom ?? '';
+  const passer = eau ? jeu.passer[m.sur ? 0 : 1] : gainEcope(Math.min(d.perdues, REGLES.miniJeux.ecoper[MOYEN]));
+  const consigneReduite = eau ? jeu.courant.replace('{sens}', d.courant) : jeu.consigneReduite.replace('{n}', d.reussi);
+  return {
+    titre,
+    textes: [jeu.consigne],
+    art: null,
+    miniJeu: {
+      id: m.id,
+      consigne: jeu.consigne,
+      consigneReduite,
+      enjeu: eau ? risqueDe(etat, contenu, m.envoi) : jeu.enjeu,
+      indice: '',
+      aide: eau ? (n ? jeu.aide.replace('{n}', n) : '')
+        : `${t.commun.aide.replace('{groupe}', groupe).replace('{n}', n).replace('{effet}', jeu.aide[d.niveau])}${d.pompe ? ` ${jeu.pompe}` : ''}`,
+      passer: m.touches.length || m.issue !== null ? '' : t.commun.passer.replace('{gain}', passer),
+      commun: t.commun,
+      mots: { ...jeu, titre },
+      disposition: structuredClone(d),
+      envoi: m.envoi ?? null,
+      touches: [...m.touches],
+      reussites: m.reussites,
+      // Écoper se compte en gestes, pas en essais marqués.
+      essais: eau ? occasions(m) : 0,
+      marques: eau ? m.touches.map((x) => x === 1) : [],
+      fini: m.issue !== null,
+      resultat: m.issue === null ? '' : jeu[['rate', 'moyen', 'reussi'][m.issue]]
+        .replace('{n}', gainEcope(Math.min(d.perdues ?? 0, REGLES.miniJeux.ecoper[m.issue]))),
+      jouees: (etat.miniJeuxJoues ?? []).length,
+    },
+    actions: [],
+  };
+}
+
+/**
+ * Une négociation : la carte d'entrée, puis le dialogue. Les trois résultats, les risques et la jauge viennent
+ * d'ici ; l'interface ne calcule rien.
+ */
+function negociation(etat, contenu) {
+  const g = etat.negociation;
+  const n = negociationParId(contenu, g.id);
+  const t = contenu.negociationsCommun;
+  const groupe = contenu.tablees.find((x) => x.id === n.groupe)?.nom ?? '';
+  const nom = g.orateur ? fiche(contenu, g.orateur).nom : '';
+  const avance = g.orateur ? groupesDe(etat, contenu, g.orateur).includes(n.groupe) : false;
+  const jauge = g.phase === 'entree' ? Number(avance) : g.jauge;
+  const bonus = (comptes(etat, contenu)[n.groupe] ?? 0) >= 2 ? n.bonus.effet : '';
+  const resultats = ['accord', 'moitie', 'rate'].map((cle, i) => ({
+    cle, cases: ['5', '3-4', '0-2'][i], nom: t.noms[cle],
+    effet: cle === 'accord' && bonus ? `${n.accord.effet} + ${bonus}` : n[cle].effet,
+    courant: issueDe(jauge) === cle,
+  }));
+  const qui = !g.orateur ? t.muet : avance ? t.avance.replace('{nom}', nom).replace('{groupe}', groupe) : t.orateur.replace('{nom}', nom);
+  const tour = n.tours[Math.min(g.tour, 2)];
+  const d = g.derniere;
+  return {
+    surtitre: n.lieu === 'mer' ? 'En mer · à négocier' : 'Sur l\'île · à négocier',
+    titre: n.titre,
+    textes: [n.situation, qui],
+    art: g.id === 'guichet' ? n.art : n.lieu === 'ile' ? `ile:${ileParId(contenu, etat.ileActuelle)?.decor}:${etat.ileActuelle}` : null,
+    negociation: {
+      id: g.id, phase: g.phase, titre: n.titre, situation: n.situation, orateur: qui, groupe, impose: n.impose,
+      muet: !g.orateur, jauge, max: JAUGE_MAX, regle: t.regle, resultats,
+      tour: t.tour.replace('{n}', Math.min(g.tour + 1, 3)),
+      autre: tour.autre,
+      // La réaction au dernier toucher, avec les cases gagnées ou perdues.
+      reaction: d ? {
+        reussi: d.reussi,
+        texte: `${d.reussi ? t.prend : t.rate} : ${d.delta > 0 ? `+${d.delta}` : d.delta < 0 ? `−${-d.delta}` : '0'}. ${n.tours[d.tour][d.reussi ? 'prend' : 'rate']}`,
+      } : null,
+      repliques: g.phase === 'entree' ? [] : t.repliques.map((r, i) => ({
+        ...r, texte: tour.repliques[i], versAccord: jauge + effetDe(i).gain >= JAUGE_MAX ? t.versAccord : '',
+      })),
+      parler: t.parler, passer: n.impose ? '' : t.passer,
+    },
+    actions: g.phase === 'entree' ? [action({ type: 'PARLER' }, t.parler),
+      ...(n.impose ? [] : [action({ type: 'PASSER_CHEMIN' }, t.passer)])] : [],
   };
 }
 
@@ -835,6 +980,10 @@ function contenuEcran(etat, contenu) {
       return soins(etat, contenu);
     case 'recrutement':
       return recrutement(etat, contenu);
+    case 'miniJeu':
+      return miniJeu(etat, contenu);
+    case 'negociation':
+      return negociation(etat, contenu);
     case 'epreuve':
       return ECRANS_EPREUVE[ecran.phase](etat, contenu);
     case 'aLEau':
@@ -863,19 +1012,23 @@ function contenuEcran(etat, contenu) {
     }
     case 'dilemme': {
       const d = dilemmeParId(contenu, ecran.id);
-      const su = d.choix.map((_, i) => connue(etat.profil, d.id, i));
-      const choix = d.choix.map((c) => selonBesoin(etat, contenu, c));
+      const poses = choixDe(contenu, ecran);
+      // « Parler » n'a pas de chiffres à découvrir : les résultats sont écrits avant de commencer.
+      const su = poses.map((c, i) => Boolean(c.parler) || connue(etat.profil, d.id, i));
+      const choix = poses.map((c) => selonBesoin(etat, contenu, c));
       // Dit pourquoi les gains sont plus gros, seulement s'ils le sont ; dans le surtitre pour rester court.
-      const grossi = JSON.stringify(choix) !== JSON.stringify(d.choix);
+      const grossi = JSON.stringify(choix) !== JSON.stringify(poses);
       return {
-        surtitre: grossi ? 'En mer · vous manquez : gains plus gros' : 'En mer · une décision',
+        surtitre: ecran.impose ? 'En mer · une rencontre' : grossi ? 'En mer · vous manquez : gains plus gros' : 'En mer · une décision',
         titre: d.titre,
         textes: [d.description],
         replique: d.replique ?? '',
         art: d.id,
         actions: choix.map((c, i) => action({ type: 'CHOISIR', choix: i }, c.libelle, {
-          ...apercu(c, su[i]), court: d.courts?.[i] ?? c.libelle, prevu: variations(c, su[i]),
-          indisponible: indisponible(etat, c), connu: su[i],
+          ...(c.parler ? { sur: [effet('ok', ecran.impose ? 'à négocier' : 'à négocier (demi-journée)')] } : apercu(c, su[i])),
+          court: c.parler ? c.libelle : d.courts?.[i] ?? c.libelle, prevu: c.parler ? {} : variations(c, su[i]),
+          // « Parler » ne se « découvre » pas : ni marque « déjà essayé », ni compte dans le carnet.
+          indisponible: indisponible(etat, c), connu: c.parler ? false : su[i], parler: Boolean(c.parler),
         })),
       };
     }

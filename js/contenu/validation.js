@@ -258,6 +258,35 @@ function verifierChefs(donnees, erreurs) {
   for (const e of equipiers) if (e?.age !== 'enfant' && !chefs.has(e?.id)) erreurs.push(`chefs.js : « ${e?.id} » n'a pas de bonus de chef`);
 }
 
+/** Mini-jeux : chaque jeu a ses textes ; sans eux l'écran serait vide en pleine partie. */
+function verifierMinijeux(minijeux, erreurs) {
+  const requis = { commun: ['commencer', 'passer', 'reprendre', 'pause', 'aide', 'recharge'], poisson: ['titre', 'consigne', 'enjeu', 'groupe', 'rate', 'moyen', 'reussi'], filet: ['titre', 'consigne', 'enjeu', 'groupe', 'rate', 'moyen', 'reussi'],
+    repecher: ['titre', 'consigne', 'groupe', 'courant', 'aide', 'retenu', 'rate', 'moyen', 'reussi'], ecoper: ['titre', 'consigne', 'enjeu', 'groupe', 'pompe', 'rate', 'moyen', 'reussi'] };
+  for (const [jeu, cles] of Object.entries(requis)) {
+    for (const cle of cles) if (!estTexte(minijeux?.[jeu]?.[cle])) erreurs.push(`minijeux.js : « ${jeu}.${cle} » manquant`);
+  }
+}
+
+/** Négociations : trois tours de trois répliques et les trois résultats écrits, pour un groupe connu. */
+function verifierNegociations(negociations, tablees, dilemmes, erreurs) {
+  if (!Array.isArray(negociations) || !negociations.length) { erreurs.push('negociations.js : liste manquante'); return; }
+  const groupes = new Set((Array.isArray(tablees) ? tablees : []).map((t) => t?.id));
+  const ids = new Set();
+  for (const n of negociations) {
+    const s = (m) => erreurs.push(`negociations.js : « ${n?.id} » : ${m}`);
+    if (!estObjet(n) || !estTexte(n.id) || ids.has(n.id)) { s('identifiant invalide'); continue; }
+    ids.add(n.id);
+    if (!groupes.has(n.groupe)) s('groupe inconnu');
+    if (!estTexte(n.titre) || !estTexte(n.situation)) s('textes manquants');
+    for (const r of ['accord', 'moitie', 'rate']) if (!estTexte(n[r]?.texte) || !estTexte(n[r]?.effet) || !estObjet(n[r]?.effets)) s(`résultat « ${r} » incomplet`);
+    if (!Array.isArray(n.tours) || n.tours.length !== 3 || !n.tours.every((t) => estTexte(t?.autre) && estTexte(t.prend) && estTexte(t.rate)
+      && Array.isArray(t.repliques) && t.repliques.length === 3 && t.repliques.every(estTexte))) s('3 tours de 3 répliques attendus');
+  }
+  for (const d of Array.isArray(dilemmes) ? dilemmes : []) {
+    if (d?.negociation && !(ids.has(d.negociation.id) && [0, 1].includes(d.negociation.choix))) erreurs.push(`dilemmes.js : « ${d.id} » : négociation inconnue`);
+  }
+}
+
 /** Valide tout le contenu. ok(contenu) ou echec(toutes les erreurs, une par ligne). */
 export function validerContenu(donnees) {
   try {
@@ -338,6 +367,8 @@ export function validerContenu(donnees) {
     verifierEpreuves(donnees.epreuves, donnees.tablees, donnees.objets, erreurs);
     verifierDeblocages(donnees.deblocages, donnees.equipiers, erreurs);
     verifierChefs(donnees, erreurs);
+    verifierMinijeux(donnees.minijeux, erreurs);
+    verifierNegociations(donnees.negociations, donnees.tablees, donnees.dilemmes, erreurs);
     const images = donnees.images ?? {};
     const imageLisible = (i) => estObjet(i) && estTexte(i.src) && [i.l, i.h, i.n].every((v) => Number.isInteger(v) && v > 0)
       && Number.isFinite(i.ax) && Number.isFinite(i.ay);

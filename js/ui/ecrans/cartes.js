@@ -205,7 +205,7 @@ export function carte(vue, ctx) {
       const [droite, gauche] = e.actions;
       return {
         ...base, type: e.surtitre, art: `mer:${vue.scene.image}:${e.art}`, titre: e.titre, recit: e.textes,
-        extra: [note, e.actions.every((a) => a.connu) ? null
+        extra: [note, e.actions.every((a) => a.connu || a.parler) ? null
           : el('p', { class: 'carnet' }, 'Chiffres cachés : choisissez une fois pour les voir.')],
         bords: [bord('g', gauche.court, gauche), bord('d', droite.court, droite)],
       };
@@ -241,6 +241,14 @@ export function carte(vue, ctx) {
     }
     case 'epreuve': return { ouverture, probleme: unProbleme, bilan: bilanEpreuve }[e.epreuve.phase](vue, ctx, base);
     case 'aLEau': return aLEau(vue, ctx, base);
+    // La carte d'entrée : « Parler », et « Passer son chemin » quand la rencontre est libre.
+    case 'negociation': {
+      const g = e.negociation;
+      const bords = e.actions.map((a, i) => ({
+        cote: e.actions.length === 1 ? 'seul' : i ? 'd' : 'g', verbe: a.libelle, ton: 'gris', choisir: () => envoyer(a.action),
+      }));
+      return { ...base, type: e.surtitre, art: e.art, titre: e.titre, recit: [g.situation, g.muet ? g.orateur : ''], extra: [note], bords };
+    }
     case 'butin': {
       const [meds, recrue] = e.actions;
       return {
@@ -320,10 +328,11 @@ function bilanEpreuve(vue, { envoyer }, base) {
 }
 
 /** Quelqu'un est à l'eau : on choisit qui plonge ou quoi lancer. */
-function aLEau(vue, { envoyer }, base) {
+function aLEau(vue, { envoyer, jouer }, base) {
   const e = vue.ecran;
-  const ligne = (x) => el('button', { type: 'button', class: 'envoi', clic: () => envoyer({ type: 'SAUVER', id: x.id }) },
-    el('strong', {}, x.nom), el('span', {}, x.effet));
+  // Avec les mini-jeux, l'envoi se joue ; le risque écrit dit ce que vaut chaque geste.
+  const ligne = (x) => el('button', { type: 'button', class: 'envoi', clic: () => envoyer({ type: jouer ? 'REPECHER' : 'SAUVER', id: x.id }) },
+    el('strong', {}, x.nom), el('span', {}, jouer ? x.effetJeu : x.effet));
   const rien = e.aLEau.choix.at(-1);
   return {
     ...base, couvre: true, probleme: true, orage: true, grave: true, type: 'En mer', art: e.art, titre: e.titre, recit: e.textes,

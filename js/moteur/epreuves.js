@@ -236,6 +236,9 @@ function appliquerIssue(ctx, effets, envoye, mission) {
   const t = contenu.textes.perte.bilan;
   etat.jour -= effets.jours ?? 0; // `jours` est négatif : des jours perdus
   etat.vivres += effets.vivres ?? 0;
+  // Après une tempête ou la pluie sans fin, les rations perdues peuvent être en partie écopées.
+  const c = etat.epreuves.courante;
+  if ((c.id === TEMPETE || c.id === 'pluie') && effets.vivres < 0) c.perdues = (c.perdues ?? 0) - effets.vivres;
   for (const cle of ['medicaments', 'outils', 'armes', 'artefacts']) etat.inventaire[cle] += effets[cle] ?? 0;
   if (effets.vent) etat.epreuves.vent = true;
   // Le moral d'une épreuve s'applique tel quel à chacun, sans les caractères.

@@ -19,3 +19,13 @@ export function boutonsSon(etat, basculer) {
     return b;
   }));
 }
+
+/** « Mini-jeux : jouer / toujours passer » (design/mini-jeux.md § 4). `etat()` : 'jouer' ou 'passer'. */
+export function boutonMiniJeux(etat, basculer) {
+  const texte = () => `Mini-jeux : ${etat() === 'passer' ? 'toujours passer' : 'jouer'}`;
+  const b = bouton(texte(), () => {
+    basculer();
+    b.querySelector('.action-libelle').textContent = texte();
+  });
+  return b;
+}

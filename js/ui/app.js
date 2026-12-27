@@ -16,7 +16,9 @@ import { panneau, journal, explications, itineraire, fiche, ficheJauge, ficheGro
 import { equipage, objetsABord } from './composants/equipe.js';
 import { savoirs } from './composants/savoirs.js';
 import { antirebond } from './composants/antirebond.js';
-import { boutonsSon } from './composants/reglages-son.js';
+import { boutonsSon, boutonMiniJeux } from './composants/reglages-son.js';
+import { ouvrirCadre } from './minijeux/cadre.js';
+import { ouvrirDialogue } from './composants/negociation.js';
 import { creerSon } from './son/index.js';
 import { sceneSonore, bruitDuGeste } from './son/choix.js';
 import { saluer } from './composants/deuil.js';
@@ -49,6 +51,8 @@ export function demarrerApp(racine, service) {
   let eclairage = null; // lumière de la scène, gardée d'une vue à l'autre (§ 3.2)
   let local = pileNeuve();
   let occupe = false; // une séquence est en cours
+  let miniJeux = 'jouer'; // réglage lu à l'accueil
+  let calque = null; // mini-jeu ou dialogue ouvert par-dessus la mer : { type, fermer() }
 
   // Structure permanente.
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -74,7 +78,10 @@ export function demarrerApp(racine, service) {
   /** Fait entendre la scène de `vue` (null : hors partie). */
   function sonoriser(vue) {
     const eauHaute = vue ? hauteurEau(vue.bandeau.jour, vue.bandeau.joursTotal) / hauteurEau(2, 2) > 0.4 : false;
-    const r = sceneSonore(vue, { lumiere: eclairage, avant: musique, eauHaute });
+    const e = vue?.ecran;
+    const parle = e?.type === 'negociation' && e.negociation.phase !== 'entree';
+    const jeu = e?.type === 'miniJeu' ? e.miniJeu.id : parle ? 'marchandage' : null;
+    const r = sceneSonore(vue, { lumiere: eclairage, avant: musique, eauHaute, jeu });
     if (!r.ok) return;
     musique = r.data.musique;
     son.suivre(r.data);
@@ -86,7 +93,83 @@ export function demarrerApp(racine, service) {
     son.regler(suite, { parGeste: true });
     dire(); // un message d'échec d'enregistrement resterait en attente
   };
-  const reglagesDuSon = () => boutonsSon(() => reglagesSon, basculerSon);
+  const reglerMiniJeux = (valeur) => {
+    const suite = lire(service.reglerMiniJeux(valeur));
+    if (suite) miniJeux = suite;
+    dire();
+    // La carte « à l'eau » écrit un risque différent selon le réglage.
+    if (suite && page === 'jeu' && montree?.ecran.type === 'aLEau' && !calque) changer();
+  };
+  const reglagesDuSon = () => [boutonsSon(() => reglagesSon, basculerSon),
+    boutonMiniJeux(() => miniJeux, () => reglerMiniJeux(miniJeux === 'passer' ? 'jouer' : 'passer'))];
+
+  // --- Calques : mini-jeux ---
+
+  /** Ce qui reste derrière un calque ne reçoit ni toucher ni clavier. */
+  const derriere = () => [hud, chemin, cap, plus, rangee, radeau, zone];
+
+  function fermerCalque() {
+    calque?.fermer();
+    calque = null;
+    racine.classList.remove('en-calque');
+    for (const n of derriere()) n.inert = occupe && n !== zone;
+  }
+
+  /** Envoie une action faite dans un calque ; sans séquence tant qu'il reste ouvert. */
+  function depuisCalque(action, type) {
+    const avant = montree;
+    const vue = lire(service.envoyer(action));
+    dire();
+    if (!vue) return null;
+    if (vue.ecran.type === type && !vue.resultat?.attente) {
+      montree = vue;
+      poserHud(vue);
+      return vue;
+    }
+    // Le calque se ferme : la suite se joue comme après une carte.
+    fermerCalque();
+    enchainer(avant, vue, action);
+    return null;
+  }
+
+  /** Les écrans joués dans un calque : de quoi l'ouvrir et le geste de secours s'il est impossible. */
+  const CALQUES = {
+    miniJeu: {
+      voulu: () => true,
+      ouvrir: (vue) => ouvrirCadre(racine, vue.ecran.miniJeu, {
+        envoyer: (action) => depuisCalque(action, 'miniJeu')?.ecran.miniJeu ?? null,
+        toujoursPasser: () => reglerMiniJeux('passer'),
+      }),
+      secours: { type: 'MINI_PASSER' },
+    },
+    negociation: {
+      // La carte d'entrée reste une carte : seul le dialogue est un calque.
+      voulu: (vue) => vue.ecran.negociation.phase !== 'entree',
+      ouvrir: (vue) => ouvrirDialogue(racine, vue.ecran.negociation, {
+        envoyer: (action) => depuisCalque(action, 'negociation')?.ecran.negociation ?? null,
+      }),
+      secours: null,
+    },
+  };
+
+  /** Ouvre le calque de la vue, s'il n'est pas déjà là. Rend false si la vue n'en a pas. */
+  function poserCalque(vue) {
+    const c = CALQUES[vue.ecran.type];
+    if (!c || vue.resultat?.attente || !c.voulu(vue)) { if (calque) fermerCalque(); return false; }
+    if (calque) return true;
+    attendreCarte(zone);
+    const ouvert = c.ouvrir(vue);
+    if (!ouvert) {
+      // Sans écran, la partie ne doit pas rester bloquée.
+      if (c.secours) depuisCalque(c.secours, vue.ecran.type);
+      else { message = 'Affichage impossible. Rechargez la page.'; dire(); }
+      return true;
+    }
+    calque = ouvert;
+    racine.classList.add('en-calque');
+    for (const n of derriere()) n.inert = true;
+    return true;
+  }
 
   /** Renvoie data, ou affiche le message d'échec sans interrompre la partie. */
   function lire(resultat) {
@@ -332,8 +415,9 @@ export function demarrerApp(racine, service) {
   const changer = () => { son.jouer('ui_carte'); poserLaCarte(montree); };
 
   function poserLaCarte(vue) {
+    if (poserCalque(vue)) return;
     const desc = carte(vue, {
-      envoyer, jeter, local, nav, avant: passe, changer,
+      envoyer, jeter, local, nav, avant: passe, changer, jouer: miniJeux !== 'passer',
     });
     const pluie = eclairage === 'tempete' || hauteurEau(vue.bandeau.jour, vue.bandeau.joursTotal) / hauteurEau(2, 2) > 0.4;
     poserCarte(zone, desc, {
@@ -421,6 +505,19 @@ export function demarrerApp(racine, service) {
     if (page === 'jeu' && montree === vue) poserLaCarte(vue);
   }
 
+  /** Passe de la vue `avant` à `vue`, avec son bruit et sa séquence. */
+  function enchainer(avant, vue, action) {
+    if (vue.ecran.type !== avant.ecran.type) local = pileNeuve();
+    passe = justeAvant(avant, vue);
+    montree = vue;
+    son.jouer(bruitDuGeste(action, avant, vue).data);
+    transition(avant, vue).catch((erreur) => {
+      logErreur('ui.transition', 'séquence impossible', null, erreur);
+      figer(false);
+      montrer(vue);
+    });
+  }
+
   /** Demande `travail()` au service puis joue la séquence ; `apres()` si elle a réussi. */
   function agir(travail, action, apres) {
     const type = action?.type ?? 'jeterResultat';
@@ -431,15 +528,7 @@ export function demarrerApp(racine, service) {
       if (vue) apres?.();
       dire();
       if (!vue) { if (avant) poserLaCarte(avant); return; }
-      if (vue.ecran.type !== avant.ecran.type) local = pileNeuve();
-      passe = justeAvant(avant, vue);
-      montree = vue;
-      son.jouer(bruitDuGeste(action, avant, vue).data);
-      transition(avant, vue).catch((erreur) => {
-        logErreur('ui.transition', 'séquence impossible', null, erreur);
-        figer(false);
-        montrer(vue);
-      });
+      enchainer(avant, vue, action);
     } catch (erreur) {
       logErreur('ui.envoyer', 'action impossible', type, erreur);
       // La carte jetée est reposée : le joueur garde toujours un geste possible.
@@ -471,6 +560,7 @@ export function demarrerApp(racine, service) {
       reglagesSon = accueil.son;
       son.regler(accueil.son);
     }
+    if (accueil.miniJeux) miniJeux = accueil.miniJeux;
     // Avant tout : les anciennes données ne sont effacées qu'à la fermeture du message.
     if (accueil.remiseAZero) {
       return { page: remise(accueil, () => { lire(service.acquitterRemise()); rendre(); }) };
@@ -492,6 +582,7 @@ export function demarrerApp(racine, service) {
     try {
       const rendu = composer();
       annonce.classList.remove('vu');
+      fermerCalque();
       if (rendu.vue) {
         montrer(rendu.vue);
       } else {

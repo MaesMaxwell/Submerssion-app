@@ -7,7 +7,8 @@ import { nomObjet } from './objets.js';
 import { fiche } from './equipage.js';
 import { moralEquipe } from './moral.js';
 import { ileParId } from './traversee.js';
-import { dilemmeParId, selonBesoin } from './dilemmes.js';
+import { dilemmeParId, choixDe, selonBesoin } from './dilemmes.js';
+import { negociationParId } from './negociations.js';
 import { reformuler, decrire, chances } from './vue.js';
 import { changementsDeTablees } from './combos.js';
 import { besoin } from './famine.js';
@@ -63,6 +64,12 @@ function intitule(avant, action, contenu) {
     case 'EXPLORER': return 'Fouiller l\'île';
     case 'TRAVERSER': return 'Prendre la mer';
     case 'IGNORER': return 'Garder le cap';
+    case 'MINI_CONCLURE': case 'MINI_PASSER': case 'MINI_INTERROMPU': {
+      const { id, envoi, victime } = avant.miniJeu;
+      // Un sauvetage porte le titre du geste choisi, comme sans mini-jeu.
+      if (id === 'repecher') return intitule(avant, { type: 'SAUVER', id: envoi }, contenu);
+      return contenu.minijeux[id].titre.replace('{nom}', victime ? fiche(contenu, victime).nom : '');
+    }
     case 'PARTIR': return 'Partir';
     case 'APPROCHER': return 'Aller voir';
     case 'SAUVER': {
@@ -72,13 +79,15 @@ function intitule(avant, action, contenu) {
     }
     case 'BUTIN': return action.genre === 'recrue' ? 'Une recrue' : 'Des médicaments';
     case 'RECRUTER': return `Accueillir ${fiche(contenu, action.id).nom}`;
-    case 'CHOISIR': return dilemmeParId(contenu, avant.ecran.id).choix[action.choix].libelle;
+    case 'CHOISIR': return choixDe(contenu, avant.ecran)[action.choix].libelle;
+    case 'PASSER_CHEMIN': return 'Passer son chemin';
     case 'SOIGNER': return action.id === null ? 'Nettoyer le radeau' : `Soigner ${fiche(contenu, action.id).nom}`;
     case 'CORPS': return action.accepter ? 'Manger les morts' : 'Rendre à la mer';
     case 'SACRIFIER': return n ? `Sacrifier ${n} personne${n > 1 ? 's' : ''}` : 'Ne tuer personne';
     case 'ENCOURAGER': return 'Encourager';
     // Le titre reprend le bouton touché (moteur/vue.js).
     case 'CONTINUER':
+      if (avant.ecran.type === 'negociation') return negociationParId(contenu, avant.negociation.id).titre;
       if (avant.ecran.type === 'arrivee') return 'Monter le camp';
       if (avant.ecran.type === 'bilanNuit') return avant.lieu === 'mer' ? 'Reprendre la traversée' : 'Commencer la journée';
       return 'Passer la nuit';
@@ -90,7 +99,7 @@ function intitule(avant, action, contenu) {
 function tirages(avant, action, textes, contenu) {
   if (action.type !== 'CHOISIR') return [];
   // Mêmes gains que ceux appliqués : le besoin se lit sur l'état d'avant le choix.
-  return selonBesoin(avant, contenu, dilemmeParId(contenu, avant.ecran.id).choix[action.choix]).risques.map((r) => {
+  return selonBesoin(avant, contenu, choixDe(contenu, avant.ecran)[action.choix]).risques.map((r) => {
     const effets = Object.entries(r.effets).map(([k, v]) => decrire(k, v, true));
     const heureux = effets.every((e) => e.ton === 'bon');
     const arrive = textes.includes(r.texte);
@@ -105,7 +114,7 @@ function tirages(avant, action, textes, contenu) {
 /** Pourquoi les valeurs ont bougé : tirages, météo, accidents, événements. */
 function causes(avant, apres, action, lignes, contenu) {
   const risques = tirages(avant, action, lignes.map((l) => l.texte), contenu);
-  const dilemme = action.type === 'CHOISIR' ? dilemmeParId(contenu, avant.ecran.id).choix[action.choix].risques : [];
+  const dilemme = action.type === 'CHOISIR' ? choixDe(contenu, avant.ecran)[action.choix].risques : [];
   const dejaDits = new Set(dilemme.map((r) => r.texte));
   const meteos = [...Object.values(contenu.textes.meteo), ...Object.values(contenu.textes.meteoBis ?? {}).flat()];
   const ile = ileParId(contenu, avant.ileActuelle);
