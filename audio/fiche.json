@@ -1,0 +1,713 @@
+{
+  "sons": [
+    {
+      "declencheur": "mus_menu",
+      "fichiers": [
+        "mp3/mus_menu.mp3"
+      ],
+      "volume": 0.5,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 43.7363,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_mer",
+      "fichiers": [
+        "mp3/mus_mer.mp3"
+      ],
+      "volume": 0.5,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 40.1,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_mer_large",
+      "fichiers": [
+        "mp3/mus_mer_large.mp3"
+      ],
+      "volume": 0.48,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 20.1,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_ile",
+      "fichiers": [
+        "mp3/mus_ile.mp3"
+      ],
+      "volume": 0.5,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 32.8272,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_soir",
+      "fichiers": [
+        "mp3/mus_soir.mp3"
+      ],
+      "volume": 0.5,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 49.7552,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_epreuve",
+      "fichiers": [
+        "mp3/mus_epreuve.mp3"
+      ],
+      "volume": 0.44,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 30.1,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_refuge",
+      "fichiers": [
+        "mp3/mus_refuge.mp3"
+      ],
+      "volume": 0.5,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 36.1,
+      "priorite": 0
+    },
+    {
+      "declencheur": "amb_vagues",
+      "fichiers": [
+        "mp3/amb_vagues.mp3"
+      ],
+      "volume": 0.55,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 24.1,
+      "priorite": 0
+    },
+    {
+      "declencheur": "amb_vent",
+      "fichiers": [
+        "mp3/amb_vent.mp3"
+      ],
+      "volume": 0.32,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 20.1,
+      "priorite": 0
+    },
+    {
+      "declencheur": "amb_pluie",
+      "fichiers": [
+        "mp3/amb_pluie.mp3"
+      ],
+      "volume": 0.31,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 16.1,
+      "priorite": 0
+    },
+    {
+      "declencheur": "amb_ile",
+      "fichiers": [
+        "mp3/amb_ile.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 24.1,
+      "priorite": 0
+    },
+    {
+      "declencheur": "ui_carte",
+      "fichiers": [
+        "mp3/ui_carte_01.mp3",
+        "mp3/ui_carte_02.mp3",
+        "mp3/ui_carte_03.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": false,
+      "debutBoucle": 0,
+      "finBoucle": 0,
+      "priorite": 1
+    },
+    {
+      "declencheur": "ui_choix",
+      "fichiers": [
+        "mp3/ui_choix_01.mp3",
+        "mp3/ui_choix_02.mp3",
+        "mp3/ui_choix_03.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": false,
+      "debutBoucle": 0,
+      "finBoucle": 0,
+      "priorite": 1
+    },
+    {
+      "declencheur": "sfx_repas",
+      "fichiers": [
+        "mp3/sfx_repas_01.mp3"
+      ],
+      "volume": 0.55,
+      "boucle": false,
+      "debutBoucle": 0,
+      "finBoucle": 0,
+      "priorite": 5
+    },
+    {
+      "declencheur": "sfx_fouille",
+      "fichiers": [
+        "mp3/sfx_fouille_01.mp3",
+        "mp3/sfx_fouille_02.mp3"
+      ],
+      "volume": 0.55,
+      "boucle": false,
+      "debutBoucle": 0,
+      "finBoucle": 0,
+      "priorite": 5
+    },
+    {
+      "declencheur": "sfx_objet",
+      "fichiers": [
+        "mp3/sfx_objet_01.mp3"
+      ],
+      "volume": 0.65,
+      "boucle": false,
+      "debutBoucle": 0,
+      "finBoucle": 0,
+      "priorite": 6
+    },
+    {
+      "declencheur": "sfx_reussie",
+      "fichiers": [
+        "mp3/sfx_reussie_01.mp3"
+      ],
+      "volume": 0.65,
+      "boucle": false,
+      "debutBoucle": 0,
+      "finBoucle": 0,
+      "priorite": 7
+    },
+    {
+      "declencheur": "sfx_moitie",
+      "fichiers": [
+        "mp3/sfx_moitie_01.mp3"
+      ],
+      "volume": 0.65,
+      "boucle": false,
+      "debutBoucle": 0,
+      "finBoucle": 0,
+      "priorite": 7
+    },
+    {
+      "declencheur": "sfx_ratee",
+      "fichiers": [
+        "mp3/sfx_ratee_01.mp3"
+      ],
+      "volume": 0.65,
+      "boucle": false,
+      "debutBoucle": 0,
+      "finBoucle": 0,
+      "priorite": 7
+    },
+    {
+      "declencheur": "sfx_competence",
+      "fichiers": [
+        "mp3/sfx_competence_01.mp3"
+      ],
+      "volume": 0.65,
+      "boucle": false,
+      "debutBoucle": 0,
+      "finBoucle": 0,
+      "priorite": 7
+    },
+    {
+      "declencheur": "sfx_recrue",
+      "fichiers": [
+        "mp3/sfx_recrue_01.mp3"
+      ],
+      "volume": 0.65,
+      "boucle": false,
+      "debutBoucle": 0,
+      "finBoucle": 0,
+      "priorite": 8
+    },
+    {
+      "declencheur": "sfx_a_l_eau",
+      "fichiers": [
+        "mp3/sfx_a_l_eau_01.mp3"
+      ],
+      "volume": 0.65,
+      "boucle": false,
+      "debutBoucle": 0,
+      "finBoucle": 0,
+      "priorite": 9
+    },
+    {
+      "declencheur": "sfx_victoire",
+      "fichiers": [
+        "mp3/sfx_victoire_01.mp3"
+      ],
+      "volume": 0.65,
+      "boucle": false,
+      "debutBoucle": 0,
+      "finBoucle": 0,
+      "priorite": 10
+    },
+    {
+      "declencheur": "mus_epreuve_tempete",
+      "fichiers": [
+        "mp3/mus_epreuve_tempete.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 14.02,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_epreuve_pirates",
+      "fichiers": [
+        "mp3/mus_epreuve_pirates.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 25.7,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_epreuve_douane",
+      "fichiers": [
+        "mp3/mus_epreuve_douane.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 33.38,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_epreuve_brouillard",
+      "fichiers": [
+        "mp3/mus_epreuve_brouillard.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 56.42,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_epreuve_feu",
+      "fichiers": [
+        "mp3/mus_epreuve_feu.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 18.02,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_epreuve_fievre",
+      "fichiers": [
+        "mp3/mus_epreuve_fievre.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 29.86,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_epreuve_paquebot",
+      "fichiers": [
+        "mp3/mus_epreuve_paquebot.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 26.98,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_epreuve_bete",
+      "fichiers": [
+        "mp3/mus_epreuve_bete.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 38.5,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_epreuve_clochers",
+      "fichiers": [
+        "mp3/mus_epreuve_clochers.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 42.34,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_epreuve_rats",
+      "fichiers": [
+        "mp3/mus_epreuve_rats.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 15.78,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_epreuve_calme",
+      "fichiers": [
+        "mp3/mus_epreuve_calme.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 70.5,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_epreuve_pluie",
+      "fichiers": [
+        "mp3/mus_epreuve_pluie.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 39.78,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_epreuve_naufrages",
+      "fichiers": [
+        "mp3/mus_epreuve_naufrages.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 38.5,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_jeu_poisson",
+      "fichiers": [
+        "mp3/mus_jeu_poisson.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 21.86,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_jeu_filet",
+      "fichiers": [
+        "mp3/mus_jeu_filet.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 26.02,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_jeu_marchandage",
+      "fichiers": [
+        "mp3/mus_jeu_marchandage.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 29.54,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_jeu_mouette",
+      "fichiers": [
+        "mp3/mus_jeu_mouette.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 18.02,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_jeu_gaffe",
+      "fichiers": [
+        "mp3/mus_jeu_gaffe.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 23.14,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_jeu_ecoper",
+      "fichiers": [
+        "mp3/mus_jeu_ecoper.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 21.86,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_jeu_toits",
+      "fichiers": [
+        "mp3/mus_jeu_toits.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 19.3,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_jeu_decombres",
+      "fichiers": [
+        "mp3/mus_jeu_decombres.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 32.1,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_jeu_voile",
+      "fichiers": [
+        "mp3/mus_jeu_voile.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 34.66,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_jeu_chanson",
+      "fichiers": [
+        "mp3/mus_jeu_chanson.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 32.1,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_jeu_repecher",
+      "fichiers": [
+        "mp3/mus_jeu_repecher.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 18.34,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_ile_banc-des-herons",
+      "fichiers": [
+        "mp3/mus_ile_banc-des-herons.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 31.78,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_ile_clocher-noye",
+      "fichiers": [
+        "mp3/mus_ile_clocher-noye.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 46.18,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_ile_vergers-hauts",
+      "fichiers": [
+        "mp3/mus_ile_vergers-hauts.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 21.22,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_ile_port-rouille",
+      "fichiers": [
+        "mp3/mus_ile_port-rouille.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 35.94,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_ile_rocher-pale",
+      "fichiers": [
+        "mp3/mus_ile_rocher-pale.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 47.46,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_ile_serres-envahies",
+      "fichiers": [
+        "mp3/mus_ile_serres-envahies.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 35.94,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_ile_phare-eteint",
+      "fichiers": [
+        "mp3/mus_ile_phare-eteint.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 29.86,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_ile_moulin-des-sables",
+      "fichiers": [
+        "mp3/mus_ile_moulin-des-sables.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 20.26,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_ile_viaduc-brise",
+      "fichiers": [
+        "mp3/mus_ile_viaduc-brise.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 28.26,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_ile_champ-eoliennes",
+      "fichiers": [
+        "mp3/mus_ile_champ-eoliennes.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 25.7,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_ile_carriere-rouge",
+      "fichiers": [
+        "mp3/mus_ile_carriere-rouge.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 38.5,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_ile_chateau-d-eau",
+      "fichiers": [
+        "mp3/mus_ile_chateau-d-eau.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 33.38,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_ile_stade-englouti",
+      "fichiers": [
+        "mp3/mus_ile_stade-englouti.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 39.78,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_ile_observatoire",
+      "fichiers": [
+        "mp3/mus_ile_observatoire.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 32.74,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_ile_bureau-octroi",
+      "fichiers": [
+        "mp3/mus_ile_bureau-octroi.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 23.14,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_ile_haut-plateau",
+      "fichiers": [
+        "mp3/mus_ile_haut-plateau.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 38.5,
+      "priorite": 0
+    },
+    {
+      "declencheur": "mus_ile_les-cretes",
+      "fichiers": [
+        "mp3/mus_ile_les-cretes.mp3"
+      ],
+      "volume": 0.45,
+      "boucle": true,
+      "debutBoucle": 0.1,
+      "finBoucle": 24.1,
+      "priorite": 0
+    }
+  ]
+}

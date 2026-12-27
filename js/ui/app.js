@@ -16,6 +16,9 @@ import { panneau, journal, explications, itineraire, fiche, ficheJauge, ficheGro
 import { equipage } from './composants/equipe.js';
 import { savoirs } from './composants/savoirs.js';
 import { antirebond } from './composants/antirebond.js';
+import { boutonsSon } from './composants/reglages-son.js';
+import { creerSon } from './son/index.js';
+import { sceneSonore, bruitDuGeste } from './son/choix.js';
 import { saluer } from './composants/deuil.js';
 import { quandCharge, habiller } from './scene/pixels.js';
 import { attendre, calme, sequence } from './anim.js';
@@ -63,6 +66,27 @@ export function demarrerApp(racine, service) {
   const tirage = el('div', { id: 'tirage', role: 'dialog', 'aria-label': 'Nouvelle recrue' });
   const alerte = el('p', { id: 'message', role: 'status' });
   let mer = null;
+
+  // Le son (PLAN_V6 § F) ne bloque jamais le jeu : toutes ses fonctions renvoient un résultat.
+  let reglagesSon = { musique: true, bruitages: true }; // remplacés par ceux de l'accueil au premier affichage
+  const son = creerSon({ reglages: reglagesSon });
+  let musique = null; // gardée pendant les cartes de résultat
+  /** Fait entendre la scène de `vue` (null : hors partie). */
+  function sonoriser(vue) {
+    const eauHaute = vue ? hauteurEau(vue.bandeau.jour, vue.bandeau.joursTotal) / hauteurEau(2, 2) > 0.4 : false;
+    const r = sceneSonore(vue, { lumiere: eclairage, avant: musique, eauHaute });
+    if (!r.ok) return;
+    musique = r.data.musique;
+    son.suivre(r.data);
+  }
+  const basculerSon = (cle) => {
+    const suite = lire(service.reglerSon(cle, !reglagesSon[cle]));
+    if (!suite) return dire();
+    reglagesSon = suite;
+    son.regler(suite, { parGeste: true });
+    dire(); // un message d'échec d'enregistrement resterait en attente
+  };
+  const reglagesDuSon = () => boutonsSon(() => reglagesSon, basculerSon);
 
   /** Renvoie data, ou affiche le message d'échec sans interrompre la partie. */
   function lire(resultat) {
@@ -157,7 +181,7 @@ export function demarrerApp(racine, service) {
         equipage(vue.equipe, ouverts, (action) => {
           const suite = lire(service.envoyer(action, { resultat: false }));
           const dernier = suite?.journal.at(-1)?.texte ?? message;
-          if (suite) montrer(suite);
+          if (suite) { son.jouer('ui_choix'); montrer(suite); }
           redessiner(dernier);
         })];
     });
@@ -168,15 +192,16 @@ export function demarrerApp(racine, service) {
     ouvrirVivant('Bonus', (redessiner) => {
       const v = lire(service.savoirs());
       if (!v) return null;
-      const apres = (resultat, retour) => {
+      const apres = (resultat, retour, bruit) => {
         lire(resultat);
+        if (resultat.ok) son.jouer(bruit);
         if (page === 'jeu') { const vue = lire(service.vue()); if (vue) montrer(vue); }
         redessiner(resultat.ok ? retour : resultat.error);
       };
       const oublier = () => ouvrir('Tout oublier ?', el('p', {}, 'Vos bonus et votre expérience seront effacés.'),
         (fermer) => [bouton('Effacer', () => { lire(service.oublier()); fermer(); ouvrirSavoirs(); }),
           bouton('Garder', () => { fermer(); ouvrirSavoirs(); }, '', 'principal')]);
-      return savoirs(v, (id) => apres(service.apprendre(id), 'Bonus appris.'), oublier);
+      return savoirs(v, (id) => apres(service.apprendre(id), 'Bonus appris.', 'sfx_competence'), oublier);
     });
   }
 
@@ -241,6 +266,7 @@ export function demarrerApp(racine, service) {
       bouton('Journal', nav.journal),
       bouton('Bonus', ouvrirSavoirs, aApprendre ? 'un bonus à apprendre' : ''),
       bouton('Aide', () => aide()),
+      reglagesDuSon(),
       bouton('Menu principal', () => { panneauOuvert?.fermer(); nav.menu(); })));
   }
 
@@ -252,6 +278,7 @@ export function demarrerApp(racine, service) {
   };
 
   const nav = {
+    reglagesDuSon,
     menu: () => aller('menu'),
     reprendre: () => aller('jeu'),
     nouvelle: () => {
@@ -300,9 +327,12 @@ export function demarrerApp(racine, service) {
     lieuId: vue.scene.ileId ?? null, capId: vue.scene.destination?.id ?? null,
   });
 
+  /** Carte suivante d'une pile, sans action du moteur (règles, soins, chef). */
+  const changer = () => { son.jouer('ui_carte'); poserLaCarte(montree); };
+
   function poserLaCarte(vue) {
     const desc = carte(vue, {
-      envoyer, jeter, local, nav, avant: passe, changer: () => poserLaCarte(montree),
+      envoyer, jeter, local, nav, avant: passe, changer,
     });
     const pluie = eclairage === 'tempete' || hauteurEau(vue.bandeau.jour, vue.bandeau.joursTotal) / hauteurEau(2, 2) > 0.4;
     poserCarte(zone, desc, {
@@ -327,6 +357,7 @@ export function demarrerApp(racine, service) {
     poserHud(vue);
     eclairage = lumiere(vue, eclairage);
     objet = rencontre(objet, vue);
+    sonoriser(vue);
     dessiner((m) => m.montrer(etatScene(vue)));
     poserLaCarte(vue);
   }
@@ -349,6 +380,7 @@ export function demarrerApp(racine, service) {
     if (grave) dessiner((m) => m.retirerObjet());
     objet = grave ? null : rencontre(objet, vue, true);
     const scene = etatScene(vue);
+    sonoriser(vue);
 
     await sequence(async () => {
       const phrases = vue.phrases ?? [];
@@ -388,7 +420,8 @@ export function demarrerApp(racine, service) {
   }
 
   /** Demande `travail()` au service puis joue la séquence ; `apres()` si elle a réussi. */
-  function agir(travail, type, apres) {
+  function agir(travail, action, apres) {
+    const type = action?.type ?? 'jeterResultat';
     if (occupe) return;
     const avant = montree;
     try {
@@ -399,6 +432,7 @@ export function demarrerApp(racine, service) {
       if (vue.ecran.type !== avant.ecran.type) local = pileNeuve();
       passe = justeAvant(avant, vue);
       montree = vue;
+      son.jouer(bruitDuGeste(action, avant, vue).data);
       transition(avant, vue).catch((erreur) => {
         logErreur('ui.transition', 'séquence impossible', null, erreur);
         figer(false);
@@ -416,8 +450,8 @@ export function demarrerApp(racine, service) {
     }
   }
 
-  const envoyer = (action, { apres } = {}) => agir(() => service.envoyer(action), action?.type ?? null, apres);
-  const jeter = () => agir(() => service.jeterResultat(), 'jeterResultat');
+  const envoyer = (action, { apres } = {}) => agir(() => service.envoyer(action), action, apres);
+  const jeter = () => agir(() => service.jeterResultat(), null);
 
   function commencer() {
     const vue = lire(service.commencer());
@@ -431,6 +465,10 @@ export function demarrerApp(racine, service) {
     const accueil = lire(service.accueil());
     // Sans données d'accueil, seul le message d'échec et un nouvel essai restent affichables.
     if (!accueil) return { page: el('button', { type: 'button', class: 'action', clic: rendre }, 'Réessayer') };
+    if (accueil.son) {
+      reglagesSon = accueil.son;
+      son.regler(accueil.son);
+    }
     // Avant tout : les anciennes données ne sont effacées qu'à la fermeture du message.
     if (accueil.remiseAZero) {
       return { page: remise(accueil, () => { lire(service.acquitterRemise()); rendre(); }) };
@@ -460,6 +498,7 @@ export function demarrerApp(racine, service) {
         passe = '';
         objet = null;
         poserAttributs(null);
+        sonoriser(null);
         voile.style.opacity = '0';
         zone.style.top = '';
         dessiner((m) => m.montrer(FOND));

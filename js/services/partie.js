@@ -38,6 +38,7 @@ export function creerService(contenu, options) {
   let profil = profilNeuf();
   let avertissementAccepte = false;
   let arretVu = false;
+  let son = { musique: true, bruitages: true }; // réglages du son (PLAN_V6 § 8)
   let remise = false; // des données d'avant la version 2 attendent d'être annoncées
   let remiseVue = false;
   let arretee = false; // une partie d'avant la mise à jour attend d'être annoncée
@@ -82,6 +83,8 @@ export function creerService(contenu, options) {
     avertissementAccepte = reglages.data?.avertissement === true;
     remiseVue = reglages.data?.remiseVue === true;
     arretVu = reglages.data?.arretVu === true;
+    // Absents (réglages d'avant le son) ou abîmés : le son est activé.
+    son = { musique: reglages.data?.musique !== false, bruitages: reglages.data?.bruitages !== false };
     // Illisible ou non, une ancienne clé présente suffit : on l'annonce une fois.
     remise = !remiseVue && ANCIENNES_CLES.some((c) => stockage.existe?.(c).data === true);
     const lu = stockage.lire(CLES.profil);
@@ -124,7 +127,7 @@ export function creerService(contenu, options) {
   const vue = () => proteger('services.vue', () => (etat ? lire(etat, contenu) : sansPartie('services.vue')));
 
   const enCours = () => etat !== null && !etat.fin;
-  const reglagesLus = () => ({ avertissement: avertissementAccepte, remiseVue, arretVu });
+  const reglagesLus = () => ({ avertissement: avertissementAccepte, remiseVue, arretVu, ...son });
 
   const api = {
     vue,
@@ -135,6 +138,7 @@ export function creerService(contenu, options) {
         jour: etat.jour, etape: etat.ilesAtteintes + 1, etapes: etat.ilesTotal,
       } : null,
       avertissementAccepte,
+      son: { ...son },
       remiseAZero: remise ? contenu.textes.remiseAZero : '',
       partieArretee: arretee ? contenu.textes.partieArretee : '',
       // « {jours} » reste une variable : un bonus peut en ajouter.
@@ -146,6 +150,16 @@ export function creerService(contenu, options) {
       avertissementAccepte = true;
       ecrire(CLES.reglages, { ...reglagesLus(), avertissement: true });
       return ok();
+    }),
+    /** Coupe ou rétablit `musique` ou `bruitages` ; data : les deux réglages. */
+    reglerSon: (cle, actif) => proteger('services.reglerSon', () => {
+      if (!Object.hasOwn(son, cle) || typeof actif !== 'boolean') {
+        logErreur('services.reglerSon', 'réglage inconnu', { cle, actif });
+        return echec('Réglage inconnu.');
+      }
+      son = { ...son, [cle]: actif };
+      ecrire(CLES.reglages, reglagesLus());
+      return ok({ ...son });
     }),
     /** Le message de remise à zéro est fermé : les anciennes données sont alors effacées. */
     acquitterRemise: () => proteger('services.acquitterRemise', () => {

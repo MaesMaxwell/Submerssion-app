@@ -17,6 +17,7 @@ export function menu(accueil, nav) {
       r ? `Jour ${r.jour} · étape ${r.etape} sur ${r.etapes}` : '', 'principal') : null,
       bouton('Nouvelle partie', nav.nouvelle, '10 à 15 minutes', accueil.enCours ? '' : 'principal'),
       el('div', { class: 'duo' }, bouton('Comment jouer', nav.aide), bouton('Bonus', nav.savoirs)),
+      nav.reglagesDuSon(),
       el('button', { type: 'button', class: 'lien', clic: nav.avertissement }, 'Avertissement')],
   );
 }
