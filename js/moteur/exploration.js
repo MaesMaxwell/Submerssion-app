@@ -1,7 +1,9 @@
 /** Fouille d'une île (ARCHI § 6.4). */
 import { REGLES } from './constantes.js';
 import { entier, chance } from './hasard.js';
-import { inaptes, choisirVictime, tuer, qualite, aTalent } from './equipage.js';
+import { inaptes, choisirVictime, tuer, qualite } from './equipage.js';
+import { bonusFouille, facteurAccident, comptes } from './combos.js';
+import { bonusChef, plusABord } from './bonus.js';
 import { mod, gagnerXp } from './competences.js';
 import { moralEquipe, changerMoral } from './moral.js';
 import { appliquerEffets } from './effets.js';
@@ -14,20 +16,24 @@ export function recolte(etat, contenu, tirage) {
   const moral = moralEquipe(etat);
   const efficacite = Math.max(0.2, Math.min(1.2, Math.max(0.3, pop / 10))
     - (0.3 * inaptes(etat)) / Math.max(1, pop) + (moral - 50) / 200) * qualite(etat, contenu);
-  let brut = Math.round(tirage * efficacite * (aTalent(etat, contenu, 'Explorateur') ? 1.15 : 1)
-    * mod(etat, contenu, 'ResourceMultiplier'));
+  let brut = Math.round(tirage * efficacite * mod(etat, contenu, 'ResourceMultiplier'));
   if (moral > 70) brut += 2;
   if (moral < 30) brut -= 1;
   if (inaptes(etat) > pop / 2) brut -= 2;
-  brut += etat.inventaire.outils * (aTalent(etat, contenu, 'Ingenieur') ? 2 : 1);
-  return Math.max(1, Math.floor(brut / etat.recurrence));
+  brut += etat.inventaire.outils;
+  // Les Bricoleurs ajoutent après le partage : le bonus annoncé est celui que l'on touche.
+  // Chef Morgan : la 2e fouille d'une île vaut la 1re.
+  const recurrence = etat.recurrence === 2 && bonusChef(etat, contenu, 'secondeFouille') ? 1 : etat.recurrence;
+  return Math.max(1, Math.floor(brut / recurrence)) + bonusFouille(etat, contenu)
+    + bonusChef(etat, contenu, 'fouilleParBricoleur') * comptes(etat, contenu).atelier
+    + bonusChef(etat, contenu, 'fouille') + plusABord(etat, contenu, 'fouille');
 }
 
 /** Danger de l'île : blessés, mort ou vivres perdus, à parts égales [ORIG]. */
 function danger(ctx, ile) {
   const { etat, contenu } = ctx;
   const p = ile.danger * mod(etat, contenu, 'AccidentReduction') * mod(etat, contenu, 'AccidentIncrease')
-    * (aTalent(etat, contenu, 'Explorateur') ? 0.75 : 1);
+    * facteurAccident(etat, contenu);
   if (!chance(ctx.rng, p)) return;
   const sorte = entier(ctx.rng, 0, 2);
   if (sorte === 0) {

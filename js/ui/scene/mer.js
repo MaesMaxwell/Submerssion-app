@@ -1,7 +1,7 @@
 /**
  * La scène plein écran : ciel, terres fixes, mer qui monte, radeau et équipage
- * (design/specs/06-mer-et-radeau.md). La caméra suit le radeau : quand l'eau monte,
- * les terres descendent à l'écran. Unités de référence : écran de 844 de haut.
+ * (design/specs/06-mer-et-radeau.md). La caméra est fixe : la mer et le radeau
+ * montent à l'écran jour après jour (niveau.js). Unités de référence : 844 de haut.
  * Deux dessins pour un même état : le pixel art (peintre-pixel.js) quand ses images
  * sont chargées, sinon le SVG de secours défini ici.
  */
@@ -13,16 +13,15 @@ import { approche } from './monde.js';
 import { FLOTTANTS } from '../dessins/flottants.js';
 import { logErreur } from '../../commun/journal.js';
 import { creerPeintre } from './peintre-pixel.js';
+import { MONTEE_MAX, hauteurEau, flottaison } from './niveau.js';
+
+export { hauteurEau };
 
 const E = '#10222a';
-const MONTEE_MAX = 283;
 const PLACES = 14;
 /** Décors hauts : dessinés plus petits au loin, et à quai plus à droite. */
 const HAUTS = ['clocher', 'vergers', 'phare', 'refuge'];
 const melange = (a, b, k) => a + (b - a) * k;
-
-/** Hauteur d'eau gagnée au jour `jour` sur `total`. */
-export const hauteurEau = (jour, total) => Math.min(1, Math.max(0, (jour - 1) / Math.max(1, total - 1))) * MONTEE_MAX;
 
 const onde = (W, H, y, amp, teinte, classe = '', ecume = 0) => {
   const d = `M-240 ${y}q30 ${-amp} 60 0${'t60 0'.repeat(Math.ceil((W + 480) / 60))}`;
@@ -53,9 +52,9 @@ export function creerMer(racine, svg) {
   let H = 844;
   // glisse : l'île à quai s'éloigne ; quai : de l'horizon (0) à sa place à quai (1) ;
   // defile : chemin parcouru par les toits engloutis, jamais remis à zéro (pas de saut).
-  const V = { eau: 0, houle: 0, veille: null, glisse: 0, quai: 1, defile: 0, objet: 0 };
+  const V = { eau: 0, veille: null, glisse: 0, quai: 1, defile: 0, objet: 0 };
   // q : avancée vers la destination, de 0 (au loin) à 1 (devant).
-  const s = { passagers: [], neufs: [], partis: [], decor: null, decalage: 0, cap: null, q: 0, plafond: null, fete: false, lumiere: 'apresMidi', objet: null, lieuId: null, capId: null };
+  const s = { passagers: [], neufs: [], partis: [], decor: null, arrivee: 0, cap: null, q: 0, fete: false, lumiere: 'apresMidi', objet: null, lieuId: null, capId: null };
   const peintre = creerPeintre(racine, svg, s, V);
   let pixel = false; // dessin en place : pixel art ou SVG
   const $ = (id) => svg.querySelector(`#${id}`);
@@ -81,7 +80,9 @@ export function creerMer(racine, svg) {
     if (pixel) { peintre.decor(); return; }
     const lieu = $('t-ile');
     if (!lieu) return;
-    lieu.innerHTML = s.decor ? `<g id="ile-quai">${(DECORS[s.decor] ?? DECORS.rocher)()}</g>` : '';
+    // L'île est posée au niveau qu'avait la mer à l'arrivée, et n'en bouge plus.
+    const hausse = (flottaison(H, s.arrivee) - flottaison(H, 0)) / (H / 844);
+    lieu.innerHTML = s.decor ? `<g transform="translate(0 ${hausse})"><g id="ile-quai">${(DECORS[s.decor] ?? DECORS.rocher)()}</g></g>` : '';
   }
 
   /** La destination sur l'horizon ; taille et teinte sont données par placer(). */
@@ -187,21 +188,21 @@ export function creerMer(racine, svg) {
   function placer() {
     if (pixel) { peintre.placer(); return; }
     const k = H / 844;
-    const fixe = H * 0.46;
+    const horsJeu = racine.classList.contains('hors-jeu');
+    const fixe = flottaison(H, 0); // les terres restent là où la mer était le premier jour
     const ech = (W / 390) * 1.14 * Math.min(1, 0.45 + H / 1400);
-    let Y = fixe - V.houle * k; // flottaison du radeau
-    // Sous une carte haute, le radeau (coque et tangage compris) reste au-dessus d'elle.
-    if (s.plafond) Y -= Math.max(0, fixe - (s.plafond - 28 * ech + 4));
+    // Flottaison du radeau : le jour seul la fixe, jamais la hauteur de la carte.
+    const Y = horsJeu ? H * 0.46 : flottaison(H, V.eau);
     // Jour de victoire : ciel dégagé, quelle que soit la hauteur de l'eau.
-    const t = s.fete ? 0 : Math.min(1, (V.eau + V.houle) / MONTEE_MAX); // gravité : 0 au jour 1, 1 au dernier
+    const t = s.fete ? 0 : Math.min(1, V.eau / MONTEE_MAX); // gravité : 0 au jour 1, 1 au dernier
     const orage = s.lumiere === 'tempete';
-    poser('lointain', 0, fixe - 96 * k + V.eau * k * 0.4);
+    poser('lointain', 0, Y - 96 * k);
     poser('mer-loin', 0, Y - 96 * k);
     // Les toits se répètent tous les W : le reste de la division suffit à les placer.
     poser('toits', -(((V.defile % W) + W) % W), 0);
     const vise = approche(s.q);
     const horizonY = Y - 96 * k + 2;
-    const terresY = fixe - 44 * k + V.eau * k;
+    const terresY = fixe - 44 * k; // fixes : la mer passe par-dessus
     poser('horizon', W * vise.x, horizonY);
     $('cap-ile')?.setAttribute('transform', `scale(${taille(s.cap, s.q)})`);
     // Au loin : une silhouette d'une teinte ; à mi-distance, les couleurs apparaissent.
@@ -213,7 +214,7 @@ export function creerMer(racine, svg) {
       const q = V.quai;
       const depart = taille(s.decor, 1);
       const x = melange(W * approche(1).x, W * (HAUTS.includes(s.decor) ? 0.83 : 0.76), q) + V.glisse;
-      const y = melange((horizonY - terresY) / k, -s.decalage, q);
+      const y = melange((horizonY - terresY) / k, 0, q);
       $('ile-quai').setAttribute('transform', `translate(${x} ${y}) scale(${melange(depart, 1, q)} ${melange(depart / k, 1, q)})`);
     }
     poser('mer-milieu', 0, Y - 44 * k);
@@ -223,7 +224,7 @@ export function creerMer(racine, svg) {
     poser('devant', 0, Y);
     const hier = $('hier');
     if (hier) hier.style.display = V.veille === null ? 'none' : '';
-    if (V.veille !== null) poser('hier', 0, fixe - 44 * k + (V.eau - V.veille) * k);
+    if (V.veille !== null) poser('hier', 0, flottaison(H, V.veille) - 44 * k);
     // Les heures alternent jusqu'au bout : la montée assombrit seulement le ciel et amène la pluie.
     $('orage')?.setAttribute('opacity', t * 0.45);
     $('soleil')?.setAttribute('opacity', orage ? 0 : Math.max(0, 1 - t * 1.8));
@@ -239,32 +240,31 @@ export function creerMer(racine, svg) {
     annonce.classList.add('vu');
   }
 
-  /** « Jour N », la mer monte avec le radeau, puis les terres le rejoignent. */
+  /** « Jour N » : la mer et le radeau montent et restent à leur nouvelle hauteur. */
   async function monter(annonce, { de, a, total, phrase, lumiere }) {
     const depart = hauteurEau(de, total);
     const delta = hauteurEau(a, total) - depart;
-    V.eau = depart; V.veille = depart; V.houle = 0;
+    V.eau = depart; V.veille = depart;
     const dire = (jour) => annoncer(annonce, `Jour ${jour}`, phrase, `la mer : +${Math.round(((jour - 1) / Math.max(1, total - 1)) * 51)} m`);
     if (calme()) {
       eclairer(lumiere);
       dire(a); V.eau = depart + delta; placer();
       await attendre(800);
     } else {
-      // La nuit tombe, puis le jour revient pendant que les terres s'enfoncent.
+      // La nuit tombe, la mer monte sans jamais redescendre, puis le jour revient.
       eclairer('nuit'); placer();
       racine.classList.add('houleux');
       dire(de);
       await attendre(200);
-      await animer(1300, (k) => { V.houle = delta * k; placer(); if (k > 0.6) dire(a); });
+      await animer(1800, (k) => { V.eau = depart + delta * k; placer(); if (k > 0.6) dire(a); });
       await attendre(250);
       eclairer(lumiere);
-      await animer(600, (k) => { V.eau = depart + delta * k; V.houle = delta * (1 - k); placer(); });
       dire(a);
-      await attendre(250);
+      await attendre(600);
       racine.classList.remove('houleux');
     }
     eclairer(lumiere);
-    V.eau = depart + delta; V.houle = 0; placer();
+    V.eau = depart + delta; placer();
     annonce.classList.remove('vu');
   }
 
@@ -297,7 +297,7 @@ export function creerMer(racine, svg) {
         if (!immobile) await animer(750, (k) => { s.q = melange(de, a, k); V.defile = d0 + chemin * k; placer(); });
         s.q = a; placer();
       } else if (segment.type === 'accoster') {
-        s.decor = apres.decor; s.lieuId = apres.lieuId; s.decalage = V.eau * 0.8; decor();
+        s.decor = apres.decor; s.lieuId = apres.lieuId; s.arrivee = apres.arrivee; decor();
         if (!immobile) await animer(450, (k) => { V.quai = k; placer(); });
         V.quai = 1; s.cap = apres.cap; s.capId = apres.capId; s.q = apres.approche; horizon(); placer();
       }
@@ -311,25 +311,30 @@ export function creerMer(racine, svg) {
     dessiner,
     /** L'île à quai est-elle dessinée en grand (images seulement) ? */
     ileEnGrand: () => pixel && Boolean(s.decor) && peintre.enGrand(),
-    /** `haut` = ordonnée du bord supérieur de la carte affichée (null : aucune). */
-    degager(haut) {
-      s.plafond = haut;
-      placer();
+    /**
+     * Ordonnée (px CSS) du bas de la coque en partie, à l'eau du moment : la carte
+     * s'arrête dessous (elle défile si besoin) au lieu de déplacer le radeau.
+     */
+    basRadeau() {
+      if (pixel) return peintre.basRadeau();
+      const ech = (W / 390) * 1.14 * Math.min(1, 0.45 + H / 1400);
+      return flottaison(H, V.eau) - 8 + 28 * ech;
     },
     /**
      * Pose un état sans animation : { decor, cap, approche, passagers, eau, lumiere, objet }.
-     * `neuf` oublie la veille et la hauteur de l'île (hors partie, nouvelle partie).
+     * `neuf` oublie la veille (hors partie, nouvelle partie).
      */
-    montrer({ decor: lieu, cap, approche: q = 0, passagers, eau, lumiere = 'apresMidi', neuf = false, fete = false, objet = null, lieuId = null, capId = null }) {
+    montrer({ decor: lieu, cap, approche: q = 0, passagers, eau, arrivee = 0, lumiere = 'apresMidi', neuf = false, fete = false, objet = null, lieuId = null, capId = null }) {
       s.fete = fete;
       if (neuf) { V.veille = null; s.decor = null; }
-      // Une île abordée tard est plus haute : on la voit, puis elle s'enfonce à son tour.
-      if (lieu !== s.decor || lieuId !== s.lieuId) { s.decor = lieu; s.lieuId = lieuId; s.decalage = eau * 0.8; decor(); }
+      if (lieu !== s.decor || lieuId !== s.lieuId || arrivee !== s.arrivee) {
+        s.decor = lieu; s.lieuId = lieuId; s.arrivee = arrivee; decor();
+      }
       if (cap !== s.cap || capId !== s.capId) { s.cap = cap; s.capId = capId; horizon(); }
       s.q = q;
       s.objet = objet;
       s.passagers = passagers; s.neufs = []; s.partis = [];
-      V.eau = eau; V.houle = 0; V.glisse = 0; V.quai = 1;
+      V.eau = eau; V.glisse = 0; V.quai = 1;
       eclairer(lumiere);
       // Des images arrivées entre-temps, ou une autre densité d'écran : on reconstruit.
       if (pixel !== peintre.pret() || (pixel && peintre.perime())) dessiner();
@@ -358,6 +363,27 @@ export function creerMer(racine, svg) {
         logErreur('ui.mer', 'trajet non joué', segments, erreur);
         racine.classList.remove('vogue', 'houleux');
         annonce.classList.remove('vu');
+      }
+    },
+    /**
+     * Temps écoulé : l'eau monte jusqu'à `eau`, le radeau sort par le haut et n'en
+     * revient pas. Ne lève jamais.
+     */
+    async engloutir(eau) {
+      try {
+        const depart = V.eau;
+        if (!(eau > depart)) return;
+        V.veille = null;
+        if (!calme()) {
+          racine.classList.add('houleux');
+          await animer(1800, (k) => { V.eau = melange(depart, eau, k); placer(); });
+          racine.classList.remove('houleux');
+        }
+        V.eau = eau; placer();
+        await attendre(calme() ? 400 : 250);
+      } catch (erreur) {
+        logErreur('ui.mer', 'engloutissement non joué', { eau }, erreur);
+        racine.classList.remove('houleux');
       }
     },
     /** Enlève l'objet de rencontre sans mouvement. */

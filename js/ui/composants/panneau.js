@@ -1,7 +1,6 @@
 /** Panneau par-dessus l'écran (journal, explications, équipage, savoirs). */
 import { el, bouton } from '../dom.js';
 import { icone } from './icones.js';
-import { exemple } from './atouts.js';
 
 /** Contenu du journal, jour le plus récent en premier. */
 export function journal(entrees) {
@@ -25,6 +24,39 @@ export function explications(regles, bandeau) {
     actuel[r.cle] ? el('p', { class: 'discret' }, actuel[r.cle]) : null));
 }
 
+/** Panneau d'une jauge ; `f` vient de vue.jauges. L'aide complète reste dans le menu. */
+export function ficheJauge(f) {
+  const liste = (lignes) => el('ul', { class: 'lignes' }, lignes.map((t) => el('li', {}, t)));
+  return [el('p', { class: 'fiche-total' }, f.valeur),
+    el('h3', {}, 'Ce que ça change'), liste(f.effets),
+    el('h3', {}, f.titreHausse), liste(f.hausse),
+    el('p', { class: 'discret' }, 'Toutes les règles : menu « … », puis « Aide ».')];
+}
+
+/** Étoiles d'un groupe : une par niveau de bonus. */
+const etoiles = (niveau) => (niveau ? ` ${'★'.repeat(niveau)}` : '');
+/** Les trois niveaux d'un groupe, celui en cours en gras. */
+const niveaux = (t) => t.effets.map((e, i) => el(i + 1 === t.niveau ? 'b' : 'span', {}, `À ${i + 1} : ${e} `));
+
+/** Panneau d'un groupe (`t` vient de vue.tablees) ; `tout()` ouvre la liste de tous les groupes. */
+export function ficheGroupe(t, tout) {
+  return [el('p', { class: 'fiche-total' }, `${t.n} à bord${etoiles(t.niveau)}.`),
+    el('ul', { class: 'lignes' },
+      t.effets.map((e, i) => el('li', {}, `À ${i + 1} : ${e}`)),
+      el('li', {}, `Dans la tempête : ${t.tempete}`)),
+    el('h3', {}, 'Qui en fait partie'),
+    el('ul', { class: 'lignes' }, t.membres.map((m) => el('li', {}, m.abord ? `${m.nom} (à bord)` : m.nom))),
+    el('button', { type: 'button', class: 'lien', clic: tout }, 'Voir tous les groupes')];
+}
+
+/** La grande tempête : ce que chaque groupe saura y faire et qui est à bord. Aucun problème n'est révélé. */
+export function ficheTempete(orage) {
+  return [el('p', { class: 'fiche-total' }, '4 problèmes vous attendent. Vous les verrez le moment venu.'),
+    el('ul', { class: 'forces' }, orage.groupes.map((g) => el('li', {},
+      el('strong', {}, `${g.nom} : ${g.phrase}`),
+      el('span', { class: 'discret' }, g.aBord.length ? `À bord : ${g.aBord.join(', ')}.` : 'Personne à bord.'))))];
+}
+
 /** La route : où l'on va, ce qu'il reste à faire et le temps dont on dispose. */
 export function itineraire(r) {
   const n = (k, mot) => `${k} ${mot}${k > 1 ? 's' : ''}`;
@@ -38,32 +70,13 @@ export function itineraire(r) {
   ].filter(Boolean).map((t) => el('li', {}, t)));
 }
 
-/** Fiche des atouts et des groupes : ce que l'on vaut contre le boss, et ce qui manque. `revoir` rouvre ses règles. */
-export function fiche(boss, tablees, revoir) {
-  const reste = boss ? boss.seuil - boss.total : 0;
-  const forces = boss ? [
-    el('p', { class: 'fiche-total' }, `Si vous y allez maintenant : ${boss.total} point${boss.total > 1 ? 's' : ''}. Il en faut ${boss.seuil}.`),
-    boss.halte ? el('p', {}, `Dont ${boss.halte} obtenu${boss.halte > 1 ? 's' : ''} sur la dernière île.`) : null,
-    el('p', {}, boss.regle),
-    boss.pistes.length ? el('p', {}, el('strong', {}, `Encore ${reste} point${reste > 1 ? 's' : ''} à trouver. Chaque piste compte seule : `),
-      `${boss.pistes.join(' ; ou ')}.`) : null,
-    el('ul', { class: 'forces' }, boss.forces.map((f) => el('li', { class: f.employee ? 'employee' : '' },
-      el('strong', {}, `${f.nom} : ${f.points} point${f.points > 1 ? 's' : ''}${f.employee ? ' (déjà utilisé)' : ''}`),
-      el('span', {}, `${f.valeur}${f.tablee ? ` · groupe +${f.tablee}` : ''}`),
-      el('span', { class: 'discret' }, [f.prochain === null ? (f.tablee < 2 ? 'maximum atteint : seul le groupe peut ajouter' : 'au plus haut') : `point suivant à ${f.prochain}`, `coût : ${f.prix}`].join(' · ')),
-      el('span', { class: 'discret' }, `1 / 2 / 3 / 4 points : ${f.paliers.join(' / ')}`)))),
-    exemple(boss.regles),
-    el('button', { type: 'button', class: 'lien', clic: revoir }, `Revoir les règles de ${boss.nom.replace(/^L/, 'l')}`),
-  ] : [];
-  return [
-    ...forces,
-    el('h3', {}, 'Groupes : bonus à 3, meilleur à 4'),
-    el('ul', { class: 'forces' }, tablees.map((t) => el('li', {},
-      el('strong', {}, `${t.nom} : ${t.n} à bord${t.niveau ? ` ${t.niveau === 2 ? '★★' : '★'}` : ''}`),
-      // Le bonus contre le boss n'a de sens que tant qu'il reste un boss à affronter.
-      el('span', {}, `À 3 : ${t.effets[0]}. À 4 : ${t.effets[1]}.${boss ? ` ${boss.court} : +1 (4 : +2) si vous jouez ${t.atout}.` : ''}`),
-      el('span', { class: 'discret' }, t.membres.map((m) => `${m.abord ? '✓ ' : ''}${m.nom}`).join(' · '))))),
-  ];
+/** Tous les groupes : bonus de chaque niveau, rôle dans la tempête et membres. */
+export function fiche(tablees) {
+  return el('ul', { class: 'forces' }, tablees.map((t) => el('li', {},
+    el('strong', {}, `${t.nom} : ${t.n} à bord${etoiles(t.niveau)}`),
+    el('span', {}, niveaux(t)),
+    el('span', {}, `Tempête : ${t.tempete}`),
+    el('span', { class: 'discret' }, t.membres.map((m) => `${m.abord ? '✓ ' : ''}${m.nom}`).join(' · ')))));
 }
 
 /** Panneau modal. `boutons` remplace le bouton Fermer (confirmations). */

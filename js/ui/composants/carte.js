@@ -42,12 +42,13 @@ function creerCadre() {
   const etat = { carte, tampon, courant: null, depart: null, dx: 0, aGlisse: false };
   const bordVers = (cote) => {
     const c = etat.courant;
-    return c ? c.seul ?? c.bords.find((x) => x.cote === cote) : null;
+    // Une carte à liste (tempête) ne se balaie pas : le geste enverrait « personne » par mégarde.
+    return c && !c.sansGlisse ? c.seul ?? c.bords.find((x) => x.cote === cote) : null;
   };
 
   surEvenement(carte, 'pointerdown', (e) => {
     etat.aGlisse = false;
-    if (!etat.courant?.libre) return;
+    if (!etat.courant?.libre || etat.courant.sansGlisse) return;
     etat.depart = { x: e.clientX, y: e.clientY, t: performance.now() };
     etat.dx = 0;
   });
@@ -83,7 +84,7 @@ function creerCadre() {
     if (b) choisir(etat, b);
   });
 
-  // Un doigt qui a parcouru 8 px ou plus depuis un bouton de recours ne l'active pas.
+  // Un doigt qui a parcouru 8 px ou plus depuis un nom (défilement) ne l'envoie pas.
   let appui = null;
   let traine = false;
   surEvenement(carte, 'pointerdown', (e) => { appui = { x: e.clientX, y: e.clientY }; traine = false; });
@@ -94,7 +95,7 @@ function creerCadre() {
   surEvenement(carte, 'pointercancel', () => { appui = null; });
   // Capture : le clic est arrêté avant le gestionnaire du bouton (detail 0 : clavier).
   carte.addEventListener('click', (e) => {
-    if (traine && e.detail !== 0 && e.target.closest?.('.recours button')) {
+    if (traine && e.detail !== 0 && e.target.closest?.('button.envoi')) {
       e.stopPropagation();
       e.preventDefault();
     }
@@ -140,12 +141,13 @@ async function choisir(etat, b) {
   const sens = b.cote === 'g' ? -1 : 1;
   try {
     poserVoile(etat, 110 * sens);
-    await attendre(calme() ? 120 : 260);
+    if (!c.vite) await attendre(calme() ? 120 : 260);
     etat.carte.style.transition = '';
     etat.carte.style.transform = '';
     c.interieur.classList.add('part');
-    c.interieur.style.transform = `translateX(${sens * 70}%)`;
-    await attendre(calme() ? 0 : 300);
+    if (c.vite) c.interieur.classList.add('vite');
+    else c.interieur.style.transform = `translateX(${sens * 70}%)`;
+    await attendre(calme() ? 0 : c.vite ? 150 : 300);
   } catch (erreur) {
     logErreur('ui.carte', 'sortie de carte impossible', null, erreur);
   }
@@ -156,7 +158,7 @@ async function choisir(etat, b) {
   try { b.choisir(); } catch (erreur) { logErreur('ui.carte', 'choix impossible', b.verbe, erreur); }
   // Rien n'a remplacé le contenu : il revient, le joueur garde un geste possible.
   if (etat.courant === c && c.interieur.isConnected) {
-    c.interieur.classList.remove('part');
+    c.interieur.classList.remove('part', 'vite');
     c.interieur.style.transform = '';
     c.libre = true;
     for (const x of c.verrous()) x.removeAttribute('aria-disabled');
@@ -166,9 +168,10 @@ async function choisir(etat, b) {
 /**
  * Pose la carte `desc` dans `zone`. Le cadre n'est créé qu'une fois ; seul le contenu
  * est remplacé. `voile` est le calque coloré, `viser(prevu)` met à jour le HUD,
- * `ajustee(haut)` reçoit la position finale de la carte.
+ * `plancher()` donne l'ordonnée au-dessus de laquelle la carte ne monte pas,
+ * `ajustee()` est appelée une fois la carte à sa place.
  */
-export function poserCarte(zone, desc, { voile, viser, ajustee, scene }) {
+export function poserCarte(zone, desc, { voile, viser, plancher, ajustee, scene }) {
   const present = zone.querySelector(':scope > .carte');
   const neuf = !cadres.has(present);
   const etat = neuf ? creerCadre() : cadres.get(present);
@@ -182,7 +185,8 @@ export function poserCarte(zone, desc, { voile, viser, ajustee, scene }) {
     if (art.firstElementChild?.classList.contains('px-art')) art.classList.add('pixel');
   }
 
-  const contenu = { bords, seul, gris: Boolean(seul) || desc.grave, voile, viser, libre: false };
+  // `vite` : « Continuer » ne choisit rien, inutile de montrer le tampon avant de partir.
+  const contenu = { vite: Boolean(desc.resultat && seul), bords, seul, gris: Boolean(seul) || desc.grave, voile, viser, libre: false, sansGlisse: Boolean(desc.probleme) };
   const boutons = bords.map((b) => bouton(b, (e) => {
     // detail 0 = clavier : un glisser avorté juste avant ne doit pas avaler l'appui.
     if ((e.detail === 0 || !etat.aGlisse) && etat.courant === contenu) choisir(etat, b);
@@ -198,8 +202,12 @@ export function poserCarte(zone, desc, { voile, viser, ajustee, scene }) {
       : desc.replique && !desc.grave ? el('p', { class: 'mouette' }, `« ${desc.replique} »`) : null,
     desc.extra ?? null,
     contenu.rangee);
-  // Les recours de la halte dépensent : même verrou que les bords.
-  contenu.verrous = () => [...boutons.filter((x) => x.tagName === 'BUTTON'), ...contenu.interieur.querySelectorAll('.recours button')];
+  // Les noms de la tempête engagent : même verrou que les bords.
+  contenu.verrous = () => [...boutons.filter((x) => x.tagName === 'BUTTON'), ...contenu.interieur.querySelectorAll('button.envoi')];
+  for (const x of contenu.interieur.querySelectorAll('button.envoi')) {
+    // Le verrou d'arrivée vaut aussi ici : un double appui n'envoie pas deux personnes.
+    x.addEventListener('click', (e) => { if (!contenu.libre) e.stopImmediatePropagation(); }, true);
+  }
   for (const x of contenu.verrous()) x.setAttribute('aria-disabled', 'true');
 
   // Un geste commencé sur le contenu précédent ne vaut pas pour celui-ci.
@@ -207,7 +215,7 @@ export function poserCarte(zone, desc, { voile, viser, ajustee, scene }) {
   etat.depart = null;
   etat.aGlisse = false;
   // « posee » : le cadre déjà là ne rejoue pas son animation d'arrivée.
-  carte.className = `carte${neuf ? '' : ' posee'}${desc.halte ? ' halte' : ''}${desc.resultat ? ' resultat' : ''}${desc.grave ? ' grave' : ''}${desc.fete ? ' fete' : ''}`;
+  carte.className = `carte${neuf ? '' : ' posee'}${desc.probleme ? ' probleme' : ''}${desc.orage ? ' orage' : ''}${desc.chef ? ' choix-chef' : ''}${desc.quai ? ' quai' : ''}${desc.resultat ? ' resultat' : ''}${desc.grave ? ' grave' : ''}${desc.fete ? ' fete' : ''}`;
   carte.style.transition = '';
   carte.style.transform = '';
   carte.setAttribute('aria-label', [desc.titre, ...(desc.recit ?? [])].filter(Boolean).join('. '));
@@ -217,8 +225,8 @@ export function poserCarte(zone, desc, { voile, viser, ajustee, scene }) {
   if (neuf) zone.replaceChildren(carte);
 
   const mesurer = () => {
-    ajuster(zone, contenu.interieur, carte);
-    ajustee?.(zone.offsetTop);
+    ajuster(zone, contenu.interieur, carte, plancher?.() ?? 0);
+    ajustee?.();
   };
   mesurer();
   // La police arrivée après coup change les hauteurs : on remesure.
@@ -256,14 +264,32 @@ export function attendreCarte(zone) {
   carte.focus({ preventScroll: true });
 }
 
-/** Le texte n'est jamais coupé : la carte grandit vers le haut, puis abandonne la réplique. */
-export function ajuster(zone, interieur, carte) {
+/**
+ * Le texte n'est jamais perdu : la carte grandit vers le haut jusqu'au `plancher`
+ * (bas du radeau) ou aux repères, abandonne réplique et image, puis défile.
+ */
+export function ajuster(zone, interieur, carte, plancher = 0) {
   zone.style.top = '';
   // Remise à plat avant de remesurer (police arrivée, écran redimensionné).
   carte.classList.remove('defile');
   const cache = interieur.querySelector('.art');
   if (cache) cache.hidden = false;
   const manque = () => interieur.scrollHeight - interieur.clientHeight;
+  // Le HUD, la rangée « cap / route » et le radeau restent visibles : la carte s'arrête dessous.
+  const limite = Math.ceil(Math.max(100, plancher, ...['#hud', 'button#route', 'button#cap', '#reperes'].map((sel) => {
+    const n = document.querySelector(sel);
+    return n?.offsetHeight ? n.offsetTop + n.offsetHeight + 4 : 0;
+  })));
+  // Jamais plus bas que sa place ordinaire.
+  const monter = () => { zone.style.top = `${Math.min(zone.offsetTop, Math.max(limite, zone.offsetTop - manque() - 4))}px`; };
+  // « Qui monte ? » : la ligne « Avant » part la première quand la carte déborde.
+  const lignesAvant = interieur.querySelectorAll('.candidat .avant');
+  for (const n of lignesAvant) n.hidden = false;
+  if (manque() > 0 && lignesAvant.length) {
+    monter();
+    if (manque() > 0) for (const n of lignesAvant) n.hidden = true;
+    zone.style.top = '';
+  }
   // « Juste avant » est la première chose retirée quand la place manque.
   const passe = interieur.querySelector('.juste-avant');
   if (passe) {
@@ -271,12 +297,7 @@ export function ajuster(zone, interieur, carte) {
     const art = interieur.querySelector('.art');
     if (manque() > 0 || (art && !art.hidden && art.clientHeight < ART_MIN)) passe.hidden = true;
   }
-  // Le HUD et la rangée « cap / route » restent visibles : la carte s'arrête dessous.
-  const hudBas = Math.max(100, ...['#hud', 'button#route', 'button#cap', '#reperes'].map((sel) => {
-    const n = document.querySelector(sel);
-    return n?.offsetHeight ? n.offsetTop + n.offsetHeight + 4 : 0;
-  }));
-  if (manque() > 0) zone.style.top = `${Math.max(hudBas, zone.offsetTop - manque() - 4)}px`;
+  if (manque() > 0) monter();
   if (manque() > 0) carte.classList.add('serree');
   // Une image en pixels d'art rognée de plus d'un quart : la réplique lui cède la place.
   const rognee = (n, part) => Boolean(n) && n.clientHeight < n.firstElementChild.clientHeight * part;
@@ -285,6 +306,14 @@ export function ajuster(zone, interieur, carte) {
   // Un filet d'illustration, ou un sujet coupé, ne montre rien : autant l'enlever.
   const art = interieur.querySelector('.art');
   if (art && (art.clientHeight < ART_MIN || rognee(image, ART_PART))) art.hidden = true;
-  // Dernière île trop haute : l'intérieur défile, les bords collés en bas.
-  if (manque() > 0 && carte.classList.contains('halte')) carte.classList.add('defile');
+  // Encore trop haute : l'intérieur défile, les boutons du bas restent collés sous le pouce.
+  if (manque() > 0) {
+    carte.classList.add('defile');
+    // Sur une carte qui défile, l'image cède la place au texte à lire. La fête ne perd la sienne
+    // que si une annonce (personnage débloqué) resterait cachée sous les boutons.
+    const bords = interieur.querySelector('.bords');
+    const annonce = [...interieur.querySelectorAll('.tablee-change')].at(-1);
+    const cachee = () => annonce && bords && annonce.getBoundingClientRect().bottom > bords.getBoundingClientRect().top;
+    if (art && (!carte.classList.contains('fete') || cachee())) art.hidden = true;
+  }
 }

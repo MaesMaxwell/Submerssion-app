@@ -5,17 +5,16 @@
 import { ok, echec } from '../commun/resultat.js';
 import { logErreur } from '../commun/journal.js';
 import { el, bouton, surEvenement } from './dom.js';
-import { menu, avertissement, remise } from './ecrans/accueil.js';
+import { menu, avertissement, remise, arret } from './ecrans/accueil.js';
 import { carte, pileNeuve, justeAvant } from './ecrans/cartes.js';
 import { creerMer, hauteurEau } from './scene/mer.js';
 import { trajet, lumiere, rencontre } from './scene/monde.js';
 import { jauges, route, reperes } from './composants/hud.js';
 import { poserCarte, attendreCarte } from './composants/carte.js';
 import { recruter } from './composants/recrutement.js';
-import { panneau, journal, explications, itineraire, fiche } from './composants/panneau.js';
+import { panneau, journal, explications, itineraire, fiche, ficheJauge, ficheGroupe, ficheTempete } from './composants/panneau.js';
 import { equipage } from './composants/equipe.js';
 import { savoirs } from './composants/savoirs.js';
-import { reglesCompletes } from './composants/atouts.js';
 import { antirebond } from './composants/antirebond.js';
 import { saluer } from './composants/deuil.js';
 import { quandCharge, habiller } from './scene/pixels.js';
@@ -188,12 +187,26 @@ export function demarrerApp(racine, service) {
     return accueil;
   }
 
-  /** Explications, placées sur l'entrée `cle` si elle est demandée. */
-  function aide(cle) {
+  /** « Comment jouer » : la légende générale, depuis le menu. */
+  function aide() {
     const accueil = accueilOuMessage();
     if (!accueil) return;
-    const p = ouvrir('Comment jouer', explications(accueil.regles, page === 'jeu' ? montree?.bandeau : null));
-    if (typeof cle === 'string') p.querySelector(`[data-cle="${cle}"]`)?.scrollIntoView({ block: 'start' });
+    ouvrir('Comment jouer', explications(accueil.regles, page === 'jeu' ? montree?.bandeau : null));
+  }
+
+  /** Chaque case du haut ouvre son propre panneau ; « à bord » montre l'équipage. */
+  function ouvrirJauge(cle) {
+    if (cle === 'equipage') return ouvrirEquipe();
+    const f = montree?.jauges?.[cle];
+    if (!f) return logErreur('ui.jauge', 'panneau indisponible', cle);
+    ouvrir(f.titre, ficheJauge(f));
+  }
+
+  /** Panneau d'un seul groupe, depuis son fanion. */
+  function ouvrirGroupe(id) {
+    const t = montree?.tablees.find((x) => x.id === id);
+    if (!t) return logErreur('ui.groupe', 'groupe inconnu', id);
+    ouvrir(`Groupe ${t.nom}`, ficheGroupe(t, ouvrirGroupes));
   }
 
   /** Destination et étapes restantes, depuis « Cap » ou la ligne de route. */
@@ -201,12 +214,15 @@ export function demarrerApp(racine, service) {
     if (montree) ouvrir('La route', itineraire(montree.route));
   }
 
-  /** Atouts, groupes et ce qui manque contre le boss. */
-  function ouvrirForces() {
-    if (!montree) return;
-    const b = montree.boss;
-    ouvrir(b ? `${b.nom} : ${b.total} / ${b.seuil}` : 'Atouts et groupes',
-      fiche(b, montree.tablees, () => ouvrir(`Les règles de ${b.nom.replace(/^L/, 'l')}`, reglesCompletes(b.regles))));
+  /** Tous les groupes. */
+  function ouvrirGroupes() {
+    if (montree) ouvrir('Les groupes', fiche(montree.tablees));
+  }
+
+  /** La pastille « Tempête » : ce que fait chaque groupe et qui est à bord. */
+  function ouvrirTempete() {
+    if (!montree?.orage) return logErreur('ui.tempete', 'panneau indisponible', null);
+    ouvrir('La grande tempête', ficheTempete(montree.orage));
   }
 
   /**
@@ -220,22 +236,6 @@ export function demarrerApp(racine, service) {
     p.querySelector('.actions .principal')?.focus({ preventScroll: true });
   }
 
-  /** « La Douane recrute » : la liste des personnes, puis une confirmation. */
-  function ouvrirGuichet(r, h) {
-    const confirmer = (c) => ouvrir(`Laisser ${c.nom} ?`, el('div', {},
-      el('p', {}, el('em', {}, `« ${r.confirmation} »`)),
-      el('p', { class: 'fiche-total' }, `${h.nom} : ${r.total} → ${c.total} / ${h.seuil}`),
-      el('p', {}, r.perte)),
-    (fermer) => [bouton('Laisser à la Douane', () => { fermer(); envoyer({ type: 'ABANDONNER', id: c.id }); }),
-      bouton('Revenir', () => { fermer(); ouvrirGuichet(r, h); }, '', 'principal')]);
-    ouvrir('La Douane recrute', el('div', {},
-      el('p', {}, el('em', {}, `« ${r.offre} »`)),
-      el('p', { class: 'discret' }, r.perte),
-      el('div', { class: 'liste' }, r.candidats.map((c) => bouton(c.nom, () => confirmer(c),
-        [`${c.tablee} ${c.avant} → ${c.apres} · +${c.gain} : ${r.total} → ${c.total} / ${h.seuil}`,
-          c.total > r.total ? null : el('b', { class: 'sans-gain' }, c.total === r.total ? ' ⚠ sans effet' : ' ⚠ baisse')])))));
-  }
-
   /** Entrées qui remplaçaient la barre du bas. */
   function ouvrirPlus() {
     if (!montree) return;
@@ -243,7 +243,7 @@ export function demarrerApp(racine, service) {
     const aApprendre = vue.savoirs?.ouvert && vue.savoirs.rangs.some((r) => r.savoirs.some((x) => x.connu && !x.refus));
     ouvrir('Menu du jeu', el('div', { class: 'liste' },
       bouton('Équipage', () => ouvrirEquipe()),
-      bouton('Atouts et groupes', ouvrirForces),
+      bouton('Groupes', ouvrirGroupes),
       bouton('Journal', nav.journal),
       bouton('Bonus', ouvrirSavoirs, aApprendre ? 'un bonus à apprendre' : ''),
       bouton('Aide', () => aide()),
@@ -271,8 +271,7 @@ export function demarrerApp(racine, service) {
     equipe: () => ouvrirEquipe(),
     soigner: () => ouvrirEquipe(true),
     savoirs: () => ouvrirSavoirs(),
-    forces: () => ouvrirForces(),
-    laisser: (r, h) => ouvrirGuichet(r, h),
+    groupes: () => ouvrirGroupes(),
     confirmer: (demande) => confirmer(demande),
     journal: () => { if (montree) ouvrir('Journal', journal(montree.journal)); },
     detail: (chiffres) => ouvrir('Détail de la traversée',
@@ -282,9 +281,9 @@ export function demarrerApp(racine, service) {
   // --- Affichage d'une partie ---
 
   const poserHud = (vue, prevu = {}, avant = null) => {
-    hud.replaceChildren(...jauges(vue.bandeau, aide, prevu, avant));
+    hud.replaceChildren(...jauges(vue.bandeau, ouvrirJauge, prevu, avant));
     chemin.replaceChildren(...route(vue.bandeau));
-    rangee.replaceChildren(...reperes(vue, ouvrirForces));
+    rangee.replaceChildren(...reperes(vue, ouvrirTempete, ouvrirGroupe));
   };
 
   const poserAttributs = (vue) => {
@@ -303,6 +302,7 @@ export function demarrerApp(racine, service) {
     approche: vue.bandeau.progresEtape,
     eau: hauteurEau(vue.bandeau.jour, vue.bandeau.joursTotal), lumiere: eclairage, objet,
     fete: Boolean(vue.ecran.fin?.victoire),
+    arrivee: hauteurEau(vue.scene.jourArrivee ?? vue.bandeau.jour, vue.bandeau.joursTotal),
     lieuId: vue.scene.ileId ?? null, capId: vue.scene.destination?.id ?? null,
   });
 
@@ -314,9 +314,9 @@ export function demarrerApp(racine, service) {
     poserCarte(zone, desc, {
       voile, viser: (prevu) => poserHud(montree, prevu),
       scene: { lumiere: eclairage, pluie, equipage: vue.scene.passagers },
-      // La carte peut grandir : le radeau remonte pour ne jamais passer dessous.
-      ajustee: (haut) => {
-        dessiner((m) => m.degager(haut));
+      // La carte s'arrête sous le radeau et défile ; au choix du chef le radeau est masqué.
+      plancher: () => (desc.chef ? 0 : dessiner((m) => m.basRadeau()) ?? 0),
+      ajustee: () => {
         // L'île déjà en grand dans le décor n'est pas répétée sur la carte.
         const art = zone.querySelector('.interieur > .art');
         const redite = vue.scene.ileId && desc.art?.startsWith('ile:') && desc.art.endsWith(`:${vue.scene.ileId}`)
@@ -342,8 +342,6 @@ export function demarrerApp(racine, service) {
     figer(true);
     attendreCarte(zone);
     voile.style.opacity = '0';
-    // Le cadre reprend sa hauteur normale : le radeau retrouve sa place.
-    dessiner((m) => m.degager(zone.offsetTop));
     poserAttributs(vue);
     poserHud(vue, {}, avant.bandeau);
     const passagers = vue.scene.passagers;
@@ -367,6 +365,10 @@ export function demarrerApp(racine, service) {
         jourDit: { total: vue.bandeau.joursTotal, phrase: phrases[Math.max(0, vue.bandeau.jour - 2) % Math.max(1, phrases.length)] ?? '' },
       }));
       if (morts.length) await dessiner((m) => m.effacer(morts));
+      // Temps écoulé : le radeau quitte l'écran par le haut avant l'écran de fin.
+      if (vue.bandeau.jour > vue.bandeau.joursTotal && !vue.ecran.fin?.victoire) {
+        await dessiner((m) => m.engloutir(scene.eau));
+      }
       if (vue.ecran.fin && !vue.ecran.fin.victoire && vue.bandeau.equipage) {
         racine.classList.add('submerge');
         await attendre(calme() ? 600 : 1800);
@@ -439,6 +441,9 @@ export function demarrerApp(racine, service) {
     if (accueil.remiseAZero) {
       return { page: remise(accueil, () => { lire(service.acquitterRemise()); rendre(); }) };
     }
+    if (accueil.partieArretee) {
+      return { page: arret(accueil, () => { lire(service.acquitterArret()); rendre(); }) };
+    }
     if (page === 'menu') return { page: menu(accueil, nav) };
     if (page === 'avertissement') {
       const accepter = () => { lire(service.accepterAvertissement()); commencer(); };
@@ -463,7 +468,7 @@ export function demarrerApp(racine, service) {
         poserAttributs(null);
         voile.style.opacity = '0';
         zone.style.top = '';
-        dessiner((m) => { m.degager(null); m.montrer(FOND); });
+        dessiner((m) => m.montrer(FOND));
         zone.replaceChildren(rendu.page);
         rendu.page.querySelector?.('h1')?.focus({ preventScroll: true });
         garde.proteger(zone);

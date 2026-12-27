@@ -1,66 +1,72 @@
 /**
- * Seul endroit qui calcule les tablées et leurs bonus (PLAN_V3 § 3 et 10).
+ * Seul endroit qui compte les groupes et donne leurs bonus (PLAN_V4).
  * Tout se déduit des noms à bord : aucun compteur à tenir à jour.
  */
+import { REGLES } from './constantes.js';
+import { bonusChef, plusDe } from './bonus.js';
 
-export const SEUIL_TABLEE = 3;
-export const SEUIL_COMPLET = 4;
+export const NIVEAU_MAX = 3;
 
-/** Tablée d'un équipier, ou undefined. */
+/** Groupe d'un équipier, ou undefined. */
 export const tableeDe = (contenu, id) => contenu.tablees.find((t) => t.membres.includes(id));
 
-/** Membres à bord par tablée : { mer: 2, cambuse: 3, … }. */
+/** Groupes dans lesquels `id` compte. */
+export const groupesDe = (etat, contenu, id) => (plusDe(contenu, id)?.cle === 'joker' ? contenu.tablees
+  : contenu.tablees.filter((t) => t.membres.includes(id))).map((t) => t.id);
+
+/** Pour combien `id` compte dans chacun de ses groupes. */
+export const poidsDe = (contenu, id) => (plusDe(contenu, id)?.cle === 'double' ? plusDe(contenu, id).valeur : 1);
+
+/** Personnes comptées par groupe : { mer: 2, cambuse: 1, … }. */
 export function comptes(etat, contenu) {
-  return Object.fromEntries(contenu.tablees.map((t) => [t.id, etat.equipage.filter((m) => t.membres.includes(m.id)).length]));
+  const n = Object.fromEntries(contenu.tablees.map((t) => [t.id, 0]));
+  for (const m of etat.equipage) for (const g of groupesDe(etat, contenu, m.id)) n[g] += poidsDe(contenu, m.id);
+  // Chef Capitaine : un Marin de plus est compté, même après sa mort.
+  n.mer += bonusChef(etat, contenu, 'marinEnPlus');
+  return n;
 }
 
-/** Niveau d'une tablée : 0 (éteinte), 1 (trois membres) ou 2 (quatre et plus). */
-export function niveauDe(n) {
-  if (n >= SEUIL_COMPLET) return 2;
-  return n >= SEUIL_TABLEE ? 1 : 0;
+/** Niveau d'un groupe de `n` personnes : de 0 à 3. */
+export const niveauDe = (n) => Math.max(0, Math.min(NIVEAU_MAX, n));
+
+/** Niveau d'un groupe dans l'équipage courant (0 si le groupe est inconnu). */
+export const niveau = (etat, contenu, id) => niveauDe(comptes(etat, contenu)[id] ?? 0);
+
+/** Marins : radeau plus rapide. */
+export const bonusVitesse = (etat, contenu) => 1 + REGLES.groupes.vitesse[niveau(etat, contenu, 'mer')];
+/** Cuisine : rations mangées en moins chaque soir. */
+export const rationsEnMoins = (etat, contenu) => REGLES.groupes.repas[niveau(etat, contenu, 'cambuse')];
+/** Cuisine à 3 : moral gagné à chaque repas servi. */
+export const moralRepasBonus = (etat, contenu) => (niveau(etat, contenu, 'cambuse') === 3 ? REGLES.groupes.moralRepas : 0);
+/** Bricoleurs : rations trouvées en plus à chaque fouille. */
+export const bonusFouille = (etat, contenu) => REGLES.groupes.fouille[niveau(etat, contenu, 'atelier')];
+/** Rescapés : la guérison naturelle est deux fois plus probable. */
+export const bonusGuerison = (etat, contenu) => (niveau(etat, contenu, 'rescapes') >= 1 ? 2 : 1);
+/** Rescapés à 2 : moitié moins d'accidents en fouillant. */
+export const facteurAccident = (etat, contenu) => (niveau(etat, contenu, 'rescapes') >= 2 ? REGLES.groupes.accident : 1);
+
+/** Protection qui jouerait maintenant contre cette cause : « chef », « rescapes » ou null. */
+function protection(etat, contenu, cause) {
+  if (cause === 'cannibalisme') return null; // un sacrifice ordonné n'est jamais évité
+  if (!etat.mortAnnulee && bonusChef(etat, contenu, 'premiereMort')) return 'chef';
+  return !etat.mortEvitee && niveau(etat, contenu, 'rescapes') >= 3 ? 'rescapes' : null;
 }
 
-/** Niveau d'une tablée dans l'équipage courant. */
-export function niveau(etat, contenu, id) {
-  const t = contenu.tablees.find((x) => x.id === id);
-  return t ? niveauDe(etat.equipage.filter((m) => t.membres.includes(m.id)).length) : 0;
-}
-
-/** Gens de mer : +6 % de vitesse par niveau. */
-export const bonusVitesse = (etat, contenu) => 1 + 0.06 * niveau(etat, contenu, 'mer');
-/** Gens de mer au complet : plus de noyade pendant les tempêtes. */
-export const sansNoyade = (etat, contenu) => niveau(etat, contenu, 'mer') === 2;
-/** Cambuse : −8 % sur le repas par niveau. */
-export const bonusRepas = (etat, contenu) => 1 - 0.08 * niveau(etat, contenu, 'cambuse');
-/** Cambuse au complet : moral gagné à chaque repas servi. */
-export const moralRepasBonus = (etat, contenu) => (niveau(etat, contenu, 'cambuse') === 2 ? 2 : 0);
-/** Atelier : la guérison naturelle passe de 20 % à 40 % par nuit. */
-export const bonusGuerison = (etat, contenu) => (niveau(etat, contenu, 'atelier') ? 2 : 1);
-/** Atelier au complet : une guérison certaine chaque nuit. */
-export const guerisonCertaine = (etat, contenu) => niveau(etat, contenu, 'atelier') === 2;
-
-/** Vrai si ce risque de décision ne fait que du mal. */
-const toutMauvais = (effets) => Object.entries(effets).every(([cle, v]) => {
-  const bas = Array.isArray(v) ? v[0] : v;
-  return ['blesses', 'malades', 'morts', 'risque'].includes(cle) ? bas > 0 : bas < 0;
-});
-
-/** Probabilité réelle d'un risque : les Rescapés écartent un tiers des coups du sort. */
-export function probaRisque(etat, contenu, r) {
-  return niveau(etat, contenu, 'rescapes') && toutMauvais(r.effets) ? (r.p * 2) / 3 : r.p;
-}
+/** Vrai si une mort de cette cause serait évitée maintenant. Ne marque rien. */
+export const mortEvitable = (etat, contenu, cause) => protection(etat, contenu, cause) !== null;
 
 /**
- * Rescapés au complet : la première mort après chaque île est évitée.
- * Un sacrifice ordonné par le joueur n'est jamais évité. Marque l'usage.
+ * Chef Noé : la première mort de la partie. Rescapés à 3 : la première après chaque île.
+ * Marque l'usage et renvoie la protection employée, ou null.
  */
 export function mortEvitee(etat, contenu, cause) {
-  if (cause === 'cannibalisme' || etat.mortEvitee || niveau(etat, contenu, 'rescapes') < 2) return false;
-  etat.mortEvitee = true;
-  return true;
+  const p = protection(etat, contenu, cause);
+  if (p === 'chef') etat.mortAnnulee = true;
+  else if (p) etat.mortEvitee = true;
+  return p;
 }
 
-/** Tablées qui changent de niveau entre deux états : [{ tablee, de, vers }]. */
+/** Groupes qui changent de niveau entre deux états : [{ tablee, de, vers }]. */
 export function changementsDeTablees(avant, apres, contenu) {
   return contenu.tablees
     .map((t) => ({ tablee: t, de: niveau(avant, contenu, t.id), vers: niveau(apres, contenu, t.id) }))

@@ -4,13 +4,14 @@
  */
 import { REGLES } from './constantes.js';
 import { changerMoral, moralEquipe } from './moral.js';
-import { famine, besoin, deciderCorps, sacrifier } from './famine.js';
+import { famine, besoin, aPayer, deciderCorps, sacrifier } from './famine.js';
 import { nuitDesMalades, soinsUtiles } from './maladie.js';
 import { evenementEquipe, momentPositif } from './evenements.js';
 import { inaptes } from './equipage.js';
 import { gagnerXp } from './competences.js';
 import { terminer } from './fin.js';
 import { moralRepasBonus } from './combos.js';
+import { bonusChef } from './bonus.js';
 
 /** Niveau des stocks selon le nombre de repas d'avance [ORIG]. */
 export function niveauStock(etat, contenu) {
@@ -53,21 +54,23 @@ function cloturer(ctx) {
   return { type: 'bilanNuit' };
 }
 
-/** Le repas, quand les vivres suffisent. */
-function manger(ctx) {
+/** Le repas, quand les vivres suffisent. Sert aussi au quai. */
+export function manger(ctx) {
   const { etat, contenu } = ctx;
-  const n = besoin(etat, contenu);
+  const n = aPayer(etat, contenu);
+  etat.repasOffert = false;
   etat.vivres -= n;
-  ctx.ligne(`Le repas du soir : ${n} ration${n > 1 ? 's' : ''}.`);
+  ctx.ligne(n ? `Le repas du soir : ${n} ration${n > 1 ? 's' : ''}.` : 'Le repas du soir : offert par le chef.');
   const avant = moralEquipe(etat);
-  changerMoral(ctx, REGLES.moralRepas + moralRepasBonus(etat, contenu));
-  etat.nuit.repasMoral = moralEquipe(etat) - avant; // redit avec le malus des réserves
+  changerMoral(ctx, REGLES.moralRepas + moralRepasBonus(etat, contenu) + bonusChef(etat, contenu, 'moralSoir'));
+  // Au quai il n'y a pas de nuit en cours : rien à retenir.
+  if (etat.nuit) etat.nuit.repasMoral = moralEquipe(etat) - avant; // redit avec le malus des réserves
 }
 
 /** Disette : la famine si rien n'a changé depuis, puis la clôture. */
 function disette(ctx) {
   const { etat, contenu } = ctx;
-  if (etat.vivres < besoin(etat, contenu)) return famine(ctx) ?? cloturer(ctx);
+  if (etat.vivres < aPayer(etat, contenu)) return famine(ctx) ?? cloturer(ctx);
   manger(ctx);
   return cloturer(ctx);
 }
@@ -78,7 +81,7 @@ function disette(ctx) {
  */
 function veillee(ctx) {
   const { etat, contenu } = ctx;
-  const servi = etat.vivres >= besoin(etat, contenu);
+  const servi = etat.vivres >= aPayer(etat, contenu);
   const finir = () => (servi ? cloturer(ctx) : disette(ctx));
   if (servi) manger(ctx);
   etat.nuit.corps = nuitDesMalades(ctx);

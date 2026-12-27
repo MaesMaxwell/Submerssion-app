@@ -6,10 +6,13 @@ import { ok, echec } from '../commun/resultat.js';
 import { logErreur } from '../commun/journal.js';
 
 export const CLES = {
-  partie: 'submerssion.partie.v2',
+  partie: 'submerssion.partie.v3',
   profil: 'submerssion.profil.v2',
   reglages: 'submerssion.reglages.v1', // l'avertissement déjà accepté reste acquis
 };
+
+/** Partie d'avant le chef et le quai : annoncée « arrêtée », pas « tout a été effacé ». */
+export const CLE_PARTIE_V2 = 'submerssion.partie.v2';
 
 /** Clés d'avant la version 2 : effacées une fois la remise à zéro annoncée. */
 export const ANCIENNES_CLES = ['submerssion.partie.v1', 'submerssion.profil.v1'];

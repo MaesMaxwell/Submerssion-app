@@ -5,6 +5,7 @@
  */
 import { image, pretes, unite } from './pixels.js';
 import { approche } from './monde.js';
+import { MONTEE_MAX, flottaison } from './niveau.js';
 import { calme } from '../anim.js';
 
 const LUMIERES = { matin: 'petit_matin', apresMidi: 'fin_apres_midi', tempete: 'tempete', nuit: 'nuit' };
@@ -16,8 +17,6 @@ const TOITS_A_QUAI = 200; // tranche de la bande sans clocher : l'île ne le rec
 const TOITS_EN_MER = 110; // clocher à gauche, loin de la destination
 // Tranches où la bande peut s'arrêter sans clocher derrière la destination.
 const TOITS_SURS = [[100, 135], [175, 395]];
-const PIEU_MAX = 110; // enfoncement au dernier jour, en pixels d'art
-const TOITS_MAX = 70;
 
 const borner = (v, a, b) => Math.min(b, Math.max(a, v));
 const melange = (a, b, k) => a + (b - a) * k;
@@ -69,28 +68,32 @@ export function creerPeintre(racine, svg, s, V) {
       ...[...s.passagers, ...s.partis].map((id) => `scene/persos/${id}`)]);
   }
 
-  /** Flottaison du radeau et horizon, en pixels d'art. */
+  /** Horizon (en pixels d'art) pour une flottaison `f` : loin du radeau, sous les pastilles au repos. */
+  const horizonDe = (f, haut) => f - borner(f - haut - 46, 30, 104);
+
+  /** Flottaison du radeau et horizon, en pixels d'art ; `f1` et `h1` sont ceux du premier jour. */
   function geometrie() {
-    // Le radeau reste au-dessus de la carte, même quand elle grandit.
-    const base = Math.min(H * 0.53, (s.plafond ?? Infinity) - 20);
-    const f = Math.round((base - V.houle * (H / 844)) / u);
+    const horsJeu = racine.classList.contains('hors-jeu');
+    // La hauteur vient du jour seul : une carte ne soulève jamais le radeau.
+    const base = horsJeu ? H * 0.53 : flottaison(H, V.eau);
+    const f = Math.round(base / u);
     const haut = Math.round(sousReperes() / u); // bas des jauges et pastilles
-    // Horizon : loin du radeau, sans remonter la destination sous les pastilles.
-    const repos = Math.round(base / u);
-    const ecart = borner(repos - haut - 46, 30, 104);
-    const t = s.fete ? 0 : borner((V.eau + V.houle) / 283, 0, 1);
-    return { f, h: f - ecart, h0: repos - ecart, t, haut };
+    const f1 = Math.round((horsJeu ? H * 0.53 : flottaison(H, 0)) / u);
+    const h = horizonDe(f, haut);
+    const t = s.fete ? 0 : borner(V.eau / MONTEE_MAX, 0, 1);
+    return { f, h, h0: h, f1, h1: horizonDe(f1, haut), t, haut };
   }
 
   /**
-   * Repères de l'île : écran au repos, carte à sa hauteur ordinaire et eau sans houle.
-   * Une carte plus haute ou la nuit qui passe font bouger le radeau, jamais l'île.
+   * Repères de l'île : la mer telle qu'elle était à l'arrivée, carte à sa hauteur
+   * ordinaire. La mer qui monte ensuite ou une carte plus haute ne déplacent jamais l'île.
    */
   function reposQuai() {
-    let base = H * 0.53;
+    const horsJeu = racine.classList.contains('hors-jeu');
+    let base = horsJeu ? H * 0.53 : flottaison(H, s.arrivee);
     const zone = racine.querySelector('#zone');
     // Hors partie, la zone tient la page du menu : elle ne dit rien de la place des cartes.
-    if (zone && !racine.classList.contains('hors-jeu')) {
+    if (zone && !horsJeu) {
       const agrandie = zone.style.top;
       zone.style.top = '';
       base = Math.min(base, zone.offsetTop - 20);
@@ -98,7 +101,7 @@ export function creerPeintre(racine, svg, s, V) {
     }
     const f = Math.round(base / u);
     const haut = Math.round(sousReperes() / u);
-    return { f, h: f - borner(f - haut - 46, 30, 104), haut };
+    return { f, h: horizonDe(f, haut), haut };
   }
 
   /** Ordonnée (CSS) du bas des rangées affichées en haut de l'écran. */
@@ -150,7 +153,7 @@ export function creerPeintre(racine, svg, s, V) {
    * par écran : les rangées du haut, qui varient d'une carte à l'autre, ne la déplacent pas.
    */
   function placeQuai(id) {
-    const cle = [id, La, Ha, u, racine.classList.contains('hors-jeu')].join('|');
+    const cle = [id, s.arrivee, La, Ha, u, racine.classList.contains('hors-jeu')].join('|');
     if (ancre?.cle === cle) return ancre;
     const g = reposQuai();
     const grand = enGrand(g, id);
@@ -159,7 +162,11 @@ export function creerPeintre(racine, svg, s, V) {
     // En moyen, l'île se range à gauche du mât ; en grand, sa ligne d'eau passe sous lui.
     ancre = grand
       ? { cle, grand, x: borner(La * 0.62, Math.min(i.l / 2, La / 2), Math.max(La - i.l / 2, La / 2)), y: eauQuai(g, id) }
-      : { cle, grand, x: Math.max(i.l / 2, Math.min(La * 0.24, La / 2 - 4 - i.l / 2)), y: Math.max(g.h + 10, g.haut + i.ay) };
+      : {
+        cle, grand, x: Math.max(i.l / 2, Math.min(La * 0.24, La / 2 - 4 - i.l / 2)),
+        // Mer haute : le pied de l'île reste hors des vagues, son sommet passe sous les repères.
+        y: Math.min(Math.max(g.h + 10, g.haut + i.ay), Math.max(g.h + 10, g.f - 30)),
+      };
     return ancre;
   }
 
@@ -212,7 +219,7 @@ export function creerPeintre(racine, svg, s, V) {
     poser('cap-ile', x, y);
   }
 
-  /** L'île à quai, qui vient de l'horizon puis s'enfonce avec les jours. */
+  /** L'île à quai, qui vient de l'horizon puis reste en place pendant que la mer monte. */
   function placerIle(g) {
     if (!s.decor || !s.lieuId || !$('ile-quai')) return;
     const cible = placeQuai(s.lieuId);
@@ -223,10 +230,9 @@ export function creerPeintre(racine, svg, s, V) {
     if (!i) return;
     const x = melange(La * approche(1).x, cible.x, V.quai) + V.glisse / u;
     const y = melange(g.h + 34, cible.y, V.quai);
-    // La mer monte : le pied de l'île disparaît, son écume reste à la ligne d'eau.
-    const coule = Math.round(borner((V.eau + V.houle - s.decalage / 0.8) / u / 3, 0, 16));
+    // Rien à rogner : les vagues de devant, qui montent avec les jours, la recouvrent.
     const sombre = s.lumiere === 'nuit' && !grand ? 'px-nuit' : '';
-    remplir('ile-quai', `<g class="${sombre}">${case_(cle, -i.ax, -i.ay + coule, { lignes: [0, i.ay - coule] })}${case_(cle, -i.ax, 0, { lignes: [i.ay, i.h - i.ay] })}</g>`);
+    remplir('ile-quai', `<g class="${sombre}">${case_(cle, -i.ax, -i.ay)}</g>`);
     poser('ile-quai', x, y);
   }
 
@@ -250,24 +256,32 @@ export function creerPeintre(racine, svg, s, V) {
     const decalage = reste(Math.round(melange(reste(V.defile / u + TOITS_EN_MER, LARGEUR_TOITS), TOITS_A_QUAI, aQuai)), LARGEUR_TOITS);
     const toits = image(`${d}/toits`);
     if (toits) {
-      const coule = Math.round(g.t * TOITS_MAX);
+      // Les toits ne bougent pas : la mer les recouvre par le bas.
+      const coule = borner(g.h1 - g.h, 0, 112);
       const eau = g.h + 18;
       remplir('toits', [0, 1].map((n) => {
         const x = n * LARGEUR_TOITS;
-        return case_(`${d}/toits`, x, eau - 112 + coule, { lignes: [0, 112 - coule] }) + case_(`${d}/toits`, x, eau, { lignes: [112, toits.h - 112] });
+        return case_(`${d}/toits`, x, g.h1 + 18 - 112, { lignes: [0, 112 - coule] }) + case_(`${d}/toits`, x, eau, { lignes: [112, toits.h - 112] });
       }).join(''));
       poser('toits', -decalage, 0);
     }
     const eauPieu = g.h + 44;
-    const coulePieu = Math.round(g.t * PIEU_MAX);
-    remplir('pieu', `${case_(`${d}/pieu`, 5, eauPieu - 140 + coulePieu, { lignes: [0, 140 - coulePieu] })}<rect class="ecume-px" x="2" y="${eauPieu}" width="18" height="1"/>`);
+    const coulePieu = borner(g.h1 - g.h, 0, 140);
+    remplir('pieu', `${case_(`${d}/pieu`, 5, g.h1 + 44 - 140, { lignes: [0, 140 - coulePieu] })}<rect class="ecume-px" x="2" y="${eauPieu}" width="18" height="1"/>`);
     const hier = $('hier');
     if (hier) {
       hier.style.display = V.veille === null ? 'none' : '';
-      if (V.veille !== null) poser('hier', 0, (eauPieu - Math.round((g.t - V.veille / 283) * PIEU_MAX)) * u);
+      if (V.veille !== null) {
+        // La ligne d'hier : un jour de montée sous la ligne d'aujourd'hui.
+        const ecart = Math.round((flottaison(H, V.veille) - flottaison(H, V.eau)) / u);
+        poser('hier', 0, (eauPieu + ecart) * u);
+      }
     }
     placerCap(g);
     placerIle(g);
+    // Ciel d'orage et couvert suivent l'horizon, qui monte avec les jours.
+    $('orage')?.setAttribute('height', Math.max(0, g.h0));
+    poser('px-couvert', 0, g.h0);
 
     poser('houle1', 0, g.f - 34);
     poser('objet', V.objet / u, g.f - 16);
@@ -307,7 +321,7 @@ export function creerPeintre(racine, svg, s, V) {
     svg.innerHTML = `<g id="px" transform="scale(${u})">
       <rect width="${La}" height="${Ha}" fill="${ciel.dessus}"/>
       <g id="ciel">${bande(`${d}/ciel`, La, -ciel.h)}${derive(`${d}/nuages`, bande(`${d}/nuages`, La, -nuages.h), 90)}</g>
-      ${s.lumiere === 'nuit' && image('scene/tempete/ciel') ? `<g id="couvert" class="px-nuit" opacity="0"><g transform="translate(0 ${g.h0})">${bande('scene/tempete/ciel', La, -ciel.h)}${bande('scene/tempete/nuages', La, -nuages.h)}</g></g>` : ''}
+      ${s.lumiere === 'nuit' && image('scene/tempete/ciel') ? `<g id="couvert" class="px-nuit" opacity="0"><g id="px-couvert" transform="translate(0 ${g.h0})">${bande('scene/tempete/ciel', La, -ciel.h)}${bande('scene/tempete/nuages', La, -nuages.h)}</g></g>` : ''}
       ${astre ? `<g id="soleil">${case_(`${d}/astre`, -astre.ax, -astre.ay)}</g>` : ''}
       ${jour && image('scene/effets/mouette') ? `<g id="px-mouette">${case_('scene/effets/mouette', 0, 0, { anim: 'px-aile' })}</g>` : ''}
       <rect id="orage" width="${La}" height="${Math.max(0, g.h0)}" fill="#14141f" opacity="0"/>
@@ -371,11 +385,14 @@ export function creerPeintre(racine, svg, s, V) {
     return defile + (suivant - o) * u;
   }
 
+  /** Bas (px CSS) de l'emprise du radeau (#gens : de -70 à +7 pixels d'art autour de la flottaison). */
+  const basRadeau = () => (Math.round(flottaison(H, V.eau) / u) + 7) * u;
+
   /** Vrai si la taille du pixel d'art a changé (écran différent, zoom). */
   const perime = () => unite() !== u;
 
   return {
-    pret, construire, embarquer, decor, horizon, objet, placer, abscisse, changer, perime, defileSur,
+    pret, construire, embarquer, decor, horizon, objet, placer, abscisse, changer, perime, defileSur, basRadeau,
     enGrand: () => Boolean(s.lieuId && placeQuai(s.lieuId)?.grand),
   };
 }

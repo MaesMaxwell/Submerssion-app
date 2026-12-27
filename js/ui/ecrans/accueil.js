@@ -29,6 +29,14 @@ export function avertissement(accueil, accepter, retour) {
   );
 }
 
+/** Annonce unique d'une partie arrêtée par la mise à jour. */
+export function arret(accueil, fermer) {
+  return page(
+    [titre('Mise à jour'), el('p', { class: 'recit' }, accueil.partieArretee)],
+    [bouton('Continuer', fermer, '', 'principal')],
+  );
+}
+
 /** Annonce unique de la remise à zéro ; `fermer` efface les anciennes données. */
 export function remise(accueil, fermer) {
   return page(

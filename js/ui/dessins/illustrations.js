@@ -164,7 +164,7 @@ function aBord({ lumiere = 'nuit', pluie = false, equipage = [] }) {
  */
 export function illustration(cle, gens, scene = {}) {
   const [famille, genre, id] = String(cle ?? '').split(':');
-  const cleImage = { ile: `cartes/iles/${id}`, mer: `cartes/dilemmes/${id}`, loin: `cartes/loin/${genre}` }[famille]
+  const cleImage = { quai: `cartes/quai/${genre}`, tempete: genre ? `cartes/tempete/${genre}` : 'cartes/tempete', ile: `cartes/iles/${id}`, mer: `cartes/dilemmes/${id}`, loin: `cartes/loin/${genre}` }[famille]
     ?? `cartes/${famille}`;
   const enImage = (famille === 'nuit' && aBord(scene)) || bandeau(cleImage, famille === 'victoire' ? arrives(gens) : '');
   if (enImage) return enImage;

@@ -17,12 +17,7 @@
 .carte.resultat .aide { font-size: var(--t12); }
 .carte.resultat .bord { min-height: var(--p48); }
 .carte.resultat .soigner { margin-top: var(--p2); }
-/* Boss sur petit écran : le décor s'efface devant les chiffres. */
+/* « Qui monte ? » : portraits plus petits. */
 .candidat .art { height: var(--p56); }
-.score b { font-size: var(--t20); }
-/* La légende du total reste : « possibles » à la halte, « marqués » au boss. */
-.score { gap: 0; }
-.annonce-boss { font-size: var(--t12); }
-/* Halte et épreuve : la carte est haute ; seules les jauges et le menu restent sur la mer,
-   pour que l'équipage se voie. Les forces restent dans le menu et sur la carte. */
-#app[data-ecran="halte"] :is(button#route, button#cap, #reperes), #app[data-ecran="epreuve"] :is(button#route, button#cap, #reperes) { display: none; }
+/* Tempête : la carte est haute ; seules les jauges et le menu restent sur la mer. */
+#app[data-ecran="tempete"] :is(button#route, button#cap, #reperes) { display: none; }

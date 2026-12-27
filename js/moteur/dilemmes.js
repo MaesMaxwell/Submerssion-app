@@ -4,7 +4,6 @@ import { chance, melanger } from './hasard.js';
 import { appliquerEffets } from './effets.js';
 import { changerMoral } from './moral.js';
 import { gagnerXp } from './competences.js';
-import { probaRisque } from './combos.js';
 
 export const dilemmeParId = (contenu, id) => contenu.dilemmes.find((d) => d.id === id);
 
@@ -37,10 +36,8 @@ export function resoudreDilemme(ctx, id, index) {
   ctx.etat.profil.carnet[cleCarnet(id, index)] = true;
   ctx.ligne(`Vous avez choisi : ${choix.libelle.toLowerCase()}.`);
   appliquerEffets(ctx, choix.effets);
-  // Les probabilités sont fixées au moment du choix, avec l'équipage d'alors.
-  const probas = choix.risques.map((r) => probaRisque(ctx.etat, ctx.contenu, r));
-  for (const [i, r] of choix.risques.entries()) {
-    if (!chance(ctx.rng, probas[i])) continue;
+  for (const r of choix.risques) {
+    if (!chance(ctx.rng, r.p)) continue;
     ctx.ligne(r.texte);
     appliquerEffets(ctx, r.effets);
   }

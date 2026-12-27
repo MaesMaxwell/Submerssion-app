@@ -8,7 +8,8 @@ import {
   creerPartie, appliquer, lire, ameliorerProfil, lireSavoirs, verifierSauvegarde, resumer,
 } from '../moteur/index.js';
 import { profilNeuf, assainirProfil } from '../moteur/competences.js';
-import { creerStockage, CLES, ANCIENNES_CLES } from './stockage.js';
+import { DEPART } from '../moteur/constantes.js';
+import { creerStockage, CLES, ANCIENNES_CLES, CLE_PARTIE_V2 } from './stockage.js';
 
 /** Graine d'une nouvelle partie. */
 const graineAleatoire = () => Math.floor(Math.random() * 0x7fffffff);
@@ -36,8 +37,10 @@ export function creerService(contenu, options) {
   let etat = null;
   let profil = profilNeuf();
   let avertissementAccepte = false;
+  let arretVu = false;
   let remise = false; // des données d'avant la version 2 attendent d'être annoncées
   let remiseVue = false;
+  let arretee = false; // une partie d'avant la mise à jour attend d'être annoncée
   let alerte = '';
 
   const proteger = (contexte, travail) => {
@@ -78,6 +81,7 @@ export function creerService(contenu, options) {
     const reglages = stockage.lire(CLES.reglages);
     avertissementAccepte = reglages.data?.avertissement === true;
     remiseVue = reglages.data?.remiseVue === true;
+    arretVu = reglages.data?.arretVu === true;
     // Illisible ou non, une ancienne clé présente suffit : on l'annonce une fois.
     remise = !remiseVue && ANCIENNES_CLES.some((c) => stockage.existe?.(c).data === true);
     const lu = stockage.lire(CLES.profil);
@@ -85,6 +89,7 @@ export function creerService(contenu, options) {
       if (profilValide(lu.data)) profil = assainirProfil(lu.data);
       else logErreur('services.charger', 'profil ignoré', lu.data?.version ?? null);
     }
+    proteger('services.charger.ancienne', () => { lireAncienne(reglages); return ok(); });
     const partie = stockage.lire(CLES.partie);
     if (partie.ok && partie.data === null) return;
     // Aucun accès du tout : rien ne dit qu'une partie existe.
@@ -98,33 +103,29 @@ export function creerService(contenu, options) {
     etat = saine.data.etat;
   }
 
+  /** Partie d'avant le chef et le quai (PLAN_V4 § D) : arrêtée avec un message, le profil est gardé. */
+  function lireAncienne(reglages) {
+    if (!stockage.existe?.(CLE_PARTIE_V2).data) return;
+    const ancienne = stockage.lire(CLE_PARTIE_V2);
+    // Le profil vit aussi dans la partie : on le reprend si sa propre clé manque.
+    const dedans = ancienne.data?.profil;
+    if (stockage.lire(CLES.profil).data === null && profilValide(dedans)) {
+      profil = assainirProfil(dedans);
+      ecrire(CLES.profil, profil);
+    }
+    // Une partie finie disparaît sans rien dire ; illisible, elle compte comme en cours.
+    if (reglages.data?.arretVu === true || ancienne.data?.fin) stockage.effacer?.(CLE_PARTIE_V2);
+    else arretee = true;
+  }
+
   proteger('services.charger', () => { charger(); return ok(); });
 
   /** data : Vue de la partie en cours. */
   const vue = () => proteger('services.vue', () => (etat ? lire(etat, contenu) : sansPartie('services.vue')));
 
   const enCours = () => etat !== null && !etat.fin;
+  const reglagesLus = () => ({ avertissement: avertissementAccepte, remiseVue, arretVu });
 
-  /**
-   * Joue les manches restantes d'un boss perdu, avec les gestes permis et au mieux :
-   * mêmes prix et même issue qu'à la main. data : { etat }.
-   */
-  function conclure(depart) {
-    if (depart.ecran.type !== 'epreuve' || !depart.boss?.perdu) {
-      logErreur('services.conclure', 'rien à conclure', { ecran: depart.ecran.type });
-      return echec('Rien à conclure ici.');
-    }
-    let courant = depart;
-    for (let i = 0; i < 10 && courant.ecran.type === 'epreuve'; i += 1) {
-      const v = lire(courant, contenu);
-      if (!v.ok) return v;
-      const [mieux] = v.data.ecran.epreuve.options.filter((o) => o.possible).sort((a, b) => b.mieux - a.mieux);
-      const r = appliquer(courant, { type: 'TENTER', force: mieux?.force }, contenu);
-      if (!r.ok) return r;
-      courant = r.data.etat;
-    }
-    return { ok: true, error: null, data: { etat: courant } };
-  }
   const api = {
     vue,
     /** data : ce qu'il faut pour le menu (partie en cours, réglages, textes, alerte). */
@@ -135,13 +136,15 @@ export function creerService(contenu, options) {
       } : null,
       avertissementAccepte,
       remiseAZero: remise ? contenu.textes.remiseAZero : '',
-      regles: [...contenu.textes.regles],
+      partieArretee: arretee ? contenu.textes.partieArretee : '',
+      // « {jours} » reste une variable : un bonus peut en ajouter.
+      regles: contenu.textes.regles.map((r) => ({ ...r, texte: r.texte.replace('{jours}', etat && !etat.fin ? etat.joursTotal : DEPART.jours) })),
       avertissement: [...contenu.textes.avertissement],
       alerte,
     })),
     accepterAvertissement: () => proteger('services.accepterAvertissement', () => {
       avertissementAccepte = true;
-      ecrire(CLES.reglages, { avertissement: true, remiseVue });
+      ecrire(CLES.reglages, { ...reglagesLus(), avertissement: true });
       return ok();
     }),
     /** Le message de remise à zéro est fermé : les anciennes données sont alors effacées. */
@@ -149,8 +152,16 @@ export function creerService(contenu, options) {
       remise = false;
       remiseVue = true;
       // Noté dans les réglages : le message ne revient pas, même si l'effacement échoue.
-      ecrire(CLES.reglages, { avertissement: avertissementAccepte, remiseVue: true });
+      ecrire(CLES.reglages, reglagesLus());
       for (const c of ANCIENNES_CLES) stockage.effacer?.(c);
+      return ok();
+    }),
+    /** Le message « partie arrêtée » est fermé : l'ancienne partie est effacée. */
+    acquitterArret: () => proteger('services.acquitterArret', () => {
+      arretee = false;
+      arretVu = true;
+      ecrire(CLES.reglages, reglagesLus());
+      stockage.effacer?.(CLE_PARTIE_V2);
       return ok();
     }),
     /** Démarre une partie (l'ancienne est remplacée) et renvoie sa vue. */
@@ -170,15 +181,6 @@ export function creerService(contenu, options) {
     envoyer: (action, options) => proteger('services.envoyer', () => {
       if (!etat) return sansPartie('services.envoyer');
       const avant = etat;
-      // « Conclure » n'est pas un geste du moteur : il enchaîne les manches déjà perdues.
-      if (action?.type === 'CONCLURE') {
-        const r = conclure(etat);
-        if (!r.ok) return r;
-        etat = r.data.etat;
-        etat.resultat = null; // la carte de fin dit tout
-        enregistrer();
-        return vue();
-      }
       const r = appliquer(etat, action, contenu);
       if (!r.ok) return r;
       etat = r.data.etat;

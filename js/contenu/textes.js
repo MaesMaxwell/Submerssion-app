@@ -8,30 +8,24 @@ export const textes = {
     neutre: 'Rien de visible ne change.',
     rien: 'Rien ne change.',
     deuil: 'Il y a des places vides sur le radeau.',
-    depart: 'Une place se libère.',
     recrue: 'L\'équipage s\'agrandit.',
     victoire: 'Vous arrivez au refuge.',
     defaite: 'La partie est finie.',
   },
   /** Affiché une fois quand une partie d'avant la version 2 est trouvée. */
+  /** Affiché une fois quand une partie d'avant la V4 est arrêtée par la mise à jour (PLAN_V4 § D). */
+  partieArretee: 'Le jeu a changé. Votre partie en cours est arrêtée. Votre expérience et vos bonus sont gardés.',
   remiseAZero: 'Tout a été effacé : partie, expérience et bonus. Le jeu a changé, on repart de zéro.',
   avertissement: [
     'Ce jeu parle de survie dans un monde sous l\'eau\u00a0: faim, noyades et mort de membres de l\'équipage.',
     'Certaines situations graves, dont le cannibalisme en cas de famine, peuvent arriver. Il n\'y a aucune image choquante.',
   ],
-  /** Fenêtre « Comment jouer » : une entrée par notion, `cle` = icône et ancre. Ordre : but, jauges, choix, groupes, boss. */
+  /** Fenêtre « Comment jouer » : 4 cartes (textes-v4 § 7). `cle` = icône et ancre ; `{jours}` est remplacé à l'affichage. */
   regles: [
-    { cle: 'refuge', titre: 'Le but', texte: 'Arrivez à la 5e île, le refuge. Vous avez 19 jours. Vous perdez si les jours sont finis, si tout le monde est mort, ou si vous ratez la Douane.' },
-    { cle: 'vivres', titre: 'Rations', texte: 'Chaque soir, chacun mange environ 1 ration. Exemple : 6 personnes et 22 rations, vous tenez 3 soirs. S\'il en manque, des gens meurent de faim.' },
-    { cle: 'jours', titre: 'Jours', texte: 'Chaque nuit, un jour passe. À zéro, l\'eau recouvre tout : vous avez perdu. Arriver au refuge le dernier jour, c\'est gagner.' },
-    { cle: 'equipage', titre: 'À bord', texte: 'Plus vous êtes nombreux, plus le radeau va vite. Mais vous mangez plus.' },
-    { cle: 'moral', titre: 'Moral', texte: 'De 0 à 100. Plus il est haut, plus vous avancez vite et plus vous trouvez en fouillant. Sous 30, les fouilles rapportent encore moins.' },
-    { cle: 'blesse', titre: 'Blessés et malades', texte: 'Ils ralentissent le radeau et peuvent mourir la nuit. 1 médicament soigne 1 personne et réduit le risque de maladie.' },
-    { cle: 'choix', titre: 'Vos choix', texte: 'Sur une île : « Fouiller » donne des rations et coûte 1 jour. « Prendre la mer » vous rapproche du refuge. En mer : vous pouvez aller voir ce qui flotte, ou continuer. Les chiffres d\'un choix s\'affichent après l\'avoir essayé une fois.' },
-    { cle: 'objet', titre: 'Outils', texte: 'Chaque outil fait trouver plus de choses dans les fouilles.' },
-    { cle: 'ok', titre: 'Groupes', texte: 'Chaque personne est dans un des 4 groupes. À 3 du même groupe, vous gagnez un bonus. À 4, il est meilleur. Contre la Douane, il ajoute 1 ou 2 points, une seule fois : à la manche où vous jouez l\'atout du groupe.' },
-    { cle: 'attention', titre: 'La Douane (boss)', texte: 'Il faut 10 points en 3 manches, avant la 3e étape. Sinon la partie est finie. En haut, « Vos points » : ce que vous feriez en y allant maintenant, avec les meilleurs choix.' },
-    { cle: 'journal', titre: 'Bonus', texte: 'En jouant, vous gagnez de l\'expérience. Elle sert à acheter des bonus que vous gardez pour les parties suivantes.' },
+    { cle: 'refuge', titre: 'Le but', texte: '2 îles, la grande tempête, 2 îles, puis le refuge. Vous avez {jours} jours. Chaque soir, chacun mange 1 ration. Plus de jours ou plus personne : c\'est perdu.' },
+    { cle: 'equipage', titre: 'Vos gens', texte: 'Chaque personne a un groupe. Marins : plus vite. Cuisine : manger moins. Bricoleurs : trouver plus. Rescapés : moins de dégâts. Le bonus grandit à 1, 2 et 3.' },
+    { cle: 'choix', titre: 'Au quai', texte: 'Choisissez un chef. Puis attendez ou partez. Attendre : +2 personnes, mais 1 jour et un repas en moins. 3 jours au plus.' },
+    { cle: 'attention', titre: 'La grande tempête', texte: '4 problèmes. Envoyez 1 personne sur chacun. Bon groupe : réussi. Autre : à moitié. Personne : raté. Elle ne met jamais fin à la partie.' },
   ],
   /** Noms affichés à la place de ceux d'origine (design/specs/05-cartes.md § 7) ; les id ne changent pas. */
   noms: {
@@ -72,7 +66,7 @@ export const textes = {
       'La dernière fois, c\'était une armoire.', 'Un détour. La mer adore les détours.',
       'Allez voir. Je compterai les survivants.', 'Si ça bouge, ce n\'est pas pour moi.'],
     victoire: ['Arrivés. Je dois revoir mes prévisions.'],
-    defaite: ['La mer a gagné aux points.'],
+    defaite: ['La mer a gagné.'],
   },
   /** Une phrase par jour qui passe ; assez nombreuses pour ne pas se répéter dans une partie. */
   joursQuiPassent: [
@@ -85,7 +79,7 @@ export const textes = {
     'Les girouettes apprennent à nager.', 'La météo annonce : de l\'eau.', 'On a connu des nuits plus sèches.',
     'La terre se fait rare. La mer, moins.',
   ],
-  prologue: 'La mer monte.',
+  prologue: 'La mer monte. Trouvez le refuge.',
   meteoBis: {
     tempete: ['Une grosse tempête vous tombe dessus !', 'Les vagues grossissent en quelques minutes !'],
     vents: ['Une brise régulière gonfle la voile.', 'Le courant vous porte.'],

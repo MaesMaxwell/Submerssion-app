@@ -184,6 +184,13 @@ export const iles = [
         description: 'L\'air des caves rend deux explorateurs fiévreux.', effets: { malades: [1, 2] } },
     ],
   },
+  {
+    id: 'bureau-octroi', nom: 'Le vieux bureau', estRefuge: false, decor: 'douane',
+    description: 'Un bureau qui flotte. Des tampons partout.',
+    texteArrivee: 'Le radeau se range le long du bureau. Personne ne lève les yeux.',
+    distance: 140, recolteMin: 6, recolteMax: 12, danger: 0,
+    effetMeteo: 0, texteMeteo: 'Le courant de la passe', evenements: [],
+  },
 ];
 
 export const refuges = [

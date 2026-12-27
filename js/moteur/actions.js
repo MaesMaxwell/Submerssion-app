@@ -1,45 +1,53 @@
 /** Effet de chaque action sur l'état de travail. */
 import { explorer } from './exploration.js';
-import { partir, finirTraversee, jourEnMer, choisirDestination } from './traversee.js';
+import { partir, finirTraversee, jourEnMer, choisirDestination, accoster } from './traversee.js';
 import { passerLaNuit, finDesSoins, reponseCorps, reponseSacrifices } from './nuit.js';
 import { piocherDilemme, resoudreDilemme, dilemmeParId, indisponible } from './dilemmes.js';
 import { soigner } from './maladie.js';
 import { encourager } from './evenements.js';
 import { monter } from './competences.js';
-import { embarquer, prochainRecrutement } from './recrutement.js';
-import { payer, abandonner } from './halte.js';
-import { affronter, rester, tenter, prendreButin, aLaHalte, bossDeLActe } from './boss.js';
+import { embarquer, prochainRecrutement, relancer } from './recrutement.js';
+import { recruter } from './equipage.js';
+import { choisirChef, attendre, quitterLeQuai } from './quai.js';
+import { envoyer, terminerTempete } from './tempete.js';
+import { REGLES } from './constantes.js';
 
-/** Sur une île : la halte devant le boss, ou le choix entre fouiller et partir. */
+/** Sur une île : le choix entre fouiller et partir. */
 function auMatin(ctx) {
-  if (aLaHalte(ctx.etat, ctx.contenu)) return { type: 'halte' };
   choisirDestination(ctx);
   return { type: 'planification' };
 }
 
-/** Enchaîne selon l'écran : matin, nuit ou nouvelle journée. */
+/** Enchaîne selon l'écran : tempête, matin, nuit ou nouvelle journée. */
 function continuer(ctx) {
-  const { type } = ctx.etat.ecran;
+  const { type, phase } = ctx.etat.ecran;
+  if (type === 'tempete') return phase === 'bilan' ? terminerTempete(ctx) : { type: 'tempete', phase: 'probleme' };
   if (type === 'rapport' || type === 'arrivee') return passerLaNuit(ctx);
-  // L'acte s'ouvre sur son boss : la carte l'annonce avant la première île.
-  if (type === 'prologue' && bossDeLActe(ctx.etat, ctx.contenu)) return { type: 'annonceBoss' };
+  if (type === 'prologue') return { type: 'chef' };
   if (ctx.etat.lieu === 'mer') return jourEnMer(ctx); // la traversée reprend seule
+  return auMatin(ctx);
+}
+
+/** La récompense d'après la tempête, puis l'île suivante. */
+function prendreButin(ctx, genre) {
+  if (genre === 'recrue') recruter(ctx);
+  else {
+    ctx.etat.inventaire.medicaments += REGLES.butinMedicaments;
+    ctx.ligne(`Vous récupérez ${REGLES.butinMedicaments} médicaments.`, 'bon');
+  }
+  accoster(ctx);
   return auMatin(ctx);
 }
 
 /** Actions d'écran : chacune renvoie l'écran suivant. */
 export const ACTIONS = {
   CONTINUER: continuer,
+  CHEF: (ctx, { id }) => choisirChef(ctx, id),
+  ATTENDRE: (ctx) => attendre(ctx),
+  PARTIR: (ctx) => quitterLeQuai(ctx),
   EXPLORER: (ctx) => explorer(ctx),
-  AFFRONTER: (ctx) => affronter(ctx),
-  RESTER: (ctx) => rester(ctx),
-  PAYER: (ctx) => payer(ctx),
-  ABANDONNER: (ctx, { id }) => abandonner(ctx, id),
-  TENTER: (ctx, { force }) => tenter(ctx, force),
-  BUTIN: (ctx, { genre }) => {
-    prendreButin(ctx, genre);
-    return auMatin(ctx);
-  },
+  ENVOYER: (ctx, { id }) => envoyer(ctx, id),
+  BUTIN: (ctx, { genre }) => prendreButin(ctx, genre),
   TRAVERSER: (ctx) => partir(ctx),
   APPROCHER: (ctx) => {
     const id = piocherDilemme(ctx);
@@ -57,8 +65,12 @@ export const ACTIONS = {
   },
   PASSER: (ctx) => finDesSoins(ctx),
   // Choix d'un candidat ; null : la file est vide, l'écran gardé de côté revient.
+  RELANCER: (ctx) => relancer(ctx),
   RECRUTER: (ctx, { id }) => {
-    embarquer(ctx, id);
+    const { genre } = ctx.etat.enAttente[0];
+    // Au quai, la personne laissée repart pour la journée.
+    if (genre === 'quai') ctx.etat.quai.refuses.push(...ctx.etat.ecran.candidats.filter((c) => c !== id));
+    embarquer(ctx, id, genre);
     ctx.etat.enAttente.shift();
     return prochainRecrutement(ctx);
   },

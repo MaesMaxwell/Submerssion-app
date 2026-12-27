@@ -21,7 +21,10 @@ export const PAS = {
 export const profilNeuf = () => ({
   version: 1, xpTotal: 0, xpDisponible: 0, arbreOuvert: false, competences: {}, vus: [],
   carnet: {}, // « dilemme:option » déjà choisie, dans n'importe quelle partie
-  boss: {}, // rencontres et victoires par boss : la réplique en dépend
+  boss: {}, // rencontres et victoires par boss (avant la V4) : reprises une fois comme tempêtes
+  // Personnages à débloquer (moteur/deblocages.js).
+  debloques: [], aPresenter: [], chefsGagnants: [],
+  mesures: { parties: 0, tempetesAtteintes: 0, tempetesPassees: 0, meilleureTempete: 0, fouilles: 0, victoires: 0 },
 });
 
 const estObjet = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -37,7 +40,18 @@ export function assainirProfil(profil) {
     if (!estObjet(c) || !Number.isInteger(c.niveau) || c.niveau < 0) continue;
     competences[id] = { decouverte: c.decouverte === true, niveau: c.niveau };
   }
+  const textes = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string'))] : []);
+  // Profil d'avant la V4 : une Douane rencontrée ou battue vaut une tempête atteinte ou passée.
+  const boss = Object.values(estObjet(profil?.boss) ? profil.boss : {});
+  const ancien = estObjet(profil?.mesures) ? profil.mesures : {
+    tempetesAtteintes: boss.some((b) => b?.rencontres > 0) ? 1 : 0,
+    tempetesPassees: boss.some((b) => b?.victoires > 0) ? 1 : 0,
+  };
   return {
+    debloques: textes(profil?.debloques),
+    aPresenter: textes(profil?.aPresenter),
+    chefsGagnants: textes(profil?.chefsGagnants),
+    mesures: Object.fromEntries(Object.keys(profilNeuf().mesures).map((k) => [k, nombre(ancien[k])])),
     version: 1,
     xpTotal: nombre(profil?.xpTotal),
     xpDisponible: nombre(profil?.xpDisponible),

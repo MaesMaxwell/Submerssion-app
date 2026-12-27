@@ -1,38 +1,26 @@
 /** Toutes les valeurs de réglage (ARCHI § 5 et 6). L'étape 14 ajustera ce seul fichier. */
-/**
- * Départ unique d'une partie (PLAN_V3 § 1 et 8.1) : une seule difficulté.
- * `equipage` doit valoir 6, réparti 2 / 2 / 1 / 1 entre les tablées (equipage.js).
- */
-export const DEPART = { equipage: 6, vivres: 22, jours: 19, risque: 0.12, medicaments: 1, outils: 0 };
-
-/**
- * Seuils des quatre forces contre un boss (PLAN_V3 § 2) : niveau 1 à 4.
- * Recalés au simulateur sur ce qu'un équipage vaut réellement à la halte.
- */
-export const SEUILS_FORCES = {
-  voile: [55, 63, 70, 78], // miles par jour
-  bras: [5, 7, 9, 11], // personnes valides
-  vivres: [1, 3, 5, 7], // soirs de vivres d'avance
-  coeur: [60, 70, 80, 90], // moral
-};
+/** Départ unique d'une partie (PLAN_V4) : le chef seul, attente comprise dans les jours. */
+export const DEPART = { vivres: 30, jours: 24, risque: 0.12, medicaments: 1, outils: 0 };
 
 export const REGLES = {
   iles: 5, // îles à atteindre, la dernière est un refuge
   facteurRisqueMax: 4,
   risqueCannibalisme: 0.09,
   equipageMax: 12,
+  // Vitesse en miles par jour : base × (n + ajout) / (n + moitie). Seul, on avance à peine (réglé au simulateur).
+  vitesse: { base: 27.8, ajout: -0.75, moitie: 0.15 },
+  // Bonus des groupes à 0, 1, 2 et 3 à bord (PLAN_V4). Chaque valeur est recopiée dans les textes de
+  // contenu/tablees.js. Cuisine à 3 garde 4 rations (le plus est le moral) : le repas reste payant à 5 à bord.
+  groupes: {
+    vitesse: [0, 0.05, 0.08, 0.1], repas: [0, 2, 4, 4], fouille: [0, 4, 7, 10], moralRepas: 2, accident: 0.5,
+  },
   vivresParRecrueImpossible: 2,
   vivresParRecrue: 4, // ce qu'apporte la personne choisie (PLAN_V3 § 3.3)
-  etapeBoss: 3, // le boss de l'acte remplace la 3e étape (lot 1)
-  pBlesseBoss: 1 / 3, // prix des Bras, tiré après le boss
+  quai: { joursMax: 3, arrivees: 2, poidsRare: 1 },
+  etapeTempete: 3, // la grande tempête précède la 3e île
+  tempete: { problemes: 4, maxParGroupe: 2, groupesMin: 3 },
   butinMedicaments: 2,
   deuilMax: 15,
-  // Les recours de la halte (PLAN_V3 § 6.6) : prix en vivres et accident des trois
-  // recherches de papiers, puis le départ d'une personne au guichet.
-  halte: {
-    couts: [5, 7, 9], accidents: [0.2, 0.35, 0.5],
-    pointsBase: 2, moralTous: 10, moralTablee: 20, equipageMin: 4,
-  },
   journalMax: 200,
   moralArrivee: 8,
   moralRepas: 2,
@@ -64,7 +52,6 @@ export const REGLES = {
   pMomentPositif: 0.05,
   encouragement: [5, 14],
   seuilEncouragement: 80,
-  vivresPecheur: 2,
   // Famine et cannibalisme (ARCHI § 6.7)
   vivresParCorps: 2,
   moralParCorps: -6,
@@ -73,10 +60,10 @@ export const REGLES = {
   moralSacrifice: -12,
   moralSeuilSacrifice: 30,
   // Expérience (ARCHI § 7)
-  xp: { nuit: 1, exploration: 2, dilemme: 3, ile: 6, victoire: 15, artefact: 5, boss: 10 },
+  xp: { nuit: 1, exploration: 2, dilemme: 3, ile: 6, victoire: 15, artefact: 5, tempete: 10 },
   xpOuverture: 30,
   decouvertesOuverture: 3,
 };
 
 /** Écrans sans geste libre (soin, encouragement) : la vue ne doit pas les offrir, le moteur les refuse. */
-export const ECRANS_FERMES = ['fin', 'recrutement', 'epreuve', 'butin'];
+export const ECRANS_FERMES = ['fin', 'chef', 'quai', 'recrutement', 'tempete', 'butin'];

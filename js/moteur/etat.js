@@ -1,17 +1,16 @@
 /** Construction de l'état d'une partie (ARCHI § 4.1) : un seul objet JSON. */
 import { DEPART, REGLES } from './constantes.js';
 import { suivant, melanger } from './hasard.js';
-import { creerEquipe } from './equipage.js';
+import { debloques } from './quai.js';
+import { debloquer } from './deblocages.js';
 import { assainirProfil } from './competences.js';
-
-/** Recours de la halte (PLAN_V3 § 6.6) : vierge, et propre au boss à battre. */
-export const halteNeuve = () => ({ fouilles: 0, sacrifice: '', points: 0 });
+import { tirerProblemes } from './tempete.js';
 
 /** Crée l'état initial. Les entrées sont déjà validées par la porte d'entrée. */
 export function nouvelEtat(graine, profil, contenu) {
   const reglage = DEPART;
   const etat = {
-    version: 1, graine, hasard: graine | 0,
+    version: 2, graine, hasard: graine | 0,
     jour: 1, joursTotal: reglage.jours,
     ilesAtteintes: 0, ilesTotal: REGLES.iles,
     lieu: 'ile', ileActuelle: null, destination: null, milesRestants: 0, recurrence: 1,
@@ -20,10 +19,15 @@ export function nouvelEtat(graine, profil, contenu) {
     risqueCannibalisme: REGLES.risqueCannibalisme,
     inventaire: { medicaments: reglage.medicaments, outils: reglage.outils, armes: 0, artefacts: 0 },
     equipage: [], pioche: [],
+    chef: null, // choisi à l'écran « chef » ; son bonus reste même après sa mort
+    // Le quai (quai.js) : jours attendus, repas en suspens, refusés du jour.
+    quai: { jours: 0, repasDu: false, total: 0, repas: 0, refuses: [], relance: false },
     enAttente: [], // choix dus après l'action en cours (recrutement.js)
-    boss: null, // boss en cours : manche, total, forces employées (boss.js)
-    bossFaits: [],
-    halte: halteNeuve(),
+    // La grande tempête (tempete.js). `vent` : le prochain trajet est raccourci.
+    tempete: { problemes: [], index: 0, partis: [], victime: null, resultats: [], faite: false, vent: false, annule: false, comptee: false },
+    repasOffert: false, // chef Antoine : le premier repas après une île
+    mortAnnulee: false, // chef Noé : la première mort de la partie
+    debloquesPartie: [], // annoncés à la fin
     paquets: { iles: [], refuges: [], dilemmes: [], evenements: [] },
     encouragementUtilise: false, reserveUtilisee: false, mortEvitee: false,
     nuit: null,
@@ -39,11 +43,14 @@ export function nouvelEtat(graine, profil, contenu) {
     fin: null,
   };
   const rng = () => suivant(etat);
-  Object.assign(etat, creerEquipe(rng, contenu));
   // [CORR] L'île de départ est tirée après le mélange.
   etat.paquets.iles = melanger(rng, contenu.iles.map((i) => i.id));
   etat.paquets.refuges = melanger(rng, contenu.refuges.map((i) => i.id));
   etat.paquets.dilemmes = melanger(rng, contenu.dilemmes.map((d) => d.id));
   etat.ileActuelle = etat.paquets.iles.shift();
+  // Un profil migré peut avoir déjà rempli une condition.
+  debloquer(etat.profil, contenu);
+  etat.pioche = debloques(etat.profil, contenu);
+  etat.tempete.problemes = tirerProblemes(rng, contenu, etat.pioche);
   return etat;
 }

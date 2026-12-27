@@ -7,5 +7,5 @@ export function terminer(etat, victoire, motif) {
 
 /** Équipage vide : défaite, même si le refuge vient d'être atteint. */
 export function verifierPopulation(etat) {
-  if (!etat.equipage.length) etat.fin = { victoire: false, motif: 'population' };
+  if (etat.chef && !etat.equipage.length) etat.fin = { victoire: false, motif: 'population' };
 }

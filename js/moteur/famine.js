@@ -1,17 +1,19 @@
 /** Famine, corps et sacrifices (ARCHI § 6.7). */
 import { REGLES } from './constantes.js';
-import { aTalent, consommation, choisirVictime, tuer } from './equipage.js';
+import { choisirVictime, tuer } from './equipage.js';
 import { changerMoral, moralEquipe } from './moral.js';
 import { mod, aSavoirSpecial } from './competences.js';
-import { bonusRepas } from './combos.js';
+import { rationsEnMoins } from './combos.js';
 
-/** Vivres nécessaires ce soir : la somme de ce que chacun mange. */
+/** Rations nécessaires ce soir : 1 par personne, moins la Cuisine, puis les bonus achetés ; au moins 1. */
 export function besoin(etat, contenu) {
-  const total = etat.equipage.reduce((s, m) => s + consommation(contenu, m), 0)
-    * (aTalent(etat, contenu, 'Cuisinier') ? 0.85 : 1)
-    * mod(etat, contenu, 'FoodEfficiency') * mod(etat, contenu, 'FoodWasting') * bonusRepas(etat, contenu);
+  const total = (etat.equipage.length - rationsEnMoins(etat, contenu))
+    * mod(etat, contenu, 'FoodEfficiency') * mod(etat, contenu, 'FoodWasting');
   return Math.max(1, Math.round(total));
 }
+
+/** Rations réellement prises ce soir : aucune pour le repas offert après une île. */
+export const aPayer = (etat, contenu) => (etat.repasOffert ? 0 : besoin(etat, contenu));
 
 /** Morts de faim. Le manque est calculé AVANT de consommer les vivres [CORR]. */
 export function mortsDeFaim(vivres, besoinDuSoir, pop, survivant = false) {
@@ -23,7 +25,7 @@ export function mortsDeFaim(vivres, besoinDuSoir, pop, survivant = false) {
 }
 
 const mortsAttendus = (ctx) => mortsDeFaim(ctx.etat.vivres, besoin(ctx.etat, ctx.contenu),
-  ctx.etat.equipage.length, aTalent(ctx.etat, ctx.contenu, 'Survivant'));
+  ctx.etat.equipage.length);
 
 const manque = (ctx) => besoin(ctx.etat, ctx.contenu) - ctx.etat.vivres;
 
@@ -41,8 +43,9 @@ export function maxSacrifices(ctx) {
 /** Résolution finale : on mange si c'est possible (sans bonus), sinon la faim frappe. */
 function resoudre(ctx) {
   const { etat, contenu } = ctx;
-  const n = besoin(etat, contenu);
+  const n = aPayer(etat, contenu);
   if (etat.vivres >= n) {
+    etat.repasOffert = false;
     etat.vivres -= n;
     ctx.ligne(`Le repas du soir : ${n} ration${n > 1 ? 's' : ''}.`);
     return null;

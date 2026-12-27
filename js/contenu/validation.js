@@ -4,7 +4,7 @@
  */
 import { ok, echec } from '../commun/resultat.js';
 import { logErreur } from '../commun/journal.js';
-import { DEPART, REGLES, SEUILS_FORCES } from '../moteur/constantes.js';
+import { DEPART, REGLES } from '../moteur/constantes.js';
 import { PAS } from '../moteur/competences.js';
 
 export const CLES_EFFETS = ['recrues', 'morts', 'blesses', 'malades', 'vivres', 'moral', 'risque',
@@ -148,15 +148,9 @@ export function erreursReglages(depart = DEPART, regles = REGLES) {
   const signaler = (m) => erreurs.push(`constantes.js : ${m}`);
   const numerique = (v) => (estObjet(v) || Array.isArray(v) ? Object.values(v).every(numerique) : estNombre(v));
   for (const [cle, v] of Object.entries(regles ?? {})) if (!numerique(v)) signaler(`REGLES.${cle} invalide`);
-  for (const [force, s] of Object.entries(SEUILS_FORCES)) {
-    if (s.length !== 4 || !s.every((v, i) => estNombre(v) && (!i || v > s[i - 1]))) signaler(`SEUILS_FORCES.${force} invalide`);
-  }
   if (!estObjet(depart)) return [...erreurs, 'constantes.js : DEPART absent'];
   for (const cle of ['vivres', 'medicaments', 'outils']) {
     if (!estNombre(depart[cle]) || depart[cle] < 0) signaler(`DEPART.${cle} invalide`);
-  }
-  if (depart.equipage !== 6 || depart.equipage > regles.equipageMax) {
-    signaler('DEPART.equipage invalide');
   }
   if (!Number.isInteger(depart.jours) || depart.jours < 1) signaler('DEPART.jours invalide');
   if (!estProba(depart.risque)) signaler('DEPART.risque invalide');
@@ -171,8 +165,9 @@ function verifierTablees(tablees, equipiers, erreurs) {
   for (const t of tablees) {
     const s = (m) => signaler(`« ${t?.id} » : ${m}`);
     if (!estObjet(t)) { s('invalide'); continue; }
-    textesRequis(t, ['id', 'nom', 'court', 'de', 'force'], s);
-    if (!Array.isArray(t.effets) || t.effets.length !== 2 || !t.effets.every(estTexte)) s('deux effets attendus');
+    textesRequis(t, ['id', 'nom', 'court', 'de'], s);
+    if (!Array.isArray(t.effets) || t.effets.length !== 3 || !t.effets.every(estTexte)) s('trois effets attendus');
+    if (!estTexte(t.tempete)) s('champ « tempete » manquant');
     if (!Array.isArray(t.membres) || t.membres.length < 4) s('au moins quatre membres');
     else places.push(...t.membres);
   }
@@ -184,31 +179,71 @@ function verifierTablees(tablees, equipiers, erreurs) {
   return undefined;
 }
 
-const REGLES_BOSS = ['taxe'];
-const FORCES_BOSS = ['voile', 'bras', 'vivres', 'coeur'];
+const EFFETS_TEMPETE = ['jours', 'vivres', 'moral', 'blesses', 'malades', 'medicaments', 'outils', 'vent', 'victime'];
+const VICTIME = ['meurt', 'blessee'];
+export const MESURES = ['parties', 'tempetesAtteintes', 'tempetesPassees', 'fouilles', 'meilleureTempete', 'victoires', 'chefsGagnants'];
 
-/** Un boss complet : textes, règle connue, île jouable et deux paires de forces distinctes. */
-function verifierBoss(liste, erreurs) {
-  if (!Array.isArray(liste) || !liste.length) return erreurs.push('boss.js : au moins un boss attendu');
-  for (const b of liste) {
-    const s = (m) => erreurs.push(`boss.js : « ${b?.id} » : ${m}`);
-    if (!estObjet(b)) { s('invalide'); continue; }
-    textesRequis(b, ['id', 'nom', 'court', 'traversee', 'histoire', 'nomRegle', 'texteRegle', 'victoire', 'defaite', 'defaiteSobre'], s);
-    if (!Number.isInteger(b.seuil) || b.seuil < 1) s('seuil invalide');
-    if (!REGLES_BOSS.includes(b.regle)) s('règle inconnue');
-    // Facultatif, mais l'annonce le déplie ligne à ligne : autre chose qu'une liste de phrases planterait à l'affichage.
-    if (b.exemple !== undefined && !(Array.isArray(b.exemple) && b.exemple.every(estTexte))) s('« exemple » doit être une liste de phrases');
-    const paires = Array.isArray(b.manches) ? b.manches.slice(0, 2).flatMap((m) => m?.forces ?? []) : [];
-    if (b.manches?.length !== 3 || b.manches[2]?.forces !== null || [...paires].sort().join() !== [...FORCES_BOSS].sort().join()) {
-      s('manches : deux paires de forces différentes puis la dernière');
+/** Les 8 problèmes : un groupe connu et trois effets à clés connues. */
+function verifierTempete(liste, tablees, erreurs) {
+  if (!Array.isArray(liste) || liste.length < 8) return erreurs.push('tempete.js : 8 problèmes attendus');
+  const groupes = new Set((Array.isArray(tablees) ? tablees : []).map((t) => t?.id));
+  const ids = new Set();
+  for (const p of liste) {
+    const s = (m) => erreurs.push(`tempete.js : « ${p?.id} » : ${m}`);
+    if (!estObjet(p)) { s('invalide'); continue; }
+    textesRequis(p, ['id', 'groupe', 'titre', 'description'], s);
+    if (ids.has(p.id)) s('identifiant en double');
+    ids.add(p.id);
+    if (!groupes.has(p.groupe)) s('groupe inconnu');
+    for (const niveau of ['rate', 'moitie', 'gain']) {
+      const e = p[niveau];
+      if (!estObjet(e) || !Object.keys(e).length) { s(`« ${niveau} » absent`); continue; }
+      for (const [cle, v] of Object.entries(e)) {
+        if (!EFFETS_TEMPETE.includes(cle)) s(`« ${niveau} » : effet inconnu « ${cle} »`);
+        else if (cle === 'victime' ? !VICTIME.includes(v) : !Number.isInteger(v)) s(`« ${niveau} » : valeur invalide pour « ${cle} »`);
+      }
     }
-    if (!FORCES_BOSS.every((f) => estTexte(b.verbesFin?.[f]) && estTexte(b.verbes?.[f]))) s('un verbe par force attendu');
-    if (!['premiere', 'retour', 'battu'].every((c) => estTexte(b.repliques?.[c]))) s('répliques incomplètes');
-    if (!['offre', 'confirmation', 'apres', 'rencontre', 'sobre'].every((c) => estTexte(b.halte?.[c]))) s('textes de la halte incomplets');
-    if (!estObjet(b.ile)) s('île absente');
-    else verifierIle(b.ile, s, new Set());
   }
   return undefined;
+}
+
+/** Les personnages à débloquer : connus, avec une mesure connue et un seuil. */
+function verifierDeblocages(liste, equipiers, erreurs) {
+  if (!Array.isArray(liste)) return erreurs.push('deblocages.js : liste attendue');
+  const connus = new Set((Array.isArray(equipiers) ? equipiers : []).map((e) => e?.id));
+  for (const d of liste) {
+    const s = (m) => erreurs.push(`deblocages.js : « ${d?.id} » : ${m}`);
+    if (!estObjet(d)) { s('invalide'); continue; }
+    if (!connus.has(d.id)) s('personnage inconnu');
+    if (!MESURES.includes(d.mesure)) s('mesure inconnue');
+    if (!Number.isInteger(d.valeur) || d.valeur < 1) s('valeur invalide');
+    if (!estTexte(d.texte)) s('champ « texte » manquant');
+  }
+  return undefined;
+}
+
+const CLES_CHEF = ['pecheJour', 'marinEnPlus', 'sansNoyade', 'rationsDepart', 'arriveeEnPlus', 'moralSoir',
+  'medicamentsDepart', 'joursEnPlus', 'fouille', 'premierDegat', 'soinDouble', 'pecheParMarin', 'repasGratuit',
+  'secondeFouille', 'fouilleParBricoleur', 'sansMauvaisTemps', 'premiereMort', 'relance'];
+const CLES_PLUS = ['soinNuit', 'pecheJour', 'double', 'fouille', 'deuxSorties', 'joker'];
+
+/** Bonus de chef (tous les adultes) et petits plus : personne connue, règle connue. */
+function verifierChefs(donnees, erreurs) {
+  const equipiers = Array.isArray(donnees.equipiers) ? donnees.equipiers : [];
+  const connus = new Set(equipiers.map((e) => e?.id));
+  for (const [liste, cles] of [['chefs', CLES_CHEF], ['plus', CLES_PLUS]]) {
+    if (!Array.isArray(donnees[liste])) { erreurs.push(`chefs.js : « ${liste} » doit être une liste`); continue; }
+    for (const c of donnees[liste]) {
+      const s = (m) => erreurs.push(`chefs.js : « ${c?.id} » : ${m}`);
+      if (!estObjet(c)) { s('invalide'); continue; }
+      if (!connus.has(c.id)) s('personnage inconnu');
+      if (!cles.includes(c.cle)) s('règle inconnue');
+      if (!Number.isInteger(c.valeur) || c.valeur < 1) s('valeur invalide');
+      if (!estTexte(c.texte)) s('champ « texte » manquant');
+    }
+  }
+  const chefs = new Set((Array.isArray(donnees.chefs) ? donnees.chefs : []).map((c) => c?.id));
+  for (const e of equipiers) if (e?.age !== 'enfant' && !chefs.has(e?.id)) erreurs.push(`chefs.js : « ${e?.id} » n'a pas de bonus de chef`);
 }
 
 /** Valide tout le contenu. ok(contenu) ou echec(toutes les erreurs, une par ligne). */
@@ -242,7 +277,7 @@ export function validerContenu(donnees) {
       });
     }
     const t = donnees.textes;
-    if (!estObjet(t) || !estTexte(t.prologue) || !estTexte(t.remiseAZero) || !Array.isArray(t.avertissement) || !Array.isArray(t.regles)
+    if (!estObjet(t) || !estTexte(t.prologue) || !estTexte(t.remiseAZero) || !estTexte(t.partieArretee) || !Array.isArray(t.avertissement) || !Array.isArray(t.regles)
       || !estObjet(t.meteo) || !estObjet(t.fins)) {
       erreurs.push('textes.js : textes communs incomplets');
     } else {
@@ -287,7 +322,9 @@ export function validerContenu(donnees) {
       }
     }
     verifierTablees(donnees.tablees, donnees.equipiers, erreurs);
-    verifierBoss(donnees.boss, erreurs);
+    verifierTempete(donnees.tempete, donnees.tablees, erreurs);
+    verifierDeblocages(donnees.deblocages, donnees.equipiers, erreurs);
+    verifierChefs(donnees, erreurs);
     const images = donnees.images ?? {};
     const imageLisible = (i) => estObjet(i) && estTexte(i.src) && [i.l, i.h, i.n].every((v) => Number.isInteger(v) && v > 0)
       && Number.isFinite(i.ax) && Number.isFinite(i.ay);

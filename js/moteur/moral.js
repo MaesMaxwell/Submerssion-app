@@ -1,7 +1,6 @@
 /** Moral (ARCHI § 6.2). Le moral d'équipe n'est jamais stocké : c'est la moyenne [CORR]. */
 import { REGLES } from './constantes.js';
 import { mod } from './competences.js';
-import { aTalent } from './equipage.js';
 
 const borner = (v) => Math.min(100, Math.max(0, Math.round(v)));
 
@@ -22,7 +21,7 @@ export function changerMoral(ctx, d) {
   const { etat, contenu } = ctx;
   const facteur = d > 0
     ? mod(etat, contenu, 'MoraleBoost') * mod(etat, contenu, 'MoraleDown')
-    : (aTalent(etat, contenu, 'Diplomate') ? 0.8 : 1);
+    : 1;
   for (const m of etat.equipage) {
     // Un moral déjà haut monte deux fois moins vite : il ne reste pas collé au maximum.
     const usure = d > 0 && m.moral >= REGLES.moralHaut ? REGLES.freinMoralHaut : 1;

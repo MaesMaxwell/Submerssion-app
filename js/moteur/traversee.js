@@ -1,25 +1,27 @@
 /** Navigation, météo et arrivée (ARCHI § 6.3). */
 import { REGLES } from './constantes.js';
 import { entier, reel, chance } from './hasard.js';
-import { inaptes, choisirVictime, tuer, qualite, aTalent, souvenir, recruter } from './equipage.js';
+import { inaptes, choisirVictime, tuer, qualite, souvenir } from './equipage.js';
 import { mod, recompenserIle } from './competences.js';
 import { moralEquipe, changerMoral } from './moral.js';
 import { terminer } from './fin.js';
-import { bonusVitesse, sansNoyade } from './combos.js';
+import { bonusVitesse, comptes } from './combos.js';
+import { bonusChef, plusABord } from './bonus.js';
+import { auBord, ouvrir as ouvrirTempete } from './tempete.js';
 
 /** Île ou refuge par identifiant. */
-export const ileParId = (contenu, id) => [...contenu.iles, ...contenu.refuges, ...contenu.boss.map((b) => b.ile)]
-  .find((i) => i.id === id);
+export const ileParId = (contenu, id) => [...contenu.iles, ...contenu.refuges].find((i) => i.id === id);
 
 /** Miles par jour ; alea = 1 donne la moyenne. */
 export function vitesse(etat, contenu, alea = 1) {
   const pop = etat.equipage.length;
   if (!pop) return 0;
-  return (67.5 * pop) / (2.75 + pop) * alea
+  const { base, ajout, moitie } = REGLES.vitesse;
+  return (base * (pop + ajout)) / (pop + moitie) * alea
     * (1 + (moralEquipe(etat) - 50) / 200)
     * (1 - (0.3 * inaptes(etat)) / pop)
     * (0.7 + 0.3 * qualite(etat, contenu)) // [DÉC-7]
-    * (aTalent(etat, contenu, 'Navigateur') ? 1.1 : 1) * mod(etat, contenu, 'NavigationSpeed')
+    * mod(etat, contenu, 'NavigationSpeed')
     * bonusVitesse(etat, contenu);
 }
 
@@ -42,6 +44,11 @@ export function choisirDestination(ctx) {
     etat.destination = etat.paquets.iles.shift();
   }
   etat.milesRestants = ileParId(contenu, etat.destination).distance;
+  // Voile bien tenue dans la tempête : environ un jour de route en moins, une fois.
+  if (etat.tempete.vent && etat.tempete.faite) {
+    etat.milesRestants = Math.max(1, etat.milesRestants - Math.round(vitesse(etat, contenu)));
+    etat.tempete.vent = false;
+  }
 }
 
 /** Une étape de 4 heures. Renvoie true si l'île est atteinte. */
@@ -55,7 +62,8 @@ function etape(ctx) {
   return etat.milesRestants === 0;
 }
 
-function arriver(ctx) {
+/** Le radeau touche la destination : moral, récit, expérience. Renvoie l'île. */
+export function accoster(ctx) {
   const { etat, contenu } = ctx;
   const ile = ileParId(contenu, etat.destination);
   etat.ilesAtteintes += 1;
@@ -65,6 +73,7 @@ function arriver(ctx) {
   etat.milesRestants = 0;
   etat.recurrence = 1;
   etat.mortEvitee = false; // une nouvelle chance à chaque île (Rescapés)
+  etat.repasOffert = bonusChef(etat, contenu, 'repasGratuit') > 0;
   changerMoral(ctx, REGLES.moralArrivee);
   ctx.ligne(`Terre ! Vous atteignez ${ile.nom}.`, 'bon');
   // Réplique d'arrivée [ORIG] : en rotation, sans tirage, donc jamais deux fois la même.
@@ -80,11 +89,11 @@ function arriver(ctx) {
     ctx.ligne(ile.texteArrivee, 'bon');
   }
   recompenserIle(ctx);
-  // Dernière île avant le boss : au moins un recrutement doit avoir eu lieu.
-  if (etat.ilesAtteintes === REGLES.etapeBoss - 1 && !etat.compteurs.recrues && !etat.enAttente.length) {
-    ctx.ligne('Quelqu\'un attend sur l\'île et demande à monter.', 'bon');
-    recruter(ctx);
-  }
+  return ile;
+}
+
+function arriver(ctx) {
+  const ile = accoster(ctx);
   return { type: 'arrivee', ileId: ile.id };
 }
 
@@ -93,15 +102,13 @@ function noyades(ctx) {
   const { etat, contenu } = ctx;
   const n = entier(ctx.rng, 1, 2);
   if (etat.equipage.length <= n) return;
-  if (sansNoyade(etat, contenu)) {
-    ctx.ligne('Les Marins retiennent tout le monde à bord.', 'bon');
+  if (bonusChef(etat, contenu, 'sansNoyade')) {
+    ctx.ligne('Votre chef retient tout le monde à bord.', 'bon');
     return;
   }
-  const marin = aTalent(etat, contenu, 'Marin') ? 1 : 0;
-  if (marin) ctx.ligne('Votre marin sauve quelqu\'un de la noyade.', 'bon');
   // Les savoirs de prudence laissent une chance d'échapper à la vague.
   const evite = 1 - mod(etat, contenu, 'AccidentReduction') * mod(etat, contenu, 'AccidentIncrease');
-  for (let i = 0; i < n - marin; i += 1) {
+  for (let i = 0; i < n; i += 1) {
     if (chance(ctx.rng, evite)) continue;
     tuer(ctx, choisirVictime(ctx, 'noyade'), 'noyade');
   }
@@ -118,22 +125,23 @@ function meteo(ctx) {
   const { etat, contenu, rng } = ctx;
   if (!chance(rng, REGLES.pMeteo)) return;
   const m = METEOS[entier(rng, 0, METEOS.length - 1)];
-  const ingenieur = aTalent(etat, contenu, 'Ingenieur');
-  let ecart = entier(rng, m.miles[0], m.miles[1]);
-  if (ingenieur && m.sens > 0) ecart = Math.round(ecart / 2);
+  const ecart = entier(rng, m.miles[0], m.miles[1]);
   // Plusieurs formulations par météo, en rotation.
   const textes = [contenu.textes.meteo[m.cle], ...(contenu.textes.meteoBis?.[m.cle] ?? [])];
   const texte = textes[etat.compteurs.meteos % textes.length];
   etat.compteurs.meteos += 1;
   // La tempête est marquée pour l'affichage seul (`scene.meteo`) : aucune règle ne la lit.
-  ctx.ligne(`${texte} ${m.sens > 0 ? `Vous perdez ${ecart} miles.` : `Vous gagnez ${ecart} miles.`}`, m.ton,
+  // Chef Amiral : le mauvais temps frappe toujours, mais ne ralentit plus.
+  const abrite = m.sens > 0 && bonusChef(etat, contenu, 'sansMauvaisTemps') > 0;
+  ctx.ligne(abrite ? `${texte} Votre chef garde l'allure.`
+    : `${texte} ${m.sens > 0 ? `Vous perdez ${ecart} miles.` : `Vous gagnez ${ecart} miles.`}`, m.ton,
     m.cle === 'tempete' ? { meteo: 'tempete' } : undefined);
   m.avant?.(ctx);
-  etat.milesRestants = Math.max(0, etat.milesRestants + m.sens * ecart);
+  if (!abrite) etat.milesRestants = Math.max(0, etat.milesRestants + m.sens * ecart);
   changerMoral(ctx, m.moral);
   const ile = ileParId(contenu, etat.destination);
   const courant = Math.round(10 * ile.effetMeteo);
-  if (courant) {
+  if (courant && !(courant < 0 && bonusChef(etat, contenu, 'sansMauvaisTemps'))) {
     etat.milesRestants = Math.max(0, etat.milesRestants - courant);
     ctx.ligne(`${ile.texteMeteo} : ${courant > 0 ? `${courant} miles de gagnés` : `${-courant} miles de perdus`}.`);
   }
@@ -151,9 +159,12 @@ export function finirTraversee(ctx) {
 
 /** Première étape d'une journée en mer. */
 export function jourEnMer(ctx) {
-  if (aTalent(ctx.etat, ctx.contenu, 'Pecheur')) {
-    ctx.etat.vivres += REGLES.vivresPecheur;
-    ctx.ligne(`La pêche rapporte ${REGLES.vivresPecheur} rations.`, 'bon');
+  const { etat, contenu } = ctx;
+  const peche = bonusChef(etat, contenu, 'pecheJour') + plusABord(etat, contenu, 'pecheJour')
+    + bonusChef(etat, contenu, 'pecheParMarin') * comptes(etat, contenu).mer;
+  if (peche) {
+    etat.vivres += peche;
+    ctx.ligne(`La pêche rapporte ${peche} ration${peche > 1 ? 's' : ''}.`, 'bon');
   }
   if (etape(ctx)) return arriver(ctx);
   if (chance(ctx.rng, REGLES.pApparition)) {
@@ -163,9 +174,10 @@ export function jourEnMer(ctx) {
   return finirTraversee(ctx);
 }
 
-/** Quitte l'île vers la destination. */
+/** Quitte l'île vers la destination ; sur la dernière île avant elle, c'est la tempête. */
 export function partir(ctx) {
   choisirDestination(ctx);
+  if (auBord(ctx.etat)) return ouvrirTempete(ctx);
   ctx.etat.lieu = 'mer';
   ctx.ligne(`Vous prenez la mer vers ${ileParId(ctx.contenu, ctx.etat.destination).nom}.`);
   return jourEnMer(ctx);

@@ -13,12 +13,21 @@ const TRAITS = ['optimisme', 'courage', 'loyaute', 'sociabilite', 'resilience'];
 const ligne = (l) => objet(l) && texte(l.texte);
 const lignes = (l) => Array.isArray(l) && l.every(ligne);
 
+const PHASES = ['ouverture', 'probleme', 'bilan'];
+
+/** La grande tempête relue : problèmes connus, personnes connues, résultats lisibles. */
+const tempeteValable = (t, ids, problemes) => objet(t) && Array.isArray(t.problemes) && t.problemes.length > 0
+  && t.problemes.every((p) => problemes.has(p)) && Number.isInteger(t.index) && t.index >= 0
+  && Array.isArray(t.partis) && t.partis.every((x) => ids.has(x)) && (t.victime === null || ids.has(t.victime))
+  && typeof t.faite === 'boolean' && typeof t.vent === 'boolean' && typeof t.annule === 'boolean' && typeof t.comptee === 'boolean' && Array.isArray(t.resultats)
+  && t.resultats.every((r) => objet(r) && problemes.has(r.probleme) && texte(r.niveau) && texte(r.texte));
+
 /** Renvoie le nom du premier champ fautif, ou '' si la partie est complète. */
 export function champFautif(etat, contenu, typesEcran) {
-  if (!objet(etat) || etat.version !== 1) return 'version';
+  if (!objet(etat) || etat.version !== 2) return 'version';
 
-  const idsIles = new Set([...contenu.iles, ...contenu.refuges, ...contenu.boss.map((b) => b.ile)].map((i) => i.id));
-  const idsBoss = new Set(contenu.boss.map((b) => b.id));
+  const idsIles = new Set([...contenu.iles, ...contenu.refuges].map((i) => i.id));
+  const idsProblemes = new Set(contenu.tempete.map((p) => p.id));
   const ids = new Set(contenu.equipiers.map((e) => e.id));
   const idsDilemmes = new Set(contenu.dilemmes.map((d) => d.id));
   const listeDe = (v, connus) => Array.isArray(v) && v.every((x) => connus.has(x));
@@ -37,16 +46,18 @@ export function champFautif(etat, contenu, typesEcran) {
   const controles = {
     lieu: etat.lieu === 'ile' || etat.lieu === 'mer',
     ileActuelle: idsIles.has(etat.ileActuelle),
-    destination: etat.destination === null ? etat.lieu !== 'mer' || Boolean(etat.fin) || objet(etat.boss)
+    destination: etat.destination === null ? etat.lieu !== 'mer' || Boolean(etat.fin)
       : idsIles.has(etat.destination),
     inventaire: nombres(etat.inventaire, Object.keys(modele.inventaire)),
     equipage: Array.isArray(etat.equipage) && etat.equipage.every(membre),
-    boss: etat.boss === null || (objet(etat.boss) && idsBoss.has(etat.boss.id) && Array.isArray(etat.boss.utilisees)
-      && nombres(etat.boss, ['manche', 'total', 'penalite', 'taxe', 'perduA'])),
-    bossFaits: listeDe(etat.bossFaits, idsBoss),
-    halte: objet(etat.halte) && texte(etat.halte.sacrifice) && ['fouilles', 'points']
-      .every((c) => Number.isInteger(etat.halte[c]) && etat.halte[c] >= 0),
-    enAttente: Array.isArray(etat.enAttente) && etat.enAttente.every((x) => objet(x) && x.genre === 'recrue'),
+    tempete: tempeteValable(etat.tempete, ids, idsProblemes),
+    enAttente: Array.isArray(etat.enAttente) && etat.enAttente.every((x) => objet(x) && ['recrue', 'quai'].includes(x.genre)),
+    chef: etat.chef === null || ids.has(etat.chef),
+    repasOffert: typeof etat.repasOffert === 'boolean',
+    mortAnnulee: typeof etat.mortAnnulee === 'boolean',
+    debloquesPartie: listeDe(etat.debloquesPartie, ids),
+    quai: objet(etat.quai) && nombres(etat.quai, ['jours', 'total', 'repas']) && typeof etat.quai.repasDu === 'boolean'
+      && typeof etat.quai.relance === 'boolean' && listeDe(etat.quai.refuses, ids),
     pioche: listeDe(etat.pioche, ids),
     paquets: objet(p) && listeDe(p.iles, idsIles) && listeDe(p.refuges, idsIles) && p.refuges.length > 0
       && listeDe(p.dilemmes, idsDilemmes) && Array.isArray(p.evenements),
@@ -63,7 +74,8 @@ export function champFautif(etat, contenu, typesEcran) {
       && (e.type !== 'recrutement' || (Array.isArray(e.candidats) && e.candidats.length === 2
         && listeDe(e.candidats, ids) && etat.enAttente?.length > 0
         && objet(e.suite) && typesEcran.includes(e.suite.type) && e.suite.type !== 'recrutement'))
-      && (e.type !== 'epreuve' || (objet(etat.boss) && Array.isArray(e.forces) && e.forces.length > 0))
+      && (e.type !== 'tempete' || (PHASES.includes(e.phase)
+        && (e.phase !== 'probleme' || etat.tempete?.index < etat.tempete?.problemes?.length)))
       && (e.type !== 'fin' || objet(etat.fin)),
     compteurs: nombres(etat.compteurs, Object.keys(modele.compteurs)),
     causes: objet(etat.causes),
