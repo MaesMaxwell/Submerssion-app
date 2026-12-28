@@ -3,8 +3,9 @@
 .carte h1 { font-size: var(--t18); }
 .recit { font-size: var(--t14); }
 .interieur { padding: var(--p6) var(--p6) var(--p4); }
-#zone { left: var(--p18); right: var(--p18); top: 52%; }
-#annonce { top: calc(52% + var(--p16)); }
+#app { --haut-zone: 52%; }
+#zone { left: var(--p18); right: var(--p18); }
+#annonce { left: var(--p36); right: var(--p36); }
 .carte.fete .interieur > .art { min-height: var(--p88); }
 .carte.fete h1 { font-size: var(--t24); }
 .page h1 { font-size: var(--t24); }

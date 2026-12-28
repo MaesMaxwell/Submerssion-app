@@ -62,8 +62,8 @@ const MATIN = ['bilanNuit', 'prologue', 'planification', 'butin'];
 
 /**
  * La lumière d'une vue : `matin`, `apresMidi`, `tempete` ou `nuit` (§ 3.2, la première
- * règle qui s'applique). `precedente` : celle d'avant, gardée par un résultat en attente
- * et par un recrutement (null après un rechargement).
+ * règle qui s'applique). `precedente` : celle d'avant, gardée par un résultat (en attente
+ * ou porté par la carte du soir) et par un recrutement (null après un rechargement).
  */
 export function lumiere(vue, precedente = null) {
   try {
@@ -73,6 +73,11 @@ export function lumiere(vue, precedente = null) {
     const { type } = vue.ecran;
     // La carte de résultat raconte encore le moment précédent.
     if (vue.resultat?.attente) return precedente ?? (vue.lieu === 'mer' ? 'apresMidi' : 'matin');
+    // « Le soir » qui porte encore le résultat d'un évènement : la nuit attend que cette carte soit jouée.
+    if (type === 'rapport' && vue.resultat && !vue.resultat.note) {
+      if (precedente && precedente !== 'nuit') return precedente;
+      return 'apresMidi';
+    }
     if (NUIT.includes(type)) return 'nuit';
     if (type === 'arrivee') return 'apresMidi';
     if (MATIN.includes(type)) return 'matin';

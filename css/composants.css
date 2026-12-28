@@ -36,12 +36,12 @@ button#cap:empty { display: none; }
 #voile:is(.oui, .non)[data-cote="g"] { background: linear-gradient(270deg, transparent 0, var(--teinte) 85%); }
 
 /* Carte : marges latérales larges pour éviter le geste retour du téléphone. */
-#zone { position: absolute; z-index: 3; left: var(--p24); right: var(--p24); top: 55%; bottom: calc(var(--p12) + env(safe-area-inset-bottom)); pointer-events: none; }
+#zone { position: absolute; z-index: 3; left: var(--p24); right: var(--p24); top: var(--haut-zone); bottom: calc(var(--p12) + env(safe-area-inset-bottom)); pointer-events: none; }
 .carte { position: absolute; inset: 0; pointer-events: auto; padding: var(--p6); border-radius: var(--p18); background: var(--carte); box-shadow: 0 var(--p14) var(--p34) var(--ombre); overflow: hidden; touch-action: none; cursor: grab; transform-origin: 50% 120%; animation: donne 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.15) backwards; transition: transform 0.25s, opacity 0.3s; }
 .carte::before { content: ""; position: absolute; inset: var(--p6); border: var(--p2) solid var(--encre); border-radius: var(--p12) var(--p12) var(--p10) var(--p14); pointer-events: none; }
 .carte::after { content: ""; position: absolute; left: var(--p10); right: var(--p10); bottom: var(--p8); height: var(--p22); pointer-events: none; border-radius: 0 0 var(--p10) var(--p10); background: radial-gradient(var(--p14) var(--p8) at var(--p12) 0, transparent 96%, var(--trempe) 100%) 0 0 / var(--p34) 100% repeat-x; }
 /* Pendant une séquence, le cadre se réduit à la plaque d'annonce, sans contour de focus. */
-.carte.attente { bottom: auto; height: var(--p96); }
+.carte.attente { bottom: auto; height: var(--haut-attente); }
 .carte.attente:focus-visible { outline: none; }
 /* Le cadre est permanent : seul son contenu part et arrive. */
 .carte.posee { animation: none; }
@@ -146,8 +146,8 @@ button#cap:empty { display: none; }
 .duo > * { flex: 1; }
 .liste { display: flex; flex-direction: column; gap: var(--p8); }
 
-/* Annonce : une plaque courte, dans le cadre vidé ; jamais sur le radeau. */
-#annonce { position: absolute; z-index: 6; left: var(--p44); right: var(--p44); top: calc(55% + var(--p16)); padding: var(--p8) var(--p12); border-radius: var(--p12); background: var(--fond-jauge); text-align: center; line-height: 1.25; color: var(--clair); pointer-events: none; opacity: 0; transition: opacity 0.25s; }
+/* Annonce : une plaque courte, centrée dans le cadre vidé, jamais plus haute que lui ; jamais sur le radeau. */
+#annonce { position: absolute; z-index: 6; left: var(--p44); right: var(--p44); top: calc(var(--haut-zone) + var(--haut-attente) / 2); translate: 0 -50%; padding: var(--p8) var(--p12); border-radius: var(--p12); background: var(--fond-jauge); text-align: center; line-height: 1.25; color: var(--clair); pointer-events: none; opacity: 0; transition: opacity 0.25s; }
 #annonce.vu { opacity: 1; }
 #annonce b { display: block; font: 400 var(--t20) / 1.25 var(--titre); }
 #annonce span { display: block; font-size: var(--t14); font-weight: 700; }

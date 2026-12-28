@@ -63,7 +63,8 @@ export function sceneSonore(vue, { lumiere = null, avant = null, eauHaute = fals
     // Fouiller les décombres sur une île garde la musique de l'île.
     else if (jeu && !(ile && jeu === 'decombres')) musique = `mus_jeu_${jeu}`;
     else if (enEpreuve) musique = `mus_epreuve_${enEpreuve}`;
-    else musique = lumiere === 'nuit' ? 'mus_soir' : lieu;
+    // La nuit à terre garde la musique de l'île, sans coupure jusqu'au départ ; `mus_soir` est pour la mer.
+    else musique = lumiere === 'nuit' && !ile ? 'mus_soir' : lieu;
     const orage = lumiere === 'tempete' && !(attente && type === 'epreuve');
     const fond = {
       musique, secours: secoursDe(musique, ileId), eau: vue.niveauEau, amb_vagues: ile ? 0.5 : 1, amb_vent: ile ? 0.15 : 0.3,

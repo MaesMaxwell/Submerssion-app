@@ -49,6 +49,7 @@ export function demarrerApp(racine, service) {
   let passe = ''; // ligne « Juste avant » de la carte en cours (perdue au rechargement)
   let objet = null; // objet de rencontre posé sur la mer (mémoire seulement)
   let eclairage = null; // lumière de la scène, gardée d'une vue à l'autre (§ 3.2)
+  let jourDu = null; // jour perdu dans un évènement : l'écran reste à ce jour jusqu'à la fin de son résultat
   let local = pileNeuve();
   let occupe = false; // une séquence est en cours
   let miniJeux = 'jouer'; // réglage lu à l'accueil
@@ -77,7 +78,7 @@ export function demarrerApp(racine, service) {
   let musique = null; // gardée pendant les cartes de résultat
   /** Fait entendre la scène de `vue` (null : hors partie). */
   function sonoriser(vue) {
-    const eauHaute = vue ? hauteurEau(vue.bandeau.jour, vue.bandeau.joursTotal) / hauteurEau(2, 2) > 0.4 : false;
+    const eauHaute = vue ? hauteurEau(jourDu ?? vue.bandeau.jour, vue.bandeau.joursTotal) / hauteurEau(2, 2) > 0.4 : false;
     const e = vue?.ecran;
     const parle = e?.type === 'negociation' && e.negociation.phase !== 'entree';
     const jeu = e?.type === 'miniJeu' ? e.miniJeu.id : parle ? 'marchandage' : null;
@@ -201,7 +202,7 @@ export function demarrerApp(racine, service) {
 
   function aller(cible) {
     page = cible;
-    if (cible !== 'jeu') montree = null;
+    if (cible !== 'jeu') montree = null; // `jourDu` est gardé : le menu ne finit pas l'évènement
     rendre();
   }
 
@@ -386,7 +387,10 @@ export function demarrerApp(racine, service) {
   // --- Affichage d'une partie ---
 
   const poserHud = (vue, prevu = {}, avant = null) => {
-    hud.replaceChildren(...jauges(vue.bandeau, ouvrirJauge, prevu, avant));
+    // Un jour encore retenu ne se lit pas non plus dans « jours restants ».
+    const bandeau = jourDu === null ? vue.bandeau
+      : { ...vue.bandeau, joursRestants: vue.bandeau.joursTotal - jourDu + 1 };
+    hud.replaceChildren(...jauges(bandeau, ouvrirJauge, prevu, avant));
     chemin.replaceChildren(...route(vue.bandeau));
     rangee.replaceChildren(...reperes(vue, ouvrirGroupe));
   };
@@ -405,7 +409,7 @@ export function demarrerApp(racine, service) {
   const etatScene = (vue) => ({
     decor: vue.scene.decor, cap: vue.scene.destination?.decor ?? null, passagers: vue.scene.passagers,
     approche: vue.bandeau.progresEtape,
-    eau: hauteurEau(vue.bandeau.jour, vue.bandeau.joursTotal), lumiere: eclairage, objet,
+    eau: hauteurEau(jourDu ?? vue.bandeau.jour, vue.bandeau.joursTotal), lumiere: eclairage, objet,
     fete: Boolean(vue.ecran.fin?.victoire),
     arrivee: hauteurEau(vue.scene.jourArrivee ?? vue.bandeau.jour, vue.bandeau.joursTotal),
     lieuId: vue.scene.ileId ?? null, capId: vue.scene.destination?.id ?? null,
@@ -419,7 +423,7 @@ export function demarrerApp(racine, service) {
     const desc = carte(vue, {
       envoyer, jeter, local, nav, avant: passe, changer, jouer: miniJeux !== 'passer',
     });
-    const pluie = eclairage === 'tempete' || hauteurEau(vue.bandeau.jour, vue.bandeau.joursTotal) / hauteurEau(2, 2) > 0.4;
+    const pluie = eclairage === 'tempete' || hauteurEau(jourDu ?? vue.bandeau.jour, vue.bandeau.joursTotal) / hauteurEau(2, 2) > 0.4;
     poserCarte(zone, desc, {
       voile, viser: (prevu) => poserHud(montree, prevu),
       scene: { lumiere: eclairage, pluie, equipage: vue.scene.passagers },
@@ -448,17 +452,50 @@ export function demarrerApp(racine, service) {
     poserLaCarte(vue);
   }
 
+  /** Écrans d'un évènement : l'épreuve, la rencontre à qui l'on parle, les jeux et leur récompense. */
+  const EVENEMENT = ['epreuve', 'negociation', 'miniJeu', 'aLEau', 'butin', 'recrutement'];
+  /** Vrai si la vue porte le résultat d'un choix, encore à lire. */
+  const resultatALire = (v) => Boolean(v.resultat && !v.resultat.note);
+
+  /**
+   * Règle unique pour un jour perdu pendant un évènement (épreuve, négociation, et tout ce qui les
+   * suit) : la mer, la nuit, « Jour N » et « jours restants » attendent la fin de l'évènement et de
+   * son résultat. La nuit et le quai font passer le jour normalement. Renvoie les segments à jouer.
+   */
+  function reporterJour(avant, vue, segments) {
+    const jour = segments.find((x) => x.type === 'jour');
+    let reste = segments;
+    // Au quai, la dernière arrivée fait passer le jour : ce n'est pas un jour perdu dans un évènement.
+    if (jour && EVENEMENT.includes(avant.ecran.type) && !(avant.ecran.type === 'recrutement' && vue.ecran.type === 'quai')) {
+      jourDu ??= jour.de;
+      reste = segments.filter((x) => x !== jour);
+    }
+    if (jourDu === null) return reste;
+    // Fini : le joueur quitte la carte de résultat, ou arrive sur un écran hors évènement sans résultat.
+    const fini = resultatALire(avant) || (!EVENEMENT.includes(vue.ecran.type) && !resultatALire(vue));
+    if (!fini) return reste;
+    const du = { type: 'jour', de: jourDu, a: Math.min(vue.bandeau.jour, vue.bandeau.joursTotal) };
+    jourDu = null;
+    return [...reste.filter((x) => x.type !== 'jour'), du];
+  }
+
   /** Joue ce qui sépare deux vues : voyage, jour, morts, recrues ; la carte vient ensuite. */
   async function transition(avant, vue) {
     figer(true);
     attendreCarte(zone);
     voile.style.opacity = '0';
     poserAttributs(vue);
-    poserHud(vue, {}, avant.bandeau);
     const passagers = vue.scene.passagers;
     const morts = avant.scene.passagers.filter((id) => !passagers.includes(id));
     const neufs = passagers.filter((id) => !avant.scene.passagers.includes(id));
-    const segments = trajet(avant, vue);
+    let segments = reporterJour(avant, vue, trajet(avant, vue));
+    // La dernière arrivée du quai fait passer le jour : on l'accueille d'abord, le jour avance ensuite.
+    const apresRecrues = neufs.length && ['recrutement', 'quai'].includes(avant.ecran.type)
+      ? segments.filter((x) => x.type === 'jour') : [];
+    segments = segments.filter((x) => !apresRecrues.includes(x));
+    // Tant que le jour n'avance pas à l'écran, les jauges restent celles d'avant.
+    if (apresRecrues.length) poserHud(avant);
+    else poserHud(vue, {}, avant.bandeau);
     const accoste = segments.some((x) => x.type === 'accoster');
     eclairage = lumiere(vue, eclairage);
     // Sur un deuil ou une carte grave, l'objet disparaît d'un coup, sans mouvement.
@@ -468,14 +505,16 @@ export function demarrerApp(racine, service) {
     const scene = etatScene(vue);
     sonoriser(vue);
 
+    const phrases = vue.phrases ?? [];
+    const jouerMer = (liste) => dessiner((m) => m.jouer(liste, {
+      annonce, apres: scene,
+      trajetDit: { titre: accoste ? 'Terre !' : 'En mer', phrase: accoste ? vue.scene.ileNom : `Direction : ${vue.scene.destination?.nom ?? 'le refuge'}` },
+      // Une phrase par jour, sans répétition dans une partie.
+      jourDit: { total: vue.bandeau.joursTotal, phrase: phrases[Math.max(0, vue.bandeau.jour - 2) % Math.max(1, phrases.length)] ?? '' },
+    }));
+
     await sequence(async () => {
-      const phrases = vue.phrases ?? [];
-      await dessiner((m) => m.jouer(segments, {
-        annonce, apres: scene,
-        trajetDit: { titre: accoste ? 'Terre !' : 'En mer', phrase: accoste ? vue.scene.ileNom : `Direction : ${vue.scene.destination?.nom ?? 'le refuge'}` },
-        // Une phrase par jour, sans répétition dans une partie.
-        jourDit: { total: vue.bandeau.joursTotal, phrase: phrases[Math.max(0, vue.bandeau.jour - 2) % Math.max(1, phrases.length)] ?? '' },
-      }));
+      await jouerMer(segments);
       if (morts.length) await dessiner((m) => m.effacer(morts));
       // Temps écoulé : le radeau quitte l'écran par le haut avant l'écran de fin.
       if (vue.bandeau.jour > vue.bandeau.joursTotal && !vue.ecran.fin?.victoire) {
@@ -498,6 +537,10 @@ export function demarrerApp(racine, service) {
       await recruter(tirage, vue.equipe.filter((m) => neufs.includes(m.id)));
       racine.classList.remove('tirage-en-cours');
       await sequence(async () => { await dessiner((m) => m.accueillir(passagers, neufs)); });
+    }
+    if (apresRecrues.length) {
+      poserHud(vue, {}, avant.bandeau);
+      await sequence(async () => { await jouerMer(apresRecrues); });
     }
     annonce.classList.remove('vu');
     dessiner((m) => m.montrer(scene));
@@ -546,7 +589,7 @@ export function demarrerApp(racine, service) {
 
   function commencer() {
     const vue = lire(service.commencer());
-    if (vue) { local = pileNeuve(); aller('jeu'); } else rendre();
+    if (vue) { local = pileNeuve(); jourDu = null; aller('jeu'); } else rendre();
   }
 
   /** Scène de fond des écrans hors partie. */
