@@ -15,7 +15,7 @@ export const evenementsEquipe = [
   ev('dauphins', 'Des dauphins', 'bon', 'Ils accompagnent le radeau jusqu\'à la nuit.', { moral: 6 }, { lieu: 'mer' }, 1),
   ev('racines', 'Des racines à manger', 'bon', 'En montant le camp, on déterre de quoi manger.', { vivres: [2, 4] }, { lieu: 'ile' }),
   ev('moustiques', 'Un nuage d\'insectes', 'mauvais', 'La nuit est pleine de moustiques.', { risque: 0.04, moral: -3 }, { lieu: 'ile' }),
-  ev('bricolage', 'Un bricolage ingénieux', 'bon', 'Avec vos outils, le radeau est consolidé.', { moral: 3, vivres: 1 }, { objet: 'outils' }, 1),
+  ev('bricolage', 'Un bricolage ingénieux', 'bon', 'Avec vos outils, on fabrique un piège. Un crabe !', { moral: 3, vivres: 1 }, { objet: 'outils' }, 1),
   ev('arme-nettoyee', 'Les armes au grand jour', 'mauvais', 'On nettoie un fusil. Le silence se fait à bord.', { moral: -4 }, { objet: 'armes' }, 1),
   ev('herboriste', 'Une tisane amère', 'bon', 'Une recette de famille soulage les fiévreux.', { risque: -0.04, moral: 2 }, {}, 1),
   ev('desespoir', 'Le doute s\'installe', 'mauvais', 'Certains se demandent si le refuge existe.', { moral: -5 }, { moralMax: 40 }),

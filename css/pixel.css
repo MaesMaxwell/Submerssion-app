@@ -9,6 +9,7 @@
 .px-aile { animation: px-bande 0.48s steps(3) infinite; }
 .px-boucle3 { animation: px-bande 0.96s steps(3) infinite; }
 .px-boucle4 { animation: px-bande 0.72s steps(4) infinite; }
+.px-calque { animation: px-bande 0.96s steps(4) infinite; } /* ajouts du radeau : 240 ms par image */
 .px-boucle-pluie { animation: px-bande 0.28s steps(4) infinite; }
 .vogue .px-voile, .houleux .px-voile { animation: px-bande 0.96s steps(4) infinite; }
 .vogue .px-sillage, .houleux .px-sillage { animation: px-bande 0.8s steps(4) infinite; }
@@ -62,7 +63,7 @@
 .px-ui .carte.fete { background: var(--fete); }
 .px-ui .carte.fete::before { display: none; }
 .px-ui .carte.resultat .bords, .px-ui .carte.defile .bords { background: var(--carte); }
-.px-ui :is(.bord, .action, .bloque, .jauge, .pastille, .embarque) { border: var(--p3) solid transparent; border-radius: 0; background: transparent; border-image: var(--ui-bouton) 8 fill / calc(8 * var(--p-art)) stretch; image-rendering: pixelated; }
+.px-ui :is(.bord, .action, .bloque, .jauge, .pastille, .embarque, .tiers) { border: var(--p3) solid transparent; border-radius: 0; background: transparent; border-image: var(--ui-bouton) 8 fill / calc(8 * var(--p-art)) stretch; image-rendering: pixelated; }
 .px-ui :is(.bord, .action):active { border-image-source: var(--ui-bouton-appuye); }
 .px-ui .bloque { border-image-source: var(--ui-bouton-bloque); outline: var(--p2) dashed var(--encre-douce); outline-offset: calc(-1 * var(--p5)); }
 .px-ui :is(.bord.seul, .action.principal, .jauge, .pastille) { border-image-source: var(--ui-plaque); color: var(--clair); }

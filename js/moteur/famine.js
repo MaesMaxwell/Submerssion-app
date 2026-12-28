@@ -1,23 +1,19 @@
 /** Famine, corps et sacrifices (ARCHI § 6.7). */
 import { REGLES } from './constantes.js';
+import { atout } from './competences.js';
 import { choisirVictime, tuer } from './equipage.js';
 import { changerMoral, moralEquipe } from './moral.js';
-import { mod, aSavoirSpecial } from './competences.js';
 import { rationsEnMoins } from './combos.js';
 
 /**
- * Le repas de ce soir, terme par terme : 1 ration par personne, moins la Cuisine, puis les bonus
- * achetés ; au moins 1. `bonus` est positif quand ils font économiser, négatif quand ils coûtent ;
+ * Le repas de ce soir, terme par terme : 1 ration par personne, moins la Cuisine ; au moins 1.
  * `plancher` dit que le minimum d'une ration a joué. L'écran et le repas lisent cette seule fonction.
  */
 export function detailRepas(etat, contenu) {
   const aBord = etat.equipage.length;
   const cuisine = rationsEnMoins(etat, contenu);
-  const brut = aBord - cuisine;
-  const calcule = Math.round(brut * mod(etat, contenu, 'FoodEfficiency') * mod(etat, contenu, 'FoodWasting'));
-  return {
-    aBord, cuisine, bonus: brut > 0 ? brut - calcule : 0, total: Math.max(1, calcule), plancher: calcule < 1,
-  };
+  const calcule = aBord - cuisine;
+  return { aBord, cuisine, total: Math.max(1, calcule), plancher: calcule < 1 };
 }
 
 /** Rations nécessaires ce soir. */
@@ -94,7 +90,7 @@ export function famine(ctx) {
   const temoin = etat.equipage[etat.jour % etat.equipage.length];
   ctx.ligne(`${ctx.nom(temoin)} : « ${mots[etat.jour % mots.length]} »`, 'mauvais');
   ctx.nouveaute('famine');
-  if (!etat.reserveUtilisee && aSavoirSpecial(etat, contenu)) {
+  if (!etat.reserveUtilisee && atout(etat, contenu, 'derniereReserve')) {
     etat.reserveUtilisee = true;
     etat.vivres = 0;
     ctx.ligne('Votre dernière réserve nourrit tout le monde ce soir.', 'bon');

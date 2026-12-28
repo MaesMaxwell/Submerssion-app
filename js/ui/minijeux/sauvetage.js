@@ -57,7 +57,8 @@ export function repecher(zone, m, outils) {
     const objet = sprite(envoye(vue), 1, 'repecher-envoi');
     lancer.replaceChildren(objet);
     outils.attendre(250, () => choisirCase(objet, 2));
-    outils.essai(reussi ? 1 : 0, mot, reussi ? 'bon' : 'mauvais');
+    // Lancer refusé : une nouvelle vague arrive, sinon la mer resterait immobile.
+    if (!outils.essai(reussi ? 1 : 0, mot, reussi ? 'bon' : 'mauvais')) outils.attendre(PAUSE, vague);
   };
   // Au doigt dès l'appui, au clavier sur la touche : le délai d'un « clic » fausserait le moment.
   surEvenement(mer, 'pointerdown', toucher);
@@ -86,8 +87,7 @@ function surImage(zone, m, outils) {
       type: 'button', class: `jeu-cible repecher-zone${retenu ? ' barree' : ''}`,
       clic: () => {
         if (fait) return;
-        fait = true;
-        outils.choisir(choix);
+        fait = outils.choisir(choix); // refusé : on peut choisir à nouveau
       },
     }, el('strong', {}, m.mots.zones[choix]), retenu ? el('small', {}, m.mots.retenu) : null);
     // Jamais `disabled="false"` : l'attribut suffit à désactiver.

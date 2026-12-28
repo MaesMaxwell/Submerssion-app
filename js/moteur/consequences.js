@@ -10,8 +10,9 @@ import { ileParId } from './traversee.js';
 import { dilemmeParId, choixDe, selonBesoin } from './dilemmes.js';
 import { negociationParId } from './negociations.js';
 import { reformuler, decrire, chances } from './vue.js';
-import { changementsDeTablees } from './combos.js';
+import { changementsDeTablees, avancee } from './combos.js';
 import { besoin } from './famine.js';
+import { activiteParId } from './activites.js';
 
 /** Écrans qui ne font que raconter : la carte de résultat les remplace. */
 export const INFORMATIFS = ['rapport', 'arrivee', 'bilanNuit'];
@@ -27,6 +28,7 @@ const GENRES = [
   [/tombe malade|n'est plus malade/, 'Maladie'],
   [/se blesse|La blessure de/, 'Blessure'],
   [/^Terre !|^Traversée : /, 'Arrivée'],
+  [/casse une planche|^Une planche casse/, 'Radeau'],
   [/^La fouille rapporte/, 'Fouille'],
 ];
 
@@ -36,6 +38,7 @@ const compter = (etat) => ({
   vivres: etat.vivres,
   bord: etat.equipage.length,
   moral: moralEquipe(etat),
+  radeau: etat.radeau,
   blesses: etat.equipage.filter((m) => m.estBlesse).length,
   malades: etat.equipage.filter((m) => m.estMalade).length,
   ...etat.inventaire,
@@ -44,6 +47,7 @@ const compter = (etat) => ({
 /** Ordre d'affichage ; `moins` : une baisse est une bonne nouvelle. */
 const VALEURS = [
   ['jours', 'Jours restants'], ['etapes', 'Étapes'], ['vivres', 'Rations'], ['bord', 'À bord'], ['moral', 'Moral'],
+  ['radeau', 'Planches'],
   ['blesses', 'Blessés', true], ['malades', 'Malades', true], ['medicaments', 'Médicaments'],
   ['outils', 'Outils'], ['armes', 'Armes'], ['artefacts', 'Objets anciens'],
 ];
@@ -62,6 +66,8 @@ function intitule(avant, action, contenu) {
   const n = action.nombre;
   switch (action.type) {
     case 'EXPLORER': return 'Fouiller l\'île';
+    case 'REPARER': return 'Réparer le radeau';
+    case 'COLMATER': return action.id ? contenu.textes.fuite[action.id].bouton : contenu.textes.fuite.rien;
     case 'TRAVERSER': return 'Prendre la mer';
     case 'IGNORER': return 'Garder le cap';
     case 'MINI_CONCLURE': case 'MINI_PASSER': case 'MINI_INTERROMPU': {
@@ -85,12 +91,13 @@ function intitule(avant, action, contenu) {
     case 'CORPS': return action.accepter ? 'Manger les morts' : 'Rendre à la mer';
     case 'SACRIFIER': return n ? `Sacrifier ${n} personne${n > 1 ? 's' : ''}` : 'Ne tuer personne';
     case 'ENCOURAGER': return 'Encourager';
+    case 'SOIR': return action.id ? activiteParId(contenu, action.id).titre : contenu.textes.soir.dormir;
     // Le titre reprend le bouton touché (moteur/vue.js).
     case 'CONTINUER':
       if (avant.ecran.type === 'negociation') return negociationParId(contenu, avant.negociation.id).titre;
       if (avant.ecran.type === 'arrivee') return 'Monter le camp';
       if (avant.ecran.type === 'bilanNuit') return avant.lieu === 'mer' ? 'Reprendre la traversée' : 'Commencer la journée';
-      return 'Passer la nuit';
+      return avant.ecran.eclair ? 'Continuer' : 'Passer la nuit';
     default: return 'Passer la nuit';
   }
 }
@@ -152,6 +159,15 @@ const tablees = (avant, apres, contenu) => changementsDeTablees(avant, apres, co
   return { ton, texte: `${titre} : ${tablee.nom}. ${tablee.effets[vers - 1]}` };
 });
 
+/** Les combos qui s'allument ou s'arrêtent, dits dans le même bilan que les bonus de groupe. */
+function combosChanges(avant, apres, contenu) {
+  const t = contenu.textes.combos;
+  const avantActifs = new Set(avancee(avant, contenu).filter((x) => x.actif).map((x) => x.combo.id));
+  return avancee(apres, contenu).filter((x) => x.actif !== avantActifs.has(x.combo.id)).map(({ combo, actif }) => (actif
+    ? { ton: 'bon', texte: `${t.allume.replace('{nom}', combo.nom)} ${combo.texte}` }
+    : { ton: 'mauvais', texte: t.eteint.replace('{nom}', combo.nom) }));
+}
+
 /** Une seule phrase, sobre dès qu'il y a un mort. */
 function conclusion(c, contenu) {
   const p = contenu.textes.consequences;
@@ -203,12 +219,14 @@ export function consequences(avant, apres, action, lignes, contenu, jalon) {
     const monte = apres.risque > avant.risque;
     c.causes.push({ genre: 'Santé', texte: `Le risque de maladie ${monte ? 'monte' : 'baisse'}.`, ton: monte ? 'mauvais' : 'bon' });
   }
-  c.tablees = tablees(avant, apres, contenu);
+  c.tablees = [...tablees(avant, apres, contenu), ...combosChanges(avant, apres, contenu)];
   // Un objet trouvé est montré à part, avec son logo.
   const trouve = (apres.objets ?? []).find((o) => !(avant.objets ?? []).includes(o));
   if (trouve) c.objet = { id: trouve, texte: contenu.textes.objets.trouve.replace('{objet}', nomObjet(contenu, trouve)) };
   const repas = repasDuSoir(avant, apres, lignes);
   if (repas) Object.assign(c, repas);
+  // Ce que l'activité du soir a coûté n'est pas « perdu » : la carte le nomme autrement.
+  if (action.type === 'SOIR' && action.id) c.soir = true;
   c.phrase = conclusion(c, contenu);
   return c;
 }

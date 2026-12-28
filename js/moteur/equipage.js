@@ -1,8 +1,8 @@
 /** Équipage : tirage, qualité, recrues, victimes et deuil (ARCHI § 6.1 et 6.2). */
 import { REGLES } from './constantes.js';
-import { entier, reel, chance, pondere } from './hasard.js';
-import { mod } from './competences.js';
+import { entier, reel, pondere } from './hasard.js';
 import { mortEvitee } from './combos.js';
+import { atout } from './competences.js';
 
 export const RANGS = ['D', 'C', 'B', 'A', 'S', 'SS'];
 const rang = (fiche) => RANGS.indexOf(fiche.rang);
@@ -19,9 +19,6 @@ export function fiche(contenu, id) {
 
 /** Blessés ou malades, chacun compté une fois. */
 export const inaptes = (etat) => etat.equipage.filter((m) => m.estBlesse || m.estMalade).length;
-
-/** Qualité d'équipe : la même pour tous, seuls les bonus achetés comptent (PLAN_V4). */
-export const qualite = (etat, contenu) => mod(etat, contenu, 'CrewEfficiency');
 
 /** Ajoute un souvenir, 10 au plus [ORIG]. */
 export function souvenir(membre, texte) {
@@ -46,11 +43,7 @@ export function creerMembre(rng, id, jour) {
  * Équipage plein ou pioche vide : 2 vivres [DÉC-3].
  */
 export function recruter(ctx) {
-  const { etat, contenu, rng } = ctx;
-  if (chance(rng, 1 - mod(etat, contenu, 'RecruitEscaping'))) {
-    ctx.ligne('La personne préfère repartir de son côté.', 'neutre');
-    return;
-  }
+  const { etat } = ctx;
   const libre = etat.equipage.length + etat.enAttente.length < REGLES.equipageMax && etat.pioche.length > etat.enAttente.length;
   if (!libre) {
     etat.vivres += REGLES.vivresParRecrueImpossible;
@@ -95,6 +88,8 @@ export function tuer(ctx, membre, cause, phrase) {
     return false;
   }
   etat.equipage = etat.equipage.filter((m) => m.id !== membre.id);
+  // Facultatif, absent tant que personne n'est mort : certaines soirées l'évitent ce jour-là.
+  etat.jourDeuil = etat.jour;
   ctx.deuil += 5 + (membre.traits.sociabilite > 0.7 ? 3 : 0) + (membre.traits.loyaute > 0.8 ? 2 : 0)
     + rang(f) + 0.2 * (etat.jour - membre.jourArrivee);
   const compteur = { famine: 'famine', maladie: 'maladie', cannibalisme: 'sacrifies', enlevement: 'enlevement' }[cause] ?? 'accident';
@@ -104,6 +99,9 @@ export function tuer(ctx, membre, cause, phrase) {
   const variantes = contenu.textes.morts[cause];
   const texte = phrase ?? variantes[(etat.compteurs[compteur] - 1) % variantes.length];
   ctx.ligne(`${f.nom} ${texte}`, 'mauvais');
-  if (membre.id === etat.chef) ctx.ligne(`${f.nom}, votre chef, n'est plus là. Son bonus est perdu.`, 'mauvais');
+  if (membre.id === etat.chef) {
+    const suite = atout(etat, contenu, 'releve') ? 'La relève garde son bonus.' : 'Son bonus est perdu.';
+    ctx.ligne(`${f.nom}, votre chef, n'est plus là. ${suite}`, 'mauvais');
+  }
   return true;
 }

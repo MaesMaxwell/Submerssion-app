@@ -15,7 +15,9 @@ export const textes = {
   /** Affiché une fois quand une partie d'avant la version 2 est trouvée. */
   /** Affiché une fois quand une partie d'avant la V4 est arrêtée par la mise à jour (PLAN_V4 § D). */
   partieArretee: 'Le jeu a beaucoup changé. Votre partie en cours est arrêtée. Votre expérience et vos bonus sont gardés.',
-  remiseAZero: 'Tout a été effacé : partie, expérience et bonus. Le jeu a changé, on repart de zéro.',
+  remiseAZero: 'Tout a été effacé : partie, points et compétences. Le jeu a changé, on repart de zéro.',
+  /** Affiché une fois quand un profil d'avant les arbres est repris (mise en ligne 4). */
+  majArbres: 'Vos bonus gardés sont devenus des compétences : vos points sont rendus pour les reprendre.',
   /** Perdre quelqu'un (redaction/v6/3.md § 2) : avant, sans nom ; après, avec. */
   perte: {
     apercu: {
@@ -29,6 +31,62 @@ export const textes = {
     },
     bilan: { noyade: 'La mer garde {nom}.', enlevement: 'Les pirates emmènent {nom}.', blesse: '{nom} se blesse.', sauve: '{nom} reste à bord.' },
   },
+  /** Le radeau qui s'abîme (redaction/v6/radeau.md). `{…}` est remplacé à l'affichage. */
+  radeau: {
+    perte: { mission: 'Une planche casse.', tempete: 'Le gros temps casse une planche.', usure: 'La traversée casse une planche.' },
+    repere: 'Radeau : {planches} sur {max}.',
+    atelier: { choix: 'Remettre le radeau à neuf', fait: 'L\'atelier remet le radeau à neuf.' },
+    reparer: { bouton: 'Réparer : 1 jour', fait: 'Une journée de travail. +{n}.' },
+    panneau: {
+      titre: 'Le radeau : {planches} sur {max}',
+      phrases: [
+        'Mission ratée ou à moitié, gros temps, chaque île atteinte : −1 planche.',
+        'Sans planche, il prend l\'eau : il coule après 2 soirs en mer.',
+        'Sur une île, 1 jour de travail rend 1 planche, +1 par Bricoleur.',
+        'En mer sans planche : 2 outils, ou un Bricoleur en forme (1 chance sur 3).',
+      ],
+    },
+  },
+  /** La carte d'alerte en mer, à 0 planche (redaction/v6/radeau.md § 2 et 3). */
+  fuite: {
+    surtitre: { 3: 'encore 3 soirs', 2: 'encore 2 soirs', 1: 'ce soir' },
+    titre: 'Le radeau prend l\'eau',
+    soirs: {
+      3: 'Encore 3 soirs en mer, puis il coule.', // inutilisé avec 2 soirs : gardé si le réglage remonte
+      2: 'Encore 2 soirs en mer, puis il coule.',
+      1: 'Dernier soir. Sans planche, il coule cette nuit.',
+    },
+    outil: { bouton: 'Réparer : 2 outils', precision: '+1 planche', fait: 'Trou bouché. +1 planche.' },
+    bricoleur: { bouton: 'Par un Bricoleur', precision: '1 sur 3 : +1 planche. 1 jour perdu', fait: '{nom} bouche le trou. 1 jour perdu.', rate: '{nom} n\'y arrive pas. 1 jour perdu.' },
+    rien: 'Ne rien faire',
+    continuer: 'Continuer',
+    impossible: 'Ni 2 outils ni Bricoleur en forme pour réparer.',
+    rester: 'Rester réparer',
+  },
+  /** Fin « naufrage » (§ 6). */
+  naufrage: {
+    titre: 'Le radeau a coulé',
+    cause: '2 soirs en mer sans planche. Il a pris trop d\'eau.',
+    conseil: 'Prenez un Bricoleur, ou gardez 2 outils pour la mer.',
+  },
+  /** Les combos (redaction/v6/5.md § 1). `{…}` est remplacé à l'affichage. */
+  combos: {
+    allume: 'Combo : {nom} !',
+    eteint: '{nom} s\'arrête.',
+    titre: 'Combos',
+    regle: '5 personnes dans 2 groupes, 2 de chaque au moins.',
+    avancee: '{nom} : {n} sur 5',
+    manque: 'Il manque {liste}.',
+    ouAutre: 'de l\'un ou l\'autre',
+    etat: 'Allumé',
+  },
+  /** Le soir (redaction/v6/5.md § 3). */
+  soir: { titre: 'Le soir', question: 'Que fait-on ce soir ?', dormir: 'Dormir' },
+  /** Cartes ajoutées à « Comment jouer » (menu seulement : le prologue garde ses 4 cartes). */
+  aideEnPlus: [
+    { cle: 'combos', titre: 'Combos', texte: '5 personnes dans 2 groupes, 2 de chaque au moins : un gros bonus s\'allume.' },
+    { cle: 'soir', titre: 'Le soir', texte: 'Certains soirs, l\'équipage propose 2 activités. Vous pouvez toujours dormir.' },
+  ],
   /** Textes communs des épreuves (§ 1). */
   epreuves: {
     consigne: '4 missions. 1 personne pour chacune. Chacun aide 1 fois.',
@@ -53,7 +111,8 @@ export const textes = {
     corde: 'Lancer la corde. {nom} remonte à coup sûr.',
     bouee: 'Lancer la bouée. {nom} remonte à coup sûr.',
     marin: '{sauveteur}, Marin : sauvetage sûr.',
-    autre: '{sauveteur} : 2 sur 3 sauvé. 1 sur 3, les deux disparaissent.',
+    autre: '{sauveteur} : 2 sur 3 sauvé{e}. 1 sur 3, les deux disparaissent.',
+    nageur: '{sauveteur} : 5 sur 6 sauvé{e}. 1 sur 6, les deux disparaissent.', // Bons nageurs
     rien: 'Ne rien faire. {nom} disparaît.',
     aucun: 'Personne ne peut plonger.',
     leclerc: 'Leclerc est chef : {nom} revient toujours.',
@@ -74,9 +133,10 @@ export const textes = {
   ],
   /** Fenêtre « Comment jouer » : 3 cartes (textes-v4 § 7). `cle` = icône et ancre ; `{jours}` est remplacé à l'affichage. */
   regles: [
-    { cle: 'refuge', titre: 'Le but', texte: '4 îles, puis le refuge. Vous avez {jours} jours. Chaque soir, chacun mange 1 ration. Plus de jours ou plus personne : c\'est perdu.' },
-    { cle: 'equipage', titre: 'Vos gens', texte: 'Chaque personne a un groupe. Marins : plus vite. Cuisine : manger moins. Bricoleurs : trouver plus. Rescapés : moins de dégâts. Le bonus grandit à 1, 2 et 3.' },
+    { cle: 'refuge', titre: 'Le but', texte: '4 îles, puis le refuge. Vous avez {jours} jours. Chaque soir, chacun mange 1 ration. Plus de jours, plus personne ou radeau coulé : c\'est perdu.' },
+    { cle: 'equipage', titre: 'Vos gens', texte: 'Chaque personne a un groupe. Marins : plus vite. Cuisine : manger moins. Bricoleurs : trouver plus et réparer. Rescapés : moins de dégâts. Le bonus grandit à 1, 2 et 3.' },
     { cle: 'choix', titre: 'Au quai', texte: 'Choisissez un chef. S\'il meurt, son bonus est perdu. Attendre : +2 personnes, mais 1 jour passe et tout le monde mange. 3 jours au plus.' },
+    { cle: 'competences', titre: 'Compétences', texte: 'Chaque partie rapporte des points, même perdue. Ils débloquent des compétences, gardées pour toujours.' },
     { cle: 'route', titre: 'En route', texte: 'Fouiller une île : 1 jour. Aller voir en mer : une demi-journée. Certaines îles cachent un objet : on le garde.' },
   ],
   /** Noms affichés à la place de ceux d'origine (design/specs/05-cartes.md § 7) ; les id ne changent pas. */
@@ -194,10 +254,10 @@ export const textes = {
     maladie: 'Un malade ralentit le radeau et peut mourir la nuit : un médicament le guérit.',
     blessure: 'Un blessé ralentit le radeau et sa blessure peut s\'infecter : un médicament le guérit.',
     famine: 'Quand les rations manquent, au plus la moitié de l\'équipage meurt en une nuit.',
-    savoirs: 'Des bonus gardés pour toujours, payés avec l\'expérience. Menu « … », puis « Bonus ».',
+    savoirs: 'Des compétences gardées pour toujours, payées en points. Menu « … », puis « Compétences ».',
     medicaments: 'Les médicaments servent le soir, ou à tout moment depuis « Équipage ».',
     armes: 'Si la nourriture manque et que le moral est sous 30, une arme permet de tuer des membres de l\'équipage pour nourrir les autres. Vous pouvez refuser.',
-    artefacts: 'Les objets anciens rapportent de l\'expérience à la fin de la traversée.',
+    artefacts: 'Les objets anciens rapportent des points à la fin de la traversée.',
   },
   meteo: {
     tempete: 'Gros temps !',
@@ -206,6 +266,7 @@ export const textes = {
     calme: 'Calme plat.',
   },
   fins: {
+    naufrage: 'Le radeau a coulé.',
     victoire: 'Vous avez atteint le refuge.',
     population: 'Tout l\'équipage a disparu.',
     submersion: 'L\'eau a tout recouvert : plus de jours.',

@@ -44,7 +44,8 @@ export function poisson(zone, m, outils) {
     etat = 'repos';
     outils.annuler();
     eau.replaceChildren(sprite('eclaboussure', 1, 'poisson-eclat'));
-    outils.essai(choix, mot, choix ? 'bon' : 'mauvais');
+    // Essai refusé : la même occasion revient, sinon plus aucun poisson ne sauterait.
+    if (!outils.essai(choix, mot, choix ? 'bon' : 'mauvais')) outils.attendre(PAUSE, occasion);
   }
 
   const toucher = () => {

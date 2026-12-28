@@ -10,9 +10,10 @@ import { choisir, melanger, entier, chance } from './hasard.js';
 import { fiche, tuer } from './equipage.js';
 import { changerMoralDe } from './moral.js';
 import { comptes, groupesDe, mortEvitable, mortEvitee } from './combos.js';
-import { gagnerXp } from './competences.js';
+import { gagnerXp, atout } from './competences.js';
 import { bonusChef, plusDe } from './bonus.js';
 import { aObjet } from './objets.js';
+import { abimer } from './radeau.js';
 
 export const TEMPETE = 'tempete';
 export const NIVEAUX = { gain: 'Réussi + gain', reussi: 'Réussi', moitie: 'À moitié', rate: 'Raté' };
@@ -115,7 +116,8 @@ export function indisponibilite(etat, contenu, id) {
   const m = etat.equipage.find((x) => x.id === id);
   if (!m) return 'Absent du bord.';
   if (enfant(contenu, id)) return 'Trop jeune.';
-  if (m.estBlesse) return 'Blessure : reste à bord.';
+  if (m.estMalade && m.estBlesse) return 'Blessure : reste à bord.';
+  if (m.estBlesse && !atout(etat, contenu, 'tenirDebout')) return 'Blessure : reste à bord.';
   if (m.estMalade) return 'Malade : reste à bord.';
   if (sorties(etat, id) >= (plusDe(contenu, id)?.cle === 'deuxSorties' ? 2 : 1)) return 'A déjà aidé.';
   return '';
@@ -142,6 +144,10 @@ function bornes(etat, contenu, effets) {
   }
   // Il reste toujours au moins 1 jour.
   if (e.jours < 0) e.jours = -Math.min(-e.jours, Math.max(0, etat.joursTotal - etat.jour));
+  // Nerfs solides : le moral perdu en mission est réduit de moitié.
+  if (e.moral < 0 && atout(etat, contenu, 'nerfsSolides')) e.moral = -Math.round(-e.moral * REGLES.atouts.nerfsSolides);
+  // Bocaux : les rations perdues dans une mission sont plafonnées.
+  if (e.vivres < 0 && atout(etat, contenu, 'bocaux')) e.vivres = Math.max(e.vivres, -REGLES.atouts.bocaux);
   if (e.vivres < 0) e.vivres = -Math.min(-e.vivres, etat.vivres);
   for (const cle of ['medicaments', 'outils']) if (e[cle] < 0) e[cle] = -Math.min(-e[cle], etat.inventaire[cle]);
   if (e.blesses) e.blesses = Math.min(e.blesses, etat.equipage.filter((m) => !m.estBlesse).length);
@@ -159,10 +165,15 @@ export function issue(etat, contenu, idMission, id) {
   let niveau = 'rate';
   if (id !== null) {
     const bon = envoiObjet(etat, p, id) || groupesDe(etat, contenu, id).includes(p.groupe);
-    if (!bon || (p.objet && !aObjet(etat, p.objet))) niveau = 'moitie';
+    // Tenir debout : un blessé part, mais ne fait jamais mieux qu'à moitié.
+    const blesse = Boolean(etat.equipage.find((m) => m.id === id)?.estBlesse);
+    if (!bon || blesse || (p.objet && !aObjet(etat, p.objet))) niveau = 'moitie';
     else niveau = (comptes(etat, contenu)[p.groupe] ?? 0) >= 2 ? 'gain' : 'reussi';
   }
   const effets = bornes(etat, contenu, niveau === 'reussi' ? {} : p[niveau] ?? {});
+  // Le radeau perd une planche à moitié ou raté, sous le plafond par épreuve ; avant Henri, qui l'annule aussi.
+  if ((niveau === 'moitie' || niveau === 'rate') && etat.radeau > 0
+    && (etat.epreuves.courante?.planches ?? 0) < REGLES.radeau.maxParEpreuve) effets.radeau = -1;
   // Chef Henri : tout le dégât de la première mission à moitié ou ratée de l'épreuve est annulé.
   if ((niveau === 'moitie' || niveau === 'rate') && !etat.epreuves.courante?.annule && Object.keys(effets).length
     && bonusChef(etat, contenu, 'premierDegat')) return { niveau, effets: {}, annule: true };
@@ -178,7 +189,7 @@ const signe = (n) => (n > 0 ? `+${n}` : `−${-n}`);
  */
 export function enClair(effets, contenu, mission) {
   const parts = [];
-  const { jours, vivres, moral, blesses, malades, medicaments, outils, armes, artefacts, vent, disparu, protege } = effets;
+  const { jours, vivres, moral, blesses, malades, medicaments, outils, armes, artefacts, vent, disparu, protege, radeau } = effets;
   if (jours) parts.push(`${signe(jours)} jour${s(jours)}`);
   if (vivres) parts.push(`${signe(vivres)} ration${s(vivres)}`);
   if (moral) parts.push(`${signe(moral)} de moral`);
@@ -189,6 +200,7 @@ export function enClair(effets, contenu, mission) {
   if (armes) parts.push(`${signe(armes)} arme${s(armes)}`);
   if (artefacts) parts.push(`${signe(artefacts)} objet${s(artefacts)} ancien${s(artefacts)}`);
   if (vent) parts.push('Prochain trajet : environ 1 jour de moins');
+  if (radeau) parts.push(`radeau ${signe(radeau)} planche${s(radeau)}`);
   const reste = parts.length ? `${parts.join(' et ')}.` : '';
   if (!mortelle(mission)) return reste || 'Aucun dégât.';
   const apercu = contenu.textes.perte.apercu;
@@ -196,7 +208,8 @@ export function enClair(effets, contenu, mission) {
   if (disparu) perte = apercu.personne;
   else if (protege) perte = apercu[protege];
   else perte = blesses ? apercu.moitie : apercu.reussi;
-  return reste ? `${perte} ${reste}` : perte;
+  // La suite d'une phrase commence par une majuscule (« Radeau −1 planche. »).
+  return reste ? `${perte} ${reste[0].toUpperCase()}${reste.slice(1)}` : perte;
 }
 
 // --- Déroulement ---
@@ -208,7 +221,8 @@ export function ouvrir(ctx, entree, { avantAccoster = false } = {}) {
   entree.faite = true;
   etat.epreuves.courante = {
     id: entree.id, missions: tirerMissions(ctx.rng, contenu, epreuve, etat.pioche.concat(etat.equipage.map((m) => m.id))),
-    index: 0, partis: [], resultats: [], annule: false, avantAccoster,
+    // `jour` : aucun mini-jeu le jour d'une épreuve (moteur/frequence.js).
+    index: 0, partis: [], resultats: [], annule: false, avantAccoster, jour: etat.jour,
   };
   etat.epreuves.vecues += 1;
   ctx.ligne(`${epreuve.titre} !`, 'mauvais', entree.id === TEMPETE || entree.id === 'pluie' ? { meteo: 'tempete' } : undefined);
@@ -240,6 +254,8 @@ function appliquerIssue(ctx, effets, envoye, mission) {
   const c = etat.epreuves.courante;
   if ((c.id === TEMPETE || c.id === 'pluie') && effets.vivres < 0) c.perdues = (c.perdues ?? 0) - effets.vivres;
   for (const cle of ['medicaments', 'outils', 'armes', 'artefacts']) etat.inventaire[cle] += effets[cle] ?? 0;
+  // Compté dans l'épreuve pour le plafond ; absent d'une partie relue en pleine épreuve : 0.
+  if (effets.radeau) c.planches = (c.planches ?? 0) + abimer(ctx, -effets.radeau, 'mission');
   if (effets.vent) etat.epreuves.vent = true;
   // Le moral d'une épreuve s'applique tel quel à chacun, sans les caractères.
   if (effets.moral) for (const m of etat.equipage) changerMoralDe(m, effets.moral);
@@ -299,6 +315,10 @@ export function envoyer(ctx, id) {
 /** Missions réussies (avec ou sans gain) de l'épreuve en cours. */
 export const reussis = (etat) => (etat.epreuves.courante?.resultats ?? [])
   .filter((r) => r.niveau === 'gain' || r.niveau === 'reussi').length;
+
+/** Médicaments de la récompense : Belle trousse en ajoute un. */
+export const medicamentsDuButin = (etat, contenu) => REGLES.butinMedicaments
+  + (atout(etat, contenu, 'belleTrousse') ? REGLES.atouts.belleTrousse : 0);
 
 /** Vrai si l'épreuve en cours ouvre droit à une récompense. */
 export const recompensee = (etat) => reussis(etat) >= REGLES.epreuves.seuilRecompense;

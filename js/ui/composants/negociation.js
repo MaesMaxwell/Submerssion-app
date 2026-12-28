@@ -42,6 +42,11 @@ export function ouvrirDialogue(hote, vueInitiale, { envoyer }) {
     el('span', { class: 'replique-texte' }, r.texte))) : []));
   }
 
+  /** Minuteur protégé : une panne après un délai est loguée, jamais relancée nue. */
+  const plusTard = (ms, puis) => setTimeout(() => {
+    try { puis(); } catch (erreur) { logErreur('ui.negociation', 'suite impossible', n.id, erreur); }
+  }, ms);
+
   const verrouiller = (oui) => { for (const b of choix.querySelectorAll('button')) b.disabled = oui; };
 
   function dire(i) {
@@ -53,11 +58,11 @@ export function ouvrirDialogue(hote, vueInitiale, { envoyer }) {
     if (n.phase === 'fin') { terminer(); return; }
     verrouiller(true);
     clearTimeout(minuteur);
-    minuteur = setTimeout(() => {
+    minuteur = plusTard(VERROU_MS, () => {
       verrouiller(false);
       // Le focus reste sur la réplique utilisée.
       choix.querySelectorAll('button')[i]?.focus({ preventScroll: true });
-    }, VERROU_MS);
+    });
   }
 
   /** Dernière réaction lisible, puis le résultat ; un toucher ou une touche abrège. */
@@ -72,7 +77,7 @@ export function ouvrirDialogue(hote, vueInitiale, { envoyer }) {
     const suivant = bouton('Continuer', conclure, '', 'principal');
     choix.replaceChildren(suivant);
     suivant.focus({ preventScroll: true });
-    minuteur = setTimeout(conclure, FIN_MS);
+    minuteur = plusTard(FIN_MS, conclure);
   }
 
   surEvenement(racine, 'keydown', (e) => {

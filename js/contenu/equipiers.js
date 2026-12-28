@@ -1,4 +1,6 @@
-/** Les 19 équipiers, repris tels quels de Assets/Script/Core/TeamMate/TeamMateDatabase.cs [ORIG]. */
+/**
+ * Les 19 équipiers, repris tels quels de Assets/Script/Core/TeamMate/TeamMateDatabase.cs [ORIG].
+ */
 export const equipiers = [
   { id: 'marcel', nom: 'Marcel', age: 'adulte', rang: 'D', efficacite: 0.8, consommation: 1, apparition: 0.6, maladie: 0.15, noyade: 0.12, accident: 0.1, talent: 'Marin' },
   { id: 'sophie', nom: 'Sophie', age: 'jeune', rang: 'D', efficacite: 0.7, consommation: 0.9, apparition: 0.6, maladie: 0.12, noyade: 0.15, accident: 0.08, talent: 'Marin' },
@@ -20,3 +22,6 @@ export const equipiers = [
   { id: 'survivant-immortel', nom: 'Survivant Immortel', age: 'adulte', rang: 'SS', efficacite: 2, consommation: 0.5, apparition: 0.005, maladie: 0.01, noyade: 0.01, accident: 0.01, talent: 'Survivant' },
   { id: 'sage-merlin', nom: 'Sage Merlin', age: 'vieux', rang: 'SS', efficacite: 1.8, consommation: 0.8, apparition: 0.005, maladie: 0.02, noyade: 0.01, accident: 0.005, talent: 'Diplomate' },
 ];
+
+/** Ajout web : les femmes (redaction/narration/visuels.md), pour les accords ; tous les autres au masculin. */
+export const femmes = ['sophie', 'emma', 'julie', 'marguerite'];

@@ -28,3 +28,6 @@
 .candidat .art[hidden] { display: none; }
 /* Tempête : la carte est haute ; seules les jauges et le menu restent sur la mer. */
 #app:is([data-ecran="epreuve"], [data-ecran="aLEau"]) :is(button#route, button#cap, #reperes) { display: none; }
+/* Le soir : deux activités et « Dormir » sans mordre sur le radeau à 360×640. */
+#app[data-ecran="soiree"] .envois { gap: var(--p2); margin-bottom: var(--p2); }
+#app[data-ecran="soiree"] .envoi { padding-block: var(--p2); }

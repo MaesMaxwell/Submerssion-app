@@ -19,8 +19,7 @@ const graineAleatoire = () => Math.floor(Math.random() * 0x7fffffff);
 const SANS_SAUVEGARDE = 'La partie ne pourra pas être enregistrée sur cet appareil.';
 const PARTIE_PERDUE = 'La partie enregistrée est illisible : commencez-en une nouvelle.';
 
-const profilValide = (p) => p?.version === 1 && Number.isFinite(p.xpTotal) && Number.isFinite(p.xpDisponible)
-  && p.competences !== null && typeof p.competences === 'object';
+const profilValide = (p) => p?.version === 1 && Number.isFinite(p.xpTotal) && Number.isFinite(p.xpDisponible);
 
 /** Lignes d'une nuit sans histoire : le repas était annoncé, le reste se lit dans le bandeau. */
 const ROUTINE = /^(Le repas du soir|Réserves )/;
@@ -174,9 +173,10 @@ export function creerService(contenu, options) {
       son: { ...son },
       miniJeux,
       remiseAZero: remise ? contenu.textes.remiseAZero : '',
+      majArbres: (etat?.profil ?? profil).majArbres ? contenu.textes.majArbres : '',
       partieArretee: arretee ? contenu.textes.partieArretee : '',
       // « {jours} » reste une variable : un bonus peut en ajouter.
-      regles: contenu.textes.regles.map((r) => ({ ...r, texte: r.texte.replace('{jours}', etat && !etat.fin ? etat.joursTotal : DEPART.jours) })),
+      regles: [...contenu.textes.regles, ...(contenu.textes.aideEnPlus ?? [])].map((r) => ({ ...r, texte: r.texte.replace('{jours}', etat && !etat.fin ? etat.joursTotal : DEPART.jours) })),
       avertissement: [...contenu.textes.avertissement],
       alerte,
     })),
@@ -220,6 +220,13 @@ export function creerService(contenu, options) {
       arretVersion = ARRET_VERSION;
       ecrire(CLES.reglages, reglagesLus());
       for (const cle of [CLE_PARTIE_V2, CLE_PARTIE_V3]) stockage.effacer?.(cle);
+      return ok();
+    }),
+    /** Le message « les bonus sont devenus des compétences » est fermé. */
+    acquitterArbres: () => proteger('services.acquitterArbres', () => {
+      profil.majArbres = false;
+      if (etat) etat.profil.majArbres = false;
+      enregistrer();
       return ok();
     }),
     /** Démarre une partie (l'ancienne est remplacée) et renvoie sa vue. */
@@ -271,7 +278,7 @@ export function creerService(contenu, options) {
       enregistrer();
       return vue();
     }),
-    /** data : les savoirs du profil, avec ou sans partie. */
+    /** data : les arbres de compétences du profil, avec ou sans partie. */
     savoirs: () => proteger('services.savoirs', () => lireSavoirs(etat?.profil ?? profil, contenu)),
     apprendre: (id) => proteger('services.apprendre', () => {
       const r = ameliorerProfil(etat?.profil ?? profil, id, contenu);
@@ -281,7 +288,7 @@ export function creerService(contenu, options) {
       enregistrer();
       return ok();
     }),
-    /** Remet les savoirs à zéro. */
+    /** Remet les compétences et les points à zéro. */
     oublier: () => proteger('services.oublier', () => {
       profil = profilNeuf();
       if (etat) etat.profil = profilNeuf();

@@ -18,6 +18,8 @@ export function nouvelEtat(graine, profil, contenu) {
     trajet: null,
     lieu: 'ile', ileActuelle: null, destination: null, milesRestants: 0, recurrence: 1,
     vivres: reglage.vivres,
+    // Le radeau (radeau.js) : planches restantes ; `fuite` : soirs en mer avant de couler, seulement à 0 planche.
+    radeau: REGLES.radeau.planches, fuite: null,
     risque: reglage.risque, risqueMax: reglage.risque * REGLES.facteurRisqueMax,
     risqueCannibalisme: REGLES.risqueCannibalisme,
     inventaire: { medicaments: reglage.medicaments, outils: reglage.outils, armes: 0, artefacts: 0 },
@@ -30,6 +32,7 @@ export function nouvelEtat(graine, profil, contenu) {
     epreuves: epreuvesNeuves(), objets: [], caches: {},
     // Quelqu'un à l'eau (sauvetage.js). Les champs suivants attendent les lots à venir : les parties n'auront pas à être arrêtées.
     aLEau: null, activites: null, miniJeu: null, miniJeuxJoues: [], negociation: null, negociationsVues: [],
+    usages: {}, // compétences « une fois par partie » déjà servies
     repasOffert: false, // chef Antoine : le premier repas après une île
     mortAnnulee: false, // chef Noé : la première mort de la partie
     debloquesPartie: [], // annoncés à la fin

@@ -5,6 +5,7 @@
 import { el, surEvenement } from '../dom.js';
 import { attendre, calme } from '../anim.js';
 import { illustration } from '../dessins/illustrations.js';
+import { icone } from './icones.js';
 import { logErreur } from '../../commun/journal.js';
 
 const VERROU_MS = 450; // un double appui ne joue pas deux cartes
@@ -28,6 +29,17 @@ function bouton(b, clic) {
   return el('button', { type: 'button', class: `bord ${b.cote}`, 'aria-disabled': 'true', clic },
     el('span', { class: 'verbe' }, `${fleche[0]}${b.verbe}${fleche[1]}`),
     b.puces?.length ? el('span', { class: 'fx' }, puces(b.puces)) : null);
+}
+
+/**
+ * Le troisième choix, pleine largeur sous les deux bords (réparer le radeau). Au toucher ou au clavier seulement ;
+ * `libre()` porte le verrou d'arrivée de la carte.
+ */
+function tiers(t, libre) {
+  return el('button', { type: 'button', class: 'tiers', clic: () => { if (libre()) t.choisir(); } },
+    el('span', { class: 'verbe' }, icone(t.icone), t.verbe,
+      el('span', { class: 'fx' }, puces(t.puces))),
+    el('small', {}, t.note));
 }
 
 /** Cadres en place : un par zone, avec son contenu courant et le geste en cours. */
@@ -278,9 +290,9 @@ export function poserCarte(zone, desc, { voile, viser, plancher, ajustee, scene 
     if ((e.detail === 0 || !etat.aGlisse) && etat.courant === contenu) choisir(etat, b);
     etat.aGlisse = false;
   }));
-  contenu.rangee = el('div', { class: 'actions bords' }, boutons);
+  contenu.rangee = el('div', { class: 'actions bords' }, boutons, desc.tiers ? tiers(desc.tiers, () => contenu.libre) : null);
   contenu.interieur = el('div', { class: `interieur${neuf ? '' : ' arrive'}` },
-    desc.type ? el('p', { class: 'type' }, desc.type) : null,
+    desc.type ? el('p', { class: 'type' }, desc.type, desc.marque ?? null) : null,
     art,
     el('h1', { tabindex: '-1' }, desc.titre),
     (desc.recit ?? []).filter(Boolean).map((t) => el('p', { class: 'recit' }, t)),
@@ -289,7 +301,8 @@ export function poserCarte(zone, desc, { voile, viser, plancher, ajustee, scene 
     desc.extra ?? null,
     contenu.rangee);
   // Les noms de la tempête engagent : même verrou que les bords.
-  contenu.verrous = () => [...boutons.filter((x) => x.tagName === 'BUTTON'), ...contenu.interieur.querySelectorAll('button.envoi')];
+  contenu.verrous = () => [...boutons.filter((x) => x.tagName === 'BUTTON'),
+    ...contenu.interieur.querySelectorAll('button.envoi, button.tiers')];
   for (const x of contenu.interieur.querySelectorAll('button.envoi')) {
     // Le verrou d'arrivée vaut aussi ici : un double appui n'envoie pas deux personnes.
     surEvenement(x, 'click', (e) => { if (!contenu.libre) e.stopImmediatePropagation(); }, true);

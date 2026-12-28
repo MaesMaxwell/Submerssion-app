@@ -1,6 +1,6 @@
 /** Moral (ARCHI § 6.2). Le moral d'équipe n'est jamais stocké : c'est la moyenne [CORR]. */
 import { REGLES } from './constantes.js';
-import { mod } from './competences.js';
+import { atout } from './competences.js';
 
 const borner = (v) => Math.min(100, Math.max(0, Math.round(v)));
 
@@ -21,20 +21,17 @@ export function changerMoralDe(membre, d) {
 /** Changement collectif, modulé par l'optimisme (gains) ou la résilience (pertes) [DÉC-5]. */
 export function changerMoral(ctx, d) {
   if (!d) return;
-  const { etat, contenu } = ctx;
-  const facteur = d > 0
-    ? mod(etat, contenu, 'MoraleBoost') * mod(etat, contenu, 'MoraleDown')
-    : 1;
+  const { etat } = ctx;
   for (const m of etat.equipage) {
     // Un moral déjà haut monte deux fois moins vite : il ne reste pas collé au maximum.
     const usure = d > 0 && m.moral >= REGLES.moralHaut ? REGLES.freinMoralHaut : 1;
-    changerMoralDe(m, d * facteur * usure * (d > 0 ? 0.5 + m.traits.optimisme : 1.5 - m.traits.resilience));
+    changerMoralDe(m, d * usure * (d > 0 ? 0.5 + m.traits.optimisme : 1.5 - m.traits.resilience));
   }
 }
 
-/** Applique le deuil cumulé d'une action, plafonné à 15 par survivant [DÉC-6]. */
-export function appliquerDeuil(etat, deuil) {
+/** Applique le deuil cumulé d'une action, plafonné à 15 par survivant [DÉC-6] ; Adieux le réduit de moitié. */
+export function appliquerDeuil(etat, deuil, contenu) {
   if (deuil <= 0) return;
-  const perte = Math.min(REGLES.deuilMax, deuil);
+  const perte = Math.min(REGLES.deuilMax, deuil) * (atout(etat, contenu, 'adieux') ? REGLES.atouts.adieux : 1);
   for (const m of etat.equipage) changerMoralDe(m, -perte);
 }

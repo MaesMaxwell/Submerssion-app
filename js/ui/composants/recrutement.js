@@ -27,6 +27,9 @@ function une(hote, p, reste) {
     el('p', { class: 'type' }, `Rang ${p.rang} · ${libelle}`),
     el('h2', {}, p.nom),
     el('p', { class: 'recit' }, p.talentEffet),
+    // Ce que son arrivée allume, sinon le combo le plus proche et ce qu'il manque.
+    (p.allumes ?? []).map((c) => el('p', { class: 'tablee-change' }, `${c.allume} ${c.texte}`)),
+    p.proche ? el('p', { class: 'combo-proche' }, `${p.proche.avancee}. ${p.proche.manque}`) : null,
     p.plus ? el('p', { class: 'recit' }, p.plus) : null,
     p.particularites ? el('p', { class: 'traits' }, p.particularites) : null,
     // Ni réplique sombre ni plaisanterie ajoutée : la phrase vient du contenu.
@@ -80,7 +83,8 @@ export async function recruter(hote, recrues) {
         hote.replaceChildren(el('div', { class: 'tirage-scene revele' },
           el('h2', {}, 'Ils montent à bord'),
           el('ul', { class: 'toutes' }, restantes.map((p) => el('li', {},
-            el('strong', {}, p.nom), ` Rang ${p.rang}. ${p.talentEffet} ${p.plus} ${p.particularites}`))),
+            el('strong', {}, p.nom), ` Rang ${p.rang}. ${p.talentEffet} ${p.plus} ${p.particularites}`,
+            (p.allumes ?? []).map((c) => el('p', { class: 'tablee-change' }, `${c.allume} ${c.texte}`))))),
           bouton));
         bouton.focus({ preventScroll: true });
       });

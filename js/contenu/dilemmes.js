@@ -23,6 +23,8 @@ export const dilemmes = [
     description: 'Un bateau retourné dépasse de l\'eau. Quelque chose cogne dedans.',
     replique: 'Personne n\'a frappé pour entrer.',
     courts: ['Plonger', 'Ramasser autour'],
+    // « Plonger » se joue à la gaffe quand un mini-jeu est permis ; sinon, le tirage ci-dessous.
+    gaffe: { choix: 0 },
     choix: [
       choix('Plonger pour fouiller', { vivres: [3, 4] },
         [risque(0.25, { blesses: [1, 2] }, 'La coque bascule et blesse les plongeurs.'),

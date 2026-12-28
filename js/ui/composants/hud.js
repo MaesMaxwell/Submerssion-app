@@ -31,11 +31,31 @@ export function jauges(b, ouvrir, prevu = {}, avant = null) {
   ];
 }
 
-/** Une pastille par étape ; le losange est le refuge. */
-export function route(b) {
-  return Array.from({ length: b.ilesTotal + 1 }, (_, i) => {
-    return el('i', { class: i < b.iles ? 'fait' : i === b.iles ? 'ici' : '' });
-  });
+/**
+ * Les planches du radeau, pleines ou creuses (design/specs/18). `avant` : bandeau précédent, pour jouer la chute
+ * ou la pose d'une planche. Décor : ce qu'il dit est dans `aria-label` de celui qui le porte.
+ */
+export function planches(b, avant = null) {
+  const perdues = avant?.radeau ?? b.radeau;
+  return el('span', { class: `planches${b.radeau ? '' : ' vide'}${perdues > b.radeau ? ' saute' : ''}`, 'aria-hidden': 'true' },
+    Array.from({ length: b.planchesMax }, (_, i) => {
+      const pleine = i < b.radeau;
+      const change = !pleine && i < perdues ? ' tombe' : pleine && i >= perdues ? ' pose' : '';
+      return el('i', { class: `${pleine ? 'pleine' : 'perdue'}${change}` });
+    }));
+}
+
+/** En haut, une pastille par étape (le losange est le refuge) ; dessous, le radeau. */
+export function route(b, avant = null) {
+  // À 0 planche : un « ! », et en mer le nombre de soirs avant de couler. Jamais la couleur seule.
+  const compte = b.radeau ? '' : b.fuite === null ? '!' : b.fuite > 1 ? `! ${b.fuite} soirs` : '! ce soir';
+  return [
+    el('span', { class: 'etapes' }, Array.from({ length: b.ilesTotal + 1 }, (_, i) => {
+      return el('i', { class: i < b.iles ? 'fait' : i === b.iles ? 'ici' : '' });
+    })),
+    el('span', { class: `coque${b.radeau ? '' : ' alerte'}${b.fuite === 1 ? ' ce-soir' : ''}` },
+      planches(b, avant), compte ? el('b', {}, compte) : null),
+  ];
 }
 
 /** Les quatre fanions de groupe : tout se lit sans toucher ; un appui ouvre le panneau du groupe (`ouvrirGroupe(id)`). */

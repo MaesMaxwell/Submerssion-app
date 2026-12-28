@@ -1,6 +1,7 @@
 /** Panneau par-dessus l'écran (journal, explications, équipage, savoirs). */
 import { el, bouton } from '../dom.js';
 import { icone } from './icones.js';
+import { planches } from './hud.js';
 
 /** Contenu du journal, jour le plus récent en premier. */
 export function journal(entrees) {
@@ -48,6 +49,14 @@ export function ficheGroupe(t, tout) {
     el('button', { type: 'button', class: 'lien', clic: tout }, 'Voir tous les groupes')];
 }
 
+/** Le radeau, en tête du panneau de la route ; `r` vient de vue.route.radeau. */
+export function ficheRadeau(r) {
+  return el('section', { class: 'fiche-radeau' },
+    planches({ radeau: r.planches, planchesMax: r.max }),
+    el('p', { class: 'fiche-total' }, r.titre),
+    el('ul', { class: 'lignes' }, r.phrases.map((t) => el('li', {}, t))));
+}
+
 /** La route : où l'on va, ce qu'il reste à faire et le temps dont on dispose. */
 export function itineraire(r) {
   const n = (k, mot) => `${k} ${mot}${k > 1 ? 's' : ''}`;
@@ -57,16 +66,25 @@ export function itineraire(r) {
     `Étapes faites : ${r.faites} sur ${r.total}.`,
     r.restantes ? `Il reste ${n(r.restantes, 'étape')} ; la dernière est le refuge.` : 'Le refuge est atteint.',
     r.voyage ? `Jusqu'au refuge : environ ${n(r.voyage, 'jour')} de mer.` : null,
+    // Grande carte : la marge, ou le retard annoncé.
+    r.voyage ? (r.jours >= r.voyage ? `Vous avez ${n(r.jours - r.voyage, 'jour')} d'avance.` : `Il vous manque ${n(r.voyage - r.jours, 'jour')}.`) : null,
     `Avant que l'eau recouvre tout : ${n(r.jours, 'jour')}.`,
   ].filter(Boolean).map((t) => el('li', {}, t)));
 }
 
-/** Tous les groupes : bonus de chaque niveau et membres. */
-export function fiche(tablees) {
-  return el('ul', { class: 'forces' }, tablees.map((t) => el('li', {},
-    el('strong', {}, `${t.nom} : ${t.n} à bord. ${force(t.niveau)}`),
-    el('span', {}, niveaux(t)),
-    el('span', { class: 'discret' }, t.membres.map((m) => `${m.abord ? '✓ ' : ''}${m.nom}`).join(' · ')))));
+/**
+ * « Les groupes » (design/specs/17) : un bouton par groupe (sa fiche), la règle, puis les six combos.
+ * `combos` vient de vue.combos, déjà trié ; « Allumé » est écrit, pas seulement coloré.
+ */
+export function groupesEtCombos(tablees, combos, regle, ouvrirGroupe) {
+  return [el('div', { class: 'groupes-boutons' }, tablees.map((t) => el('button', {
+    type: 'button', class: 'groupe-bouton', clic: () => ouvrirGroupe(t.id),
+  }, el('strong', {}, t.nom), el('span', {}, `${Math.min(t.n, 3)}/3`)))),
+  el('p', { class: 'regle-combos' }, regle),
+  el('ul', { class: 'combos' }, combos.map((c) => el('li', { class: c.actif ? 'allume' : '' },
+    el('p', { class: 'combo-nom' }, el('strong', {}, c.actif ? `${c.etat.toUpperCase()} · ${c.nom}` : c.nom), el('span', {}, c.avec)),
+    el('p', {}, c.texte),
+    c.actif ? null : el('p', { class: 'discret' }, c.manque))))];
 }
 
 /** Panneau modal. `boutons` remplace le bouton Fermer (confirmations). */

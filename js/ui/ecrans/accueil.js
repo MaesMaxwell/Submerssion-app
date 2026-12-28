@@ -16,7 +16,7 @@ export function menu(accueil, nav) {
     [accueil.enCours ? bouton('Reprendre la partie', nav.reprendre,
       r ? `Jour ${r.jour} · étape ${r.etape} sur ${r.etapes}` : '', 'principal') : null,
       bouton('Nouvelle partie', nav.nouvelle, '10 à 15 minutes', accueil.enCours ? '' : 'principal'),
-      el('div', { class: 'duo' }, bouton('Comment jouer', nav.aide), bouton('Bonus', nav.savoirs)),
+      el('div', { class: 'duo' }, bouton('Comment jouer', nav.aide), bouton('Compétences', nav.savoirs)),
       nav.reglagesDuSon(),
       el('button', { type: 'button', class: 'lien', clic: nav.avertissement }, 'Avertissement')],
   );
@@ -34,6 +34,14 @@ export function avertissement(accueil, accepter, retour) {
 export function arret(accueil, fermer) {
   return page(
     [titre('Mise à jour'), el('p', { class: 'recit' }, accueil.partieArretee)],
+    [bouton('Continuer', fermer, '', 'principal')],
+  );
+}
+
+/** Annonce unique : les anciens bonus sont devenus des compétences, les points sont rendus. */
+export function majArbres(accueil, fermer) {
+  return page(
+    [titre('Mise à jour'), el('p', { class: 'recit' }, accueil.majArbres)],
     [bouton('Continuer', fermer, '', 'principal')],
   );
 }

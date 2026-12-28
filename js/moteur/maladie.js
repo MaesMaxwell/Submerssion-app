@@ -3,8 +3,8 @@ import { REGLES } from './constantes.js';
 import { chance, entier, choisir } from './hasard.js';
 import { fiche, choisirVictime, tuer, souvenir } from './equipage.js';
 import { changerMoral, changerMoralDe } from './moral.js';
-import { mod } from './competences.js';
 import { bonusGuerison } from './combos.js';
+import { atout } from './competences.js';
 import { bonusChef, plusABord } from './bonus.js';
 
 /** Des soins sont-ils possibles et utiles ? */
@@ -55,6 +55,9 @@ export function soigner(ctx, id) {
   changerMoral(ctx, REGLES.medicamentMoralEquipe);
 }
 
+/** Pansements : la guérison sans médicament est plus probable. */
+const soinDesPansements = (etat, contenu) => (atout(etat, contenu, 'pansements') ? REGLES.atouts.pansements : 1);
+
 /** Les malades déjà présents meurent ou guérissent ; renvoie le nombre de morts. */
 function malades(ctx) {
   const { etat, contenu, rng } = ctx;
@@ -62,7 +65,7 @@ function malades(ctx) {
   for (const m of etat.equipage.filter((x) => x.estMalade)) {
     if (chance(rng, fiche(contenu, m.id).maladie * REGLES.facteurMortMalade)) {
       if (tuer(ctx, m, 'maladie')) morts += 1;
-    } else if (chance(rng, REGLES.pGuerisonMalade * bonusGuerison(etat, contenu))) {
+    } else if (chance(rng, REGLES.pGuerisonMalade * bonusGuerison(etat, contenu) * soinDesPansements(etat, contenu))) {
       m.estMalade = false;
       ctx.ligne(`${ctx.nom(m)} n'est plus malade.`, 'bon');
     }
@@ -84,7 +87,8 @@ function blesses(ctx) {
     }
     liste = etat.equipage.filter((x) => x.estBlesse);
   }
-  if (liste.length && chance(rng, REGLES.pGuerisonBlesses * bonusGuerison(etat, ctx.contenu))) {
+  if (liste.length && chance(rng, REGLES.pGuerisonBlesses * bonusGuerison(etat, ctx.contenu)
+    * soinDesPansements(etat, ctx.contenu))) {
     for (let n = entier(rng, 1, 2); n > 0 && liste.length; n -= 1) {
       const m = choisir(rng, liste);
       m.estBlesse = false;
@@ -100,7 +104,8 @@ function blesses(ctx) {
 function contagion(ctx, epargnes) {
   const { etat, contenu, rng } = ctx;
   const commun = REGLES.facteurContagion * etat.risque
-    * mod(etat, contenu, 'DiseaseResistance') * mod(etat, contenu, 'DiseaseSensitivity');
+    * (atout(etat, contenu, 'eauBouillie') ? REGLES.atouts.eauBouillie : 1)
+    * (atout(etat, contenu, 'quarantaine') ? REGLES.atouts.quarantaine : 1);
   for (const m of etat.equipage) {
     if (m.estMalade || epargnes.has(m.id)) continue;
     if (!chance(rng, Math.min(REGLES.contagionMax, fiche(contenu, m.id).maladie * commun))) continue;

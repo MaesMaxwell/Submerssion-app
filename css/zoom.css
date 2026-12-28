@@ -5,9 +5,13 @@
 /* Jauges sur deux rangs, repères secondaires retirés, bords l'un sous l'autre. */
 #hud { grid-template-columns: 1fr 1fr; }
 .jauge { min-height: 0; }
-#route, #cap { display: none; }
+#cap { display: none; }
+/* Texte très agrandi : le radeau reste visible, sans les étapes, en bas à gauche. */
+#route { top: auto; bottom: 0; left: 0; right: auto; height: var(--p34); }
+#route .etapes { display: none; }
+#zone { bottom: var(--p34); }
 #plus { top: auto; bottom: 0; right: 0; width: var(--p34); height: var(--p34); }
 .bords { flex-direction: column; }
-.bord, .bloque { flex: none; }
+.bord, .bloque, .tiers { flex: none; }
 #app { --haut-zone: 40%; }
 #zone { left: var(--p8); right: var(--p8); }

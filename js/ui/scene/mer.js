@@ -54,7 +54,7 @@ export function creerMer(racine, svg) {
   // defile : chemin parcouru par les toits engloutis, jamais remis à zéro (pas de saut).
   const V = { eau: 0, veille: null, glisse: 0, quai: 1, defile: 0, objet: 0 };
   // q : avancée vers la destination, de 0 (au loin) à 1 (devant).
-  const s = { passagers: [], neufs: [], partis: [], decor: null, arrivee: 0, cap: null, q: 0, fete: false, lumiere: 'apresMidi', objet: null, lieuId: null, capId: null };
+  const s = { passagers: [], neufs: [], partis: [], decor: null, arrivee: 0, cap: null, q: 0, fete: false, lumiere: 'apresMidi', objet: null, lieuId: null, capId: null, comptes: {}, planches: 3 };
   const peintre = creerPeintre(racine, svg, s, V);
   let pixel = false; // dessin en place : pixel art ou SVG
   const $ = (id) => svg.querySelector(`#${id}`);
@@ -321,10 +321,11 @@ export function creerMer(racine, svg) {
       return flottaison(H, V.eau) - 8 + 28 * ech;
     },
     /**
-     * Pose un état sans animation : { decor, cap, approche, passagers, eau, lumiere, objet }.
+     * Pose un état sans animation : { decor, cap, approche, passagers, eau, lumiere, objet } ; `comptes` (par
+     * groupe) et `planches` choisissent les ajouts et les dégâts du radeau en images.
      * `neuf` oublie la veille (hors partie, nouvelle partie).
      */
-    montrer({ decor: lieu, cap, approche: q = 0, passagers, eau, arrivee = 0, lumiere = 'apresMidi', neuf = false, fete = false, objet = null, lieuId = null, capId = null }) {
+    montrer({ decor: lieu, cap, approche: q = 0, passagers, eau, arrivee = 0, lumiere = 'apresMidi', neuf = false, fete = false, objet = null, lieuId = null, capId = null, comptes = {}, planches = 3 }) {
       s.fete = fete;
       if (neuf) { V.veille = null; s.decor = null; }
       if (lieu !== s.decor || lieuId !== s.lieuId || arrivee !== s.arrivee) {
@@ -334,6 +335,7 @@ export function creerMer(racine, svg) {
       s.q = q;
       s.objet = objet;
       s.passagers = passagers; s.neufs = []; s.partis = [];
+      s.comptes = comptes; s.planches = planches;
       V.eau = eau; V.glisse = 0; V.quai = 1;
       eclairer(lumiere);
       // Des images arrivées entre-temps, ou une autre densité d'écran : on reconstruit.

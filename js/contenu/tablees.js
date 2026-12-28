@@ -8,7 +8,7 @@ export const tablees = [
   {
     id: 'mer', nom: 'Marins', court: 'Marins', de: 'des Marins',
     membres: ['marguerite', 'capitaine-dubois', 'marin-leclerc', 'pecheur-rodriguez', 'amiral-neptune'],
-    effets: ['Radeau 5 % plus rapide.', 'Radeau 8 % plus rapide.', 'Radeau 10 % plus rapide.'],
+    effets: ['Radeau 3 % plus rapide.', 'Radeau 5 % plus rapide.', 'Radeau 8 % plus rapide.'],
   },
   {
     id: 'cambuse', nom: 'Cuisine', court: 'Cuisine', de: 'de la Cuisine',
@@ -19,7 +19,9 @@ export const tablees = [
   {
     id: 'atelier', nom: 'Bricoleurs', court: 'Bricoleurs', de: 'des Bricoleurs',
     membres: ['marcel', 'thomas', 'pierre', 'genie-tesla'],
-    effets: ['+4 rations par fouille.', '+7 rations par fouille.', '+10 rations par fouille.'],
+    effets: ['+3 rations par fouille. Réparer sur une île : 2 planches.',
+      '+5 rations par fouille. Réparer sur une île : tout le radeau.',
+      '+7 rations par fouille. Réparer sur une île : tout le radeau.'],
   },
   {
     id: 'rescapes', nom: 'Rescapés', court: 'Rescapés', de: 'des Rescapés',

@@ -5,16 +5,16 @@
 import { ok, echec } from '../commun/resultat.js';
 import { logErreur } from '../commun/journal.js';
 import { el, bouton, surEvenement } from './dom.js';
-import { menu, avertissement, remise, arret } from './ecrans/accueil.js';
+import { menu, avertissement, remise, arret, majArbres } from './ecrans/accueil.js';
 import { carte, pileNeuve, justeAvant } from './ecrans/cartes.js';
 import { creerMer, hauteurEau } from './scene/mer.js';
 import { trajet, lumiere, rencontre } from './scene/monde.js';
 import { jauges, route, reperes } from './composants/hud.js';
 import { poserCarte, attendreCarte } from './composants/carte.js';
 import { recruter } from './composants/recrutement.js';
-import { panneau, journal, explications, itineraire, fiche, ficheJauge, ficheGroupe } from './composants/panneau.js';
+import { panneau, journal, explications, itineraire, ficheRadeau, groupesEtCombos, ficheJauge, ficheGroupe } from './composants/panneau.js';
 import { equipage, objetsABord } from './composants/equipe.js';
-import { savoirs } from './composants/savoirs.js';
+import { arbre, choixInitial } from './composants/arbre.js';
 import { antirebond } from './composants/antirebond.js';
 import { boutonsSon, boutonMiniJeux } from './composants/reglages-son.js';
 import { ouvrirCadre } from './minijeux/cadre.js';
@@ -81,7 +81,8 @@ export function demarrerApp(racine, service) {
     const eauHaute = vue ? hauteurEau(jourDu ?? vue.bandeau.jour, vue.bandeau.joursTotal) / hauteurEau(2, 2) > 0.4 : false;
     const e = vue?.ecran;
     const parle = e?.type === 'negociation' && e.negociation.phase !== 'entree';
-    const jeu = e?.type === 'miniJeu' ? e.miniJeu.id : parle ? 'marchandage' : null;
+    // La pêche de nuit garde la musique du filet.
+    const jeu = e?.type === 'miniJeu' ? e.miniJeu.id.replace('filetNuit', 'filet') : parle ? 'marchandage' : null;
     const r = sceneSonore(vue, { lumiere: eclairage, avant: musique, eauHaute, jeu });
     if (!r.ok) return;
     musique = r.data.musique;
@@ -119,7 +120,14 @@ export function demarrerApp(racine, service) {
   /** Envoie une action faite dans un calque ; sans séquence tant qu'il reste ouvert. */
   function depuisCalque(action, type) {
     const avant = montree;
-    const vue = lire(service.envoyer(action));
+    let vue = null;
+    try {
+      vue = lire(service.envoyer(action));
+    } catch (erreur) {
+      // Le calque reste ouvert : il propose lui-même de réessayer.
+      logErreur('ui.calque', 'action impossible', action?.type ?? null, erreur);
+      message = 'Une erreur est survenue. Réessayez.';
+    }
     dire();
     if (!vue) return null;
     if (vue.ecran.type === type && !vue.resultat?.attente) {
@@ -140,6 +148,7 @@ export function demarrerApp(racine, service) {
       ouvrir: (vue) => ouvrirCadre(racine, vue.ecran.miniJeu, {
         envoyer: (action) => depuisCalque(action, 'miniJeu')?.ecran.miniJeu ?? null,
         toujoursPasser: () => reglerMiniJeux('passer'),
+        quitter: () => nav.menu(),
       }),
       secours: { type: 'MINI_PASSER' },
     },
@@ -232,7 +241,7 @@ export function demarrerApp(racine, service) {
     return p;
   }
 
-  /** Panneau dont le contenu change après une action (équipage, savoirs). */
+  /** Panneau dont le contenu change après une action (équipage). */
   function ouvrirVivant(nom, composer) {
     let cadre = null;
     let retourZone = null;
@@ -273,21 +282,59 @@ export function demarrerApp(racine, service) {
     if (deplierMalades === true) document.querySelector('.panneau details[open]')?.scrollIntoView({ block: 'nearest' });
   }
 
-  function ouvrirSavoirs() {
-    ouvrirVivant('Bonus', (redessiner) => {
-      const v = lire(service.savoirs());
-      if (!v) return null;
-      const apres = (resultat, retour, bruit) => {
+  /** L'écran des compétences ; `cible` : la compétence à montrer (depuis l'écran de fin). */
+  function ouvrirSavoirs(cible) {
+    let vue = lire(service.savoirs());
+    if (!vue) { dire(); return; }
+    const choix = choixInitial(vue, cible);
+    let p = null;
+    let fermer = null;
+    const redessiner = (focus) => {
+      const contenu = arbre(vue, choix, gestes);
+      const zoneArbre = p.querySelector('.zone');
+      const defilement = zoneArbre.scrollTop;
+      zoneArbre.querySelector('.corps').replaceChildren(...contenu.corps);
+      p.querySelector('.points-arbre').textContent = contenu.points;
+      p.querySelector('.actions').replaceChildren(...contenu.boutons);
+      zoneArbre.scrollTop = defilement;
+      if (focus) p.querySelector(focus)?.focus({ preventScroll: true });
+      garde.proteger(p);
+    };
+    const gestes = {
+      redessiner,
+      fermer: () => fermer(),
+      apprendre: (n) => {
+        const resultat = service.apprendre(n.id);
         lire(resultat);
-        if (resultat.ok) son.jouer(bruit);
-        if (page === 'jeu') { const vue = lire(service.vue()); if (vue) montrer(vue); }
-        redessiner(resultat.ok ? retour : resultat.error);
-      };
-      const oublier = () => ouvrir('Tout oublier ?', el('p', {}, 'Vos bonus et votre expérience seront effacés.'),
-        (fermer) => [bouton('Effacer', () => { lire(service.oublier()); fermer(); ouvrirSavoirs(); }),
-          bouton('Garder', () => { fermer(); ouvrirSavoirs(); }, '', 'principal')]);
-      return savoirs(v, (id) => apres(service.apprendre(id), 'Bonus appris.', 'sfx_competence'), oublier);
-    });
+        if (resultat.ok) son.jouer('sfx_competence');
+        const suite = lire(service.savoirs());
+        if (suite) vue = suite;
+        choix.acquis = resultat.ok ? `${n.nom} : acquis.` : resultat.error;
+        // La carte derrière suit (points, prochaine compétence à l'écran de fin).
+        if (page === 'jeu') { const v = lire(service.vue()); if (v) montrer(v); }
+        redessiner(`[data-id="${n.id}"]`);
+      },
+      oublier: () => ouvrir('Tout oublier ?', el('p', {}, 'Vos compétences et vos points seront effacés.'),
+        (f) => [bouton('Effacer', () => { lire(service.oublier()); f(); ouvrirSavoirs(); }),
+          bouton('Garder', () => { f(); ouvrirSavoirs(); }, '', 'principal')]),
+    };
+    p = ouvrir('Compétences', el('div', { class: 'corps' }), (f) => { fermer = f; return []; });
+    p.classList.add('panneau-arbre');
+    p.querySelector('h2').after(el('span', { class: 'points-arbre' }));
+    redessiner();
+  }
+
+  /** L'atelier : on choisit l'objet à fabriquer ; la carte du soir reste en place. */
+  function ouvrirAtelier(objets) {
+    ouvrir('L\'atelier', el('div', { class: 'liste' },
+      el('p', {}, objets.some((o) => o.id === 'radeau') ? 'Une fois par partie : un objet, gardé jusqu\'au bout, ou le radeau à neuf.'
+        : 'Une fois par partie. L\'objet est gardé jusqu\'au bout.'),
+      objets.map((o) => bouton(o.nom, () => {
+        panneauOuvert?.fermer();
+        const vue = lire(service.envoyer({ type: 'FABRIQUER', id: o.id }, { resultat: false }));
+        dire();
+        if (vue) { son.jouer('ui_choix'); montrer(vue); }
+      }))));
   }
 
   /** Données d'accueil ; en cas d'échec, affiche le message et renvoie null. */
@@ -321,12 +368,12 @@ export function demarrerApp(racine, service) {
 
   /** Destination et étapes restantes, depuis « Cap » ou la ligne de route. */
   function ouvrirRoute() {
-    if (montree) ouvrir('La route', itineraire(montree.route));
+    if (montree) ouvrir('La route et le radeau', el('div', {}, ficheRadeau(montree.route.radeau), itineraire(montree.route)));
   }
 
   /** Tous les groupes. */
   function ouvrirGroupes() {
-    if (montree) ouvrir('Les groupes', fiche(montree.tablees));
+    if (montree) ouvrir('Les groupes', groupesEtCombos(montree.tablees, montree.combos, montree.regleCombos, ouvrirGroupe));
   }
 
   /**
@@ -344,12 +391,13 @@ export function demarrerApp(racine, service) {
   function ouvrirPlus() {
     if (!montree) return;
     const vue = montree;
-    const aApprendre = vue.savoirs?.ouvert && vue.savoirs.rangs.some((r) => r.savoirs.some((x) => x.connu && !x.refus));
+    const aApprendre = vue.savoirs?.prochaine?.payable;
+    const allumes = vue.combos.filter((c) => c.actif).length;
     ouvrir('Menu du jeu', el('div', { class: 'liste' },
       bouton('Équipage', () => ouvrirEquipe()),
-      bouton('Groupes', ouvrirGroupes),
+      bouton('Groupes', ouvrirGroupes, allumes ? `${allumes} combo${allumes > 1 ? 's' : ''} allumé${allumes > 1 ? 's' : ''}` : ''),
       bouton('Journal', nav.journal),
-      bouton('Bonus', ouvrirSavoirs, aApprendre ? 'un bonus à apprendre' : ''),
+      bouton('Compétences', () => ouvrirSavoirs(), aApprendre ? 'une compétence à débloquer' : ''),
       bouton('Aide', () => aide()),
       reglagesDuSon(),
       bouton('Menu principal', () => { panneauOuvert?.fermer(); nav.menu(); })));
@@ -376,7 +424,8 @@ export function demarrerApp(racine, service) {
     aide: () => aide(),
     equipe: () => ouvrirEquipe(),
     soigner: () => ouvrirEquipe(true),
-    savoirs: () => ouvrirSavoirs(),
+    fabriquer: (objets) => ouvrirAtelier(objets),
+    savoirs: (cible) => ouvrirSavoirs(typeof cible === 'string' ? cible : undefined),
     groupes: () => ouvrirGroupes(),
     confirmer: (demande) => confirmer(demande),
     journal: () => { if (montree) ouvrir('Journal', journal(montree.journal)); },
@@ -391,7 +440,9 @@ export function demarrerApp(racine, service) {
     const bandeau = jourDu === null ? vue.bandeau
       : { ...vue.bandeau, joursRestants: vue.bandeau.joursTotal - jourDu + 1 };
     hud.replaceChildren(...jauges(bandeau, ouvrirJauge, prevu, avant));
-    chemin.replaceChildren(...route(vue.bandeau));
+    chemin.replaceChildren(...route(vue.bandeau, avant));
+    const compte = vue.bandeau.fuite;
+    chemin.setAttribute('aria-label', `Route vers le refuge. ${vue.route.radeau.repere}${compte ? ` Il coule dans ${compte} soir${compte > 1 ? 's' : ''}.` : ''}`);
     rangee.replaceChildren(...reperes(vue, ouvrirGroupe));
   };
 
@@ -413,6 +464,7 @@ export function demarrerApp(racine, service) {
     fete: Boolean(vue.ecran.fin?.victoire),
     arrivee: hauteurEau(vue.scene.jourArrivee ?? vue.bandeau.jour, vue.bandeau.joursTotal),
     lieuId: vue.scene.ileId ?? null, capId: vue.scene.destination?.id ?? null,
+    comptes: vue.scene.comptes, planches: vue.scene.planches,
   });
 
   /** Carte suivante d'une pile, sans action du moteur (règles, soins, chef). */
@@ -465,14 +517,17 @@ export function demarrerApp(racine, service) {
   function reporterJour(avant, vue, segments) {
     const jour = segments.find((x) => x.type === 'jour');
     let reste = segments;
+    // Un jeu du soir appartient à la nuit : le jour qui suit passe normalement.
+    const soir = avant.ecran.type === 'miniJeu' && Boolean(avant.ecran.miniJeu?.nuit);
     // Au quai, la dernière arrivée fait passer le jour : ce n'est pas un jour perdu dans un évènement.
-    if (jour && EVENEMENT.includes(avant.ecran.type) && !(avant.ecran.type === 'recrutement' && vue.ecran.type === 'quai')) {
+    if (jour && !soir && EVENEMENT.includes(avant.ecran.type) && !(avant.ecran.type === 'recrutement' && vue.ecran.type === 'quai')) {
       jourDu ??= jour.de;
       reste = segments.filter((x) => x !== jour);
     }
     if (jourDu === null) return reste;
-    // Fini : le joueur quitte la carte de résultat, ou arrive sur un écran hors évènement sans résultat.
-    const fini = resultatALire(avant) || (!EVENEMENT.includes(vue.ecran.type) && !resultatALire(vue));
+    // Fini : on est hors évènement, et le joueur quitte une carte de résultat ou n'en a aucune à lire. Le
+    // résultat d'un mini-jeu posé devant la récompense (ou une recrue) ne termine donc pas l'évènement.
+    const fini = !EVENEMENT.includes(vue.ecran.type) && (resultatALire(avant) || !resultatALire(vue));
     if (!fini) return reste;
     const du = { type: 'jour', de: jourDu, a: Math.min(vue.bandeau.jour, vue.bandeau.joursTotal) };
     jourDu = null;
@@ -534,7 +589,7 @@ export function demarrerApp(racine, service) {
     }
     if (neufs.length) {
       racine.classList.add('tirage-en-cours');
-      await recruter(tirage, vue.equipe.filter((m) => neufs.includes(m.id)));
+      await recruter(tirage, revelations(avant, vue, neufs));
       racine.classList.remove('tirage-en-cours');
       await sequence(async () => { await dessiner((m) => m.accueillir(passagers, neufs)); });
     }
@@ -546,6 +601,22 @@ export function demarrerApp(racine, service) {
     dessiner((m) => m.montrer(scene));
     figer(false);
     if (page === 'jeu' && montree === vue) poserLaCarte(vue);
+  }
+
+  /**
+   * Les nouveaux venus et, pour la révélation, où en sont les combos de leur groupe : ceux que leur arrivée
+   * allume, sinon le plus avancé (à 3 sur 5 ou plus). Chaque combo n'est annoncé qu'une fois.
+   */
+  function revelations(avant, vue, neufs) {
+    const deja = new Set(avant.combos.filter((c) => c.actif).map((c) => c.id));
+    const dits = new Set();
+    return vue.equipe.filter((m) => neufs.includes(m.id)).map((m) => {
+      const siens = vue.combos.filter((c) => c.groupes.some((g) => m.groupes.includes(g)) && !dits.has(c.id));
+      const allumes = siens.filter((c) => c.actif && !deja.has(c.id));
+      const proche = allumes.length ? null : siens.find((c) => !c.actif && c.compte >= 3);
+      for (const c of [...allumes, proche].filter(Boolean)) dits.add(c.id);
+      return { ...m, allumes, proche };
+    });
   }
 
   /** Passe de la vue `avant` à `vue`, avec son bruit et sa séquence. */
@@ -610,6 +681,9 @@ export function demarrerApp(racine, service) {
     }
     if (accueil.partieArretee) {
       return { page: arret(accueil, () => { lire(service.acquitterArret()); rendre(); }) };
+    }
+    if (accueil.majArbres) {
+      return { page: majArbres(accueil, () => { lire(service.acquitterArbres()); rendre(); }) };
     }
     if (page === 'menu') return { page: menu(accueil, nav) };
     if (page === 'avertissement') {

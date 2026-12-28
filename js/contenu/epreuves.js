@@ -189,7 +189,7 @@ export const epreuves = [
   ] },
   { id: 'naufrages', titre: 'Les naufragés', texte: 'Des gens font signe sur une porte qui flotte.', missions: [
     { id: 'naufrages.1', groupe: 'atelier', titre: 'Lancer une passerelle', description: 'La porte s\'éloigne.',
-      reussi: 'Ils passent au sec.', echec: 'La planche casse.',
+      reussi: 'Ils passent au sec.', echec: 'La passerelle casse.',
       rate: { blesses: 2 }, moitie: { blesses: 1 }, gain: { moral: 8 } },
     { id: 'naufrages.2', groupe: 'atelier', titre: 'Réparer leur porte', description: 'Elle prend l\'eau.',
       reussi: 'Ils remercient.', echec: 'Ils prennent vos outils.',

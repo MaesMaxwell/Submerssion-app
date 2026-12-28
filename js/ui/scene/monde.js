@@ -57,7 +57,31 @@ export function approche(q) {
   return { palier, q: k, x: 0.64 + 0.12 * k, taille: 0.3 + 0.7 * k };
 }
 
-const NUIT = ['rapport', 'soins', 'corps', 'sacrifices'];
+/** Membres d'un groupe qu'il faut à bord pour les paliers 1, 2 et 3 du radeau (choix du concepteur). */
+export const SEUILS_RADEAU = [1, 2, 3];
+// Ordre de pose des ajouts : nom des images, identifiant du groupe.
+const AJOUTS = [['marins', 'mer'], ['bricoleurs', 'atelier'], ['rescapes', 'rescapes'], ['cuisine', 'cambuse']];
+
+/**
+ * Les calques du radeau (art/specs/01-radeau-evolutif.md) d'après les personnes de chaque groupe et les
+ * planches restantes : `ajouts` (noms d'images, dans l'ordre de pose, un seul palier par groupe), `degats`
+ * (`abime_P`, ou null radeau entier) et `cuisine` (son palier : la caisse et une lanterne en dépendent).
+ * Une entrée incomplète donne un radeau nu et entier ; ne lève jamais.
+ */
+export function calquesRadeau(comptes, planches) {
+  try {
+    const palier = (groupe) => SEUILS_RADEAU.filter((seuil) => (comptes?.[groupe] ?? 0) >= seuil).length;
+    const ajouts = AJOUTS.filter(([, g]) => palier(g)).map(([nom, g]) => `${nom}_${palier(g)}`);
+    // Une image par nombre de planches manquantes : 2, 1 ou 0 ; au-delà, rien.
+    const degats = Number.isInteger(planches) && planches >= 0 && planches <= 2 ? `abime_${planches}` : null;
+    return { ajouts, degats, cuisine: palier('cambuse') };
+  } catch (erreur) {
+    logErreur('ui.monde', 'calques du radeau inconnus', { comptes, planches }, erreur);
+    return { ajouts: [], degats: null, cuisine: 0 };
+  }
+}
+
+const NUIT = ['rapport', 'fuite', 'soiree', 'soins', 'corps', 'sacrifices'];
 const MATIN = ['bilanNuit', 'prologue', 'planification', 'butin'];
 
 /**
@@ -73,12 +97,15 @@ export function lumiere(vue, precedente = null) {
     const { type } = vue.ecran;
     // La carte de résultat raconte encore le moment précédent.
     if (vue.resultat?.attente) return precedente ?? (vue.lieu === 'mer' ? 'apresMidi' : 'matin');
-    // « Le soir » qui porte encore le résultat d'un évènement : la nuit attend que cette carte soit jouée.
-    if (type === 'rapport' && vue.resultat && !vue.resultat.note) {
+    // Une fouille éclair ne fait pas tomber le soir.
+    if (vue.scene?.eclair) return 'matin';
+    // « Le soir » qui porte encore le résultat d'un évènement (ou d'une fouille suivie de son mini-jeu) : la nuit
+    // attend que cette carte soit jouée.
+    if (type === 'rapport' && (vue.scene?.apresJeu || (vue.resultat && !vue.resultat.note))) {
       if (precedente && precedente !== 'nuit') return precedente;
       return 'apresMidi';
     }
-    if (NUIT.includes(type)) return 'nuit';
+    if (NUIT.includes(type) || (type === 'miniJeu' && vue.ecran.miniJeu.nuit)) return 'nuit';
     if (type === 'arrivee') return 'apresMidi';
     if (MATIN.includes(type)) return 'matin';
     if (type === 'recrutement') return precedente ?? (vue.lieu === 'mer' ? 'apresMidi' : 'matin');

@@ -6,7 +6,7 @@ import { el } from '../dom.js';
 import { sprite, choisirCase } from './sprite.js';
 
 /**
- * `outils` : { essai(choix, mot, classe), calme, attendre(ms, puis) }. Rend { maj(m), arreter() }.
+ * `outils` : { essai(choix, mot, classe) → compté ou non, calme, attendre(ms, puis), annuler() }. Rend { maj(m), arreter() }.
  * La vue `m` porte la disposition : le jet courant est le premier sans marque.
  */
 export function filet(zone, m, outils) {
@@ -17,6 +17,8 @@ export function filet(zone, m, outils) {
 
   function dessiner() {
     const jet = vue.disposition.jets[vue.touches.length];
+    // Redessiner enlève le bouton qui a le focus : on retient sa zone pour le clavier.
+    const zoneActive = eau.contains(document.activeElement) ? Number(document.activeElement.dataset.zone) : null;
     eau.replaceChildren();
     if (!jet) return;
     vue.mots.zones.forEach((nom, z) => {
@@ -31,6 +33,11 @@ export function filet(zone, m, outils) {
       if (barree) b.disabled = true;
       eau.append(b);
     });
+    if (zoneActive !== null) {
+      // La même zone, sauf si elle est barrée au jet suivant.
+      const cible = eau.children[zoneActive]?.disabled === false ? eau.children[zoneActive] : eau.querySelector('button:not([disabled])');
+      cible?.focus({ preventScroll: true });
+    }
   }
 
   function jeter(bouton, z) {
@@ -42,7 +49,12 @@ export function filet(zone, m, outils) {
     bouton.append(image);
     if (!outils.calme) outils.attendre(120, () => choisirCase(image, 1));
     outils.attendre(outils.calme ? 0 : 260, () => choisirCase(image, 2));
-    outils.essai(z, plein ? vue.mots.plein : vue.mots.vide, plein ? 'bon' : 'mauvais');
+    if (!outils.essai(z, plein ? vue.mots.plein : vue.mots.vide, plein ? 'bon' : 'mauvais')) {
+      // Jet refusé : il ne compte pas, les zones se rouvrent.
+      outils.annuler();
+      verrou = false;
+      dessiner();
+    }
   }
 
   dessiner();

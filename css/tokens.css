@@ -49,6 +49,7 @@
   --p4: 4px;
   --p5: 5px;
   --p6: 6px;
+  --p7: 7px;
   --p8: 8px;
   --p10: 10px;
   --p12: 12px;
@@ -58,6 +59,7 @@
   --p20: 20px;
   --p22: 22px;
   --p24: 24px;
+  --p26: 26px;
   --p34: 34px;
   --p36: 36px;
   --p44: 44px;
@@ -68,8 +70,12 @@
   --p88: 88px;
   --p90: 90px;
   --p96: 96px;
+  --p110: 110px;
   --p140: 140px;
   --p180: 180px;
+  --p200: 200px;
+  --p320: 320px;
+  --art-toits: 1.5px; /* pixel d'art du radeau entre les toits */
 
   --colonne: 430px;
   --haut-route: 68px;

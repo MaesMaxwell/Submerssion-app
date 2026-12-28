@@ -5,9 +5,12 @@
  * Les deux se cumulent.
  */
 
+import { atout } from './competences.js';
+
 /** Valeur du bonus de chef de cette clé, ou 0 (autre clé, ou chef qui n'est plus à bord). */
 export function bonusChef(etat, contenu, cle) {
-  if (!etat.equipage.some((m) => m.id === etat.chef)) return 0;
+  // La relève : le bonus reste après la mort du chef.
+  if (!etat.equipage.some((m) => m.id === etat.chef) && !atout(etat, contenu, 'releve')) return 0;
   const c = contenu.chefs.find((x) => x.id === etat.chef);
   return c?.cle === cle ? c.valeur : 0;
 }

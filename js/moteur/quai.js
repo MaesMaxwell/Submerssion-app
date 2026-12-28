@@ -4,6 +4,9 @@
 import { REGLES } from './constantes.js';
 import { creerMembre, fiche, souvenir } from './equipage.js';
 import { bonusChef } from './bonus.js';
+import { atout } from './competences.js';
+import { choisir } from './hasard.js';
+import { nomObjet } from './objets.js';
 import { besoin } from './famine.js';
 import { manger } from './nuit.js';
 import { partir } from './traversee.js';
@@ -31,7 +34,40 @@ export function choisirChef(ctx, id) {
   etat.joursTotal += bonusChef(etat, contenu, 'joursEnPlus');
   souvenir(membre, 'Chef du radeau.');
   ctx.ligne(`${fiche(contenu, id).nom} est votre chef.`, 'bon');
+  atoutsDeDepart(ctx);
   return { type: 'quai' };
+}
+
+/** Les compétences qui agissent au départ (PLAN_V6, lot E) : données une seule fois, avec le chef. */
+function atoutsDeDepart(ctx) {
+  const { etat, contenu, rng } = ctx;
+  const a = REGLES.atouts;
+  const si = (cle, n) => (atout(etat, contenu, cle) ? n : 0);
+  etat.vivres += si('gardeManger', a.gardeManger);
+  etat.inventaire.medicaments += si('trousse', a.trousse);
+  etat.joursTotal += si('leveTot', a.leveTot);
+  etat.inventaire.armes += si('coucheTard', a.coucheTard);
+  etat.inventaire.outils += si('boiteAOutils', a.boiteAOutils);
+  if (atout(etat, contenu, 'doubleFond')) cacherEnPlus(etat, contenu, rng, a.doubleFond);
+  if (!atout(etat, contenu, 'souvenir')) return;
+  // Jamais un objet déjà caché sur une île : la fouille garde son intérêt.
+  const caches = Object.values(etat.caches);
+  const libres = contenu.objets.map((o) => o.id).filter((o) => !etat.objets.includes(o) && !caches.includes(o));
+  if (!libres.length) return;
+  const objet = choisir(rng, libres);
+  etat.objets.push(objet);
+  ctx.ligne(`Vous partez avec un souvenir : ${nomObjet(contenu, objet)}.`, 'bon', { objet });
+}
+
+/** Double fond : `n` îles de la route en plus cachent chacune un objet ni à bord ni déjà caché. */
+function cacherEnPlus(etat, contenu, rng, n) {
+  for (let i = 0; i < n; i += 1) {
+    const iles = etat.paquets.iles.slice(0, 4).filter((id) => !etat.caches[id]);
+    const caches = Object.values(etat.caches);
+    const objets = contenu.objets.map((o) => o.id).filter((o) => !etat.objets.includes(o) && !caches.includes(o));
+    if (!iles.length || !objets.length) return;
+    etat.caches[choisir(rng, iles)] = choisir(rng, objets);
+  }
 }
 
 /** Raison pour laquelle on ne peut plus attendre, ou ''. */

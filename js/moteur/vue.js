@@ -5,25 +5,29 @@
 import { REGLES, ECRANS_FERMES } from './constantes.js';
 import { fiche, inaptes } from './equipage.js';
 import { moralEquipe } from './moral.js';
-import { ileParId, estimation, voyage, distanceDe } from './traversee.js';
-import { recolte, detailRecolte, direAjouts } from './exploration.js';
+import { ileParId, estimation, voyage, distanceDe, arretGratuit } from './traversee.js';
+import { recolte, detailRecolte, direAjouts, fouilleEclair } from './exploration.js';
 import { besoin, detailRepas, previsionSacrifices } from './famine.js';
+import { soupePrete } from './nuit.js';
 import { soinsUtiles } from './maladie.js';
-import { refusApprentissage } from './competences.js';
+import { ouverte, prochaine, noeudParId, atout } from './competences.js';
 import { dilemmeParId, choixDe, indisponible, connue, selonBesoin } from './dilemmes.js';
 import { negociationParId, effetDe, issueDe, JAUGE_MAX } from './negociations.js';
-import { comptes, groupesDe, niveauDe, tableeDe, poidsDe, NIVEAU_MAX } from './combos.js';
+import { avancee, comptes, groupesDe, niveauDe, tableeDe, poidsDe, NIVEAU_MAX } from './combos.js';
 import {
-  issue, enClair, indisponibilite, envoiObjet, mortelle, missionParId, epreuveParId, reussis, recompensee, NIVEAUX,
+  issue, enClair, indisponibilite, envoiObjet, mortelle, missionParId, epreuveParId, reussis, recompensee, medicamentsDuButin, NIVEAUX,
 } from './epreuves.js';
-import { aObjet, nomObjet } from './objets.js';
-import { envois, envoiSur, leclerc, marin, protection } from './sauvetage.js';
+import { aObjet, nomObjet, fabricables } from './objets.js';
+import { activiteParId, direActivite } from './activites.js';
+import { envois, envoiSur, leclerc, marin, protection, facteurNageurs } from './sauvetage.js';
 import { fichesDesJauges } from './jauges.js';
 import { chefsPossibles, refusAttente, debloques } from './quai.js';
 import { peutRelancer } from './recrutement.js';
 import { valeurDe } from './deblocages.js';
 import { bonusChef, plusDe } from './bonus.js';
-import { aideDe, occasions, note as noteMini, MOYEN } from './minijeux.js';
+import { manquantes, gainATerre, refusColmatage } from './radeau.js';
+import { aideDe, occasions, chocs, note as noteMini, estFilet, cleDeFin, MOYEN } from './minijeux.js';
+import { avancer } from './chanson.js';
 
 const pluriel = (n, mot, mots = `${mot}s`) => `${n} ${Math.abs(n) > 1 ? mots : mot}`;
 const signe = (n) => (n > 0 ? `+${n}` : `−${-n}`);
@@ -70,7 +74,7 @@ const NEFASTES = ['blesses', 'malades', 'morts', 'risque'];
 /** À quoi sert chaque objet, rappelé à côté du gain. */
 const USAGES = {
   outils: `+${REGLES.rationsParOutil} rations à chaque fouille`, medicaments: 'pour soigner',
-  armes: 'si vous mourez de faim (facultatif)', artefacts: 'pour gagner de l\'expérience à la fin',
+  armes: 'si vous mourez de faim (facultatif)', artefacts: 'des points à la fin',
 };
 
 /** Un effet en chiffres ou en mots. */
@@ -193,6 +197,9 @@ const voyageAffiche = (etat, contenu) => (estimable(etat) ? voyage(etat, contenu
  */
 const eloignement = (miles) => (miles <= 110 * REGLES.distances ? 'tout près' : miles <= 180 * REGLES.distances ? 'loin' : 'très loin');
 
+/** Grande carte : les jours jusqu'au refuge ; sans elle, 0 (rien à montrer). */
+const voyageConnu = (etat, contenu) => (atout(etat, contenu, 'grandeCarte') ? voyageAffiche(etat, contenu) : 0);
+
 /** Couleur des jours : les jours restants seuls, sans la route. */
 const JOURS_JUSTE = 6;
 const JOURS_DANGER = 3;
@@ -233,6 +240,27 @@ const phraseDisette = (soirs) => (soirs ? `⚠ À manger pour ${pluriel(soirs, '
 
 // --- Écrans ---
 
+/** L'œil : un objet se cache-t-il ici ? Le flair : et sur la prochaine île (les refuges n'en cachent pas) ? */
+function indices(etat, contenu) {
+  const dire = (ile, oui, non) => ({ icone: 'objet', texte: etat.caches?.[ile] ? oui : non, ton: etat.caches?.[ile] ? 'bon' : 'neutre' });
+  return [
+    ...(atout(etat, contenu, 'oeil') ? [dire(etat.ileActuelle, 'Objet caché ici', 'Aucun objet ici')] : []),
+    ...(atout(etat, contenu, 'flair') && etat.destination ? [dire(etat.destination, 'Objet à l\'île suivante', 'Rien à l\'île suivante')] : []),
+  ];
+}
+
+/** Le troisième choix d'une île, seulement s'il manque une planche : à part des deux bords. */
+function reparation(etat, contenu) {
+  const gain = gainATerre(etat, contenu);
+  if (!gain) return null;
+  const texte = contenu.textes.radeau.reparer;
+  const n = besoin(etat, contenu);
+  return action({ type: 'REPARER' }, texte.bouton, {
+    sur: [effet('objet', `+${planches(gain)}`, 'bon')], note: `−1 jour · −${pluriel(n, 'ration')} · pas de fouille`,
+    gain,
+  });
+}
+
 function planification(etat, contenu) {
   const ile = ileParId(contenu, etat.ileActuelle);
   const cible = ileParId(contenu, etat.destination);
@@ -266,7 +294,9 @@ function planification(etat, contenu) {
   const libelleRecolte = ile.recolteMax >= 22 ? 'Récolte riche'
     : ile.recolteMax <= 12 ? 'Récolte pauvre' : 'Récolte moyenne';
   const libelleDanger = ile.danger === 0 ? 'Île paisible' : ile.danger <= 0.3 ? 'Un peu dangereuse' : 'Dangereuse';
+  const eclair = fouilleEclair(etat, contenu);
   return {
+    reparer: reparation(etat, contenu),
     surtitre: `Jour ${etat.jour} · vous êtes sur une île`,
     titre: ile.nom,
     situation: [
@@ -276,12 +306,14 @@ function planification(etat, contenu) {
     etiquettes: [
       { icone: 'vivres', texte: libelleRecolte, ton: 'neutre' },
       { icone: ile.danger ? 'attention' : 'ok', texte: libelleDanger, ton: ile.danger ? 'mauvais' : 'bon' },
+      ...indices(etat, contenu),
     ],
     textes: [ile.description],
     replique: mouette(contenu, 'planification', decalage(etat) + etat.compteurs.explorations + etat.ilesAtteintes),
     actions: [
       action({ type: 'EXPLORER' }, 'Fouiller l\'île', {
-        court: 'Fouiller', duree: '1 jour', prevu: { jours: -1 },
+        // Fouille éclair : le prix écrit est le vrai.
+        court: 'Fouiller', duree: eclair ? '0 jour' : '1 jour', prevu: eclair ? {} : { jours: -1 },
         sur: [effet('vivres', min === max ? `+${min} rations` : `+${min} à ${max} rations`, 'bon'),
           ...(ajouts ? [effet('objet', ajouts)] : [])],
         risques: ile.danger > 0 ? [{ chance: chances(ile.danger), effets: [effet('blesse', 'accident', 'mauvais')] }] : [],
@@ -304,14 +336,14 @@ const etatDe = (m) => (m.estMalade && m.estBlesse ? 'Maladie et blessure' : m.es
 function calculRepas(etat, contenu) {
   const d = detailRepas(etat, contenu);
   const termes = [`${d.aBord} à bord`,
-    d.cuisine ? `Cuisine −${d.cuisine}` : '',
-    d.bonus ? `bonus ${signe(-d.bonus)}` : ''].filter(Boolean).join(', ');
+    d.cuisine ? `Cuisine −${d.cuisine}` : ''].filter(Boolean).join(', ');
   return `${termes} : ${pluriel(d.total, 'ration')} ce soir${d.plancher ? ' (au moins 1)' : ''}.`;
 }
 
 /** Annonce du repas avant la nuit : le calcul, ou le repas offert ; la disette est dite comme telle. */
 function annonceRepas(etat, contenu) {
   if (etat.repasOffert) return 'Repas du soir : offert par le chef.';
+  if (soupePrete(etat, contenu)) return 'Repas du soir : soupe de rien, sans rations.';
   const manque = etat.vivres < besoin(etat, contenu) ? ` Vous en avez ${etat.vivres}.` : '';
   return `${calculRepas(etat, contenu)}${manque}`;
 }
@@ -347,6 +379,41 @@ function soins(etat, contenu) {
       principal: enAttente,
     },
     actions: [action({ type: 'PASSER' }, libelle, { note: annonceRepas(etat, contenu), secondaire: enAttente })],
+  };
+}
+
+/** Le soir : les activités proposées, leur effet écrit avant de choisir, et « Dormir ». */
+function soiree(etat, contenu) {
+  const t = contenu.textes.soir;
+  return {
+    surtitre: `Jour ${etat.jour} · soir`,
+    titre: t.titre,
+    textes: [t.question],
+    soiree: etat.ecran.choix.map((id) => {
+      const a = activiteParId(contenu, id);
+      return { id, titre: a.titre, texte: direActivite(etat, contenu, a, a.texte), image: `cartes/soir/${a.groupes[0]}` };
+    }),
+    actions: [action({ type: 'SOIR', id: null }, t.dormir, { note: annonceRepas(etat, contenu) })],
+  };
+}
+
+/** La carte d'alerte : le radeau prend l'eau en mer. Les choix impossibles restent écrits avec leur raison. */
+function fuite(etat, contenu) {
+  const t = contenu.textes.fuite;
+  const soirs = Math.max(1, etat.fuite ?? 1);
+  const choix = ['outil', 'bricoleur'].map((id) => ({
+    id, nom: t[id].bouton, effet: t[id].precision, raison: refusColmatage(etat, contenu, id),
+  }));
+  const possibles = choix.filter((c) => !c.raison);
+  const rien = possibles.length ? t.rien : t.continuer;
+  return {
+    surtitre: `La nuit · ${t.surtitre[soirs]}`,
+    titre: t.titre,
+    textes: [t.soirs[soirs], possibles.length ? '' : t.impossible].filter(Boolean),
+    art: 'tempete:radeau',
+    // `dernier` : ne rien faire alors qu'on peut réparer est le seul geste irréversible, il se confirme.
+    fuite: { soirs, choix, dernier: soirs === 1 && possibles.length > 0, garder: t.rester },
+    actions: [...possibles.map((c) => action({ type: 'COLMATER', id: c.id }, c.nom)), action({ type: 'COLMATER', id: null }, rien)],
   };
 }
 
@@ -431,6 +498,7 @@ function equipe(etat, contenu) {
       rang: f.rang,
       motRecrue: contenu.textes.motsRecrues?.[m.id] ?? '',
       talent: tableeDe(contenu, m.id)?.nom ?? '',
+      groupes: groupesDe(etat, contenu, m.id),
       talentEffet: talentDe(etat, contenu, m.id),
       plus: plusDe(contenu, m.id)?.texte ?? '',
       tablee: tableeDe(contenu, m.id)?.nom ?? '',
@@ -512,7 +580,8 @@ function unProbleme(etat, contenu) {
   const personnes = etat.equipage.map((m) => {
     const raison = indisponibilite(etat, contenu, m.id);
     return {
-      id: m.id, nom: fiche(contenu, m.id).nom, groupe: tableeDe(contenu, m.id)?.nom ?? '', raison,
+      id: m.id, nom: fiche(contenu, m.id).nom, raison,
+      groupe: `${tableeDe(contenu, m.id)?.nom ?? ''}${m.estBlesse && !raison ? ' · blessé' : ''}`,
       ...(raison ? {} : apercuDe(m.id)),
     };
   // La meilleure issue d'abord, les personnes restées à bord à la fin.
@@ -559,13 +628,14 @@ function bilanEpreuve(etat, contenu) {
 const ECRANS_EPREUVE = { ouverture, probleme: unProbleme, bilan: bilanEpreuve };
 
 function butin(etat, contenu) {
+  const meds = medicamentsDuButin(etat, contenu);
   return {
     surtitre: contenu.textes.epreuves.bilanTitre,
     titre: contenu.textes.epreuves.recompenseOui,
     textes: [],
     actions: [
-      action({ type: 'BUTIN', genre: 'medicaments' }, `${REGLES.butinMedicaments} médicaments`),
-      action({ type: 'BUTIN', genre: 'recrue' }, '1 personne de plus', {
+      action({ type: 'BUTIN', genre: 'medicaments' }, `${meds} médicaments`),
+      action({ type: 'BUTIN', genre: 'recrue' }, atout(etat, contenu, 'mainTendue') ? '1 personne et 1 médicament' : '1 personne de plus', {
         indisponible: etat.equipage.length < REGLES.equipageMax && etat.pioche.length ? '' : 'Plus de place',
       }),
     ],
@@ -592,7 +662,8 @@ function aLEau(etat, contenu) {
     if (id === null) return { id, nom: t.rien.replace(' {nom} disparaît.', ''), effet: sur ? dire(t.leclerc) : dire('{nom} disparaît.') };
     if (id === 'corde' || id === 'bouee') return { id, nom: nomObjet(contenu, id), effet: dire(t[id]) };
     const qui = fiche(contenu, id).nom;
-    return { id, nom: `${qui} · ${tableeDe(contenu, id)?.nom ?? ''}`, effet: sur ? dire(t.leclerc) : dire(marin(etat, contenu, id) ? t.marin : t.autre, qui) };
+    const autre = facteurNageurs(etat, contenu) < 1 ? t.nageur : t.autre;
+    return { id, nom: `${qui} · ${tableeDe(contenu, id)?.nom ?? ''}`, effet: sur ? dire(t.leclerc) : dire(marin(etat, contenu, id) ? t.marin : accorder(autre, contenu, etat.aLEau.victime), qui) };
   // `effetJeu` : ce qu'il faut lire quand le sauvetage se joue.
   }).map((c) => (c.id === null ? c : { ...c, effetJeu: risqueDe(etat, contenu, c.id) }));
   const protege = protection(etat, contenu);
@@ -606,8 +677,14 @@ function aLEau(etat, contenu) {
   };
 }
 
+/**
+ * Les mots communs aux mini-jeux que l'interface lit tels quels. Les gabarits (`passer`, `aide`, `recharge`) sont
+ * remplis ici par le moteur : la vue ne porte jamais de variable non remplacée.
+ */
+const motsCommuns = ({ passer, aide, recharge, ...reste }) => reste;
+
 /** « +3 rations » : ce que vaut une issue du jeu `id`. */
-const gainDe = (id, issue) => `+${pluriel(REGLES.miniJeux.peche[issue], 'ration')}`;
+const gainDe = (id, issue) => `+${pluriel(REGLES.miniJeux[id === 'filetNuit' ? 'filetNuit' : 'peche'][issue], 'ration')}`;
 
 const gainEcope = (n) => `${n} ration${n > 1 ? 's' : ''}`;
 
@@ -623,28 +700,154 @@ function miniJeu(etat, contenu) {
   const groupe = contenu.tablees.find((x) => x.id === jeu.groupe)?.nom ?? '';
   const n = comptes(etat, contenu)[jeu.groupe] ?? 0;
   if (m.id === 'repecher' || m.id === 'ecoper') return miniJeuDuBord(etat, contenu);
+  if (['voile', 'chanson', 'gaffe'].includes(m.id)) return miniJeuDuSoir(etat, contenu);
+  if (m.id === 'mouette' || m.id === 'decombres') return miniJeuAccessoire(etat, contenu);
+  if (m.id === 'toits') return miniJeuDesToits(etat, contenu);
   return {
     titre: jeu.titre,
     textes: [jeu.consigne],
     art: null,
     miniJeu: {
       id: m.id,
+      // Un jeu du soir se joue de nuit.
+      nuit: m.suite.type === 'veillee',
       consigne: jeu.consigne,
       consigneReduite: jeu.consigneReduite ?? jeu.consigne,
       enjeu: jeu.enjeu,
       indice: jeu.indice ?? '',
       aide: t.commun.aide.replace('{groupe}', groupe).replace('{n}', n).replace('{effet}', jeu.aide[niveau]),
       passer: m.touches.length ? '' : t.commun.passer.replace('{gain}', gainDe(m.id, MOYEN)),
-      commun: t.commun,
+      commun: motsCommuns(t.commun),
       mots: jeu,
       disposition: structuredClone(m.disposition),
       touches: [...m.touches],
       reussites: m.reussites,
       essais: occasions(m),
       // Résultat de chaque essai fait, pour les marques et le mot qui suit un jet.
-      marques: m.touches.map((x, i) => (m.id === 'filet' ? x === m.disposition.jets[i].banc : x === 1)),
+      marques: m.touches.map((x, i) => (estFilet(m.id) ? x === m.disposition.jets[i].banc : x === 1)),
       fini: m.issue !== null,
       resultat: m.issue === null ? '' : jeu[['rate', 'moyen', 'reussi'][noteMini(m)]],
+      jouees: (etat.miniJeuxJoues ?? []).length,
+    },
+    actions: [],
+  };
+}
+
+/**
+ * Les jeux du soir et la gaffe : même forme que les autres ; le résultat affiché à la fin est celui qui sera donné.
+ */
+function miniJeuDuSoir(etat, contenu) {
+  const m = etat.miniJeu;
+  const t = contenu.minijeux;
+  const jeu = t[m.id];
+  const niveau = aideDe(etat, contenu, m.id);
+  const effet = jeu.aide[niveau];
+  return {
+    titre: jeu.titre,
+    textes: [jeu.consigne],
+    art: null,
+    miniJeu: {
+      id: m.id,
+      nuit: m.suite.type === 'veillee',
+      consigne: jeu.consigne,
+      consigneReduite: jeu.consigneReduite ?? jeu.consigne,
+      enjeu: m.disposition.bois ? jeu.enjeuBois : jeu.enjeu,
+      indice: '',
+      // La phrase de l'aide nomme déjà le groupe ; vide quand personne n'aide.
+      aide: effet,
+      passer: m.touches.length || m.issue !== null ? '' : (m.disposition.bois ? jeu.passerBois : jeu.passer),
+      commun: motsCommuns(t.commun),
+      // Le courant de la gaffe est écrit ici.
+      mots: m.id === 'gaffe' ? { ...jeu, courant: jeu.courant.replace('{sens}', m.disposition.courant) } : jeu,
+      disposition: structuredClone(m.disposition),
+      touches: [...m.touches],
+      reussites: m.reussites,
+      // La gaffe compte ses lancers ; la voile et la chanson n'ont pas de marques.
+      essais: m.id === 'gaffe' ? occasions(m) : 0,
+      marques: m.id === 'gaffe' ? m.touches.map((x) => x === 1) : [],
+      // Chanson : le couplet en cours et la place dans la suite.
+      ...(m.id === 'chanson' ? { avance: avancer(m) } : {}),
+      fini: m.issue !== null,
+      resultat: m.issue === null ? '' : jeu[cleDeFin(m, m.issue)],
+      jouees: (etat.miniJeuxJoues ?? []).length,
+    },
+    actions: [],
+  };
+}
+
+/**
+ * La mouette et les décombres : un essai par oiseau ou par cachette. L'aide « plus lents » ne se dit pas quand
+ * les oiseaux sont posés.
+ */
+function miniJeuAccessoire(etat, contenu) {
+  const m = etat.miniJeu;
+  const t = contenu.minijeux;
+  const jeu = t[m.id];
+  const d = m.disposition;
+  const niveau = aideDe(etat, contenu, m.id);
+  const oiseaux = m.id === 'mouette';
+  const consigne = !oiseaux && d.essais > REGLES.miniJeux.decombres.essais ? jeu.consigne4 : jeu.consigne;
+  return {
+    titre: jeu.titre,
+    textes: [consigne],
+    art: null,
+    miniJeu: {
+      id: m.id,
+      nuit: false,
+      consigne,
+      consigneReduite: jeu.consigneReduite ?? consigne,
+      enjeu: jeu.enjeu,
+      indice: jeu.indice ?? '',
+      aide: d.calme && niveau < 3 ? '' : jeu.aide[niveau],
+      passer: m.touches.length || m.issue !== null ? '' : jeu.passer,
+      commun: motsCommuns(t.commun),
+      mots: jeu,
+      disposition: structuredClone(d),
+      touches: [...m.touches],
+      reussites: m.reussites,
+      essais: occasions(m),
+      marques: m.touches.map((x) => {
+        if (!oiseaux) return d.cachettes[x].bonne;
+        return d.calme ? d.voleuses[x] : x % 2 === 1;
+      }),
+      fini: m.issue !== null,
+      resultat: m.issue === null ? '' : jeu[['rate', 'moyen', 'reussi'][m.issue]],
+      jouees: (etat.miniJeuxJoues ?? []).length,
+    },
+    actions: [],
+  };
+}
+
+/** Entre les toits : un essai par obstacle (par carrefour sans mouvement). L'aide ne vaut que pour le radeau qui bouge. */
+function miniJeuDesToits(etat, contenu) {
+  const m = etat.miniJeu;
+  const t = contenu.minijeux;
+  const jeu = t.toits;
+  const d = m.disposition;
+  return {
+    titre: jeu.titre,
+    textes: [jeu.consigne],
+    art: null,
+    miniJeu: {
+      id: m.id,
+      nuit: false,
+      consigne: jeu.consigne,
+      consigneReduite: jeu.consigneReduite,
+      enjeu: jeu.enjeu,
+      indice: '',
+      aide: d.calme ? '' : jeu.aide[d.niveau],
+      passer: m.touches.length || m.issue !== null ? ''
+        : t.commun.passer.replace('{gain}', `+${pluriel(REGLES.miniJeux.toits.rations, 'ration')}`),
+      commun: motsCommuns(t.commun),
+      mots: jeu,
+      disposition: structuredClone(d),
+      touches: [...m.touches],
+      reussites: m.reussites,
+      chocs: chocs(m),
+      essais: occasions(m),
+      marques: m.touches.map((x, i) => (d.calme ? x === d.carrefours[i] : x === 1)),
+      fini: m.issue !== null,
+      resultat: m.issue === null ? '' : jeu[['rate', 'moyen', 'reussi'][m.issue]],
       jouees: (etat.miniJeuxJoues ?? []).length,
     },
     actions: [],
@@ -655,7 +858,16 @@ function miniJeu(etat, contenu) {
 const risqueDe = (etat, contenu, id) => {
   const t = contenu.minijeux.repecher.risque;
   if (leclerc(etat, contenu)) return t.protege;
-  return envoiSur(etat, contenu, id) ? t.sur : t.autre;
+  if (envoiSur(etat, contenu, id)) return t.sur;
+  return facteurNageurs(etat, contenu) < 1 ? t.nageur : t.autre;
+};
+
+/**
+ * Accorde `{il}`, `{lui}` et `{e}` avec la personne `id` (féminin si elle est dans `contenu.femmes`).
+ */
+const accorder = (texte, contenu, id) => {
+  const f = contenu.femmes.includes(id);
+  return texte.replaceAll('{il}', f ? 'elle' : 'il').replaceAll('{lui}', f ? 'elle' : 'lui').replaceAll('{e}', f ? 'e' : '');
 };
 
 /** Repêcher et écoper : même forme que les jeux de pêche, avec leurs propres consignes et enjeux. */
@@ -665,27 +877,31 @@ function miniJeuDuBord(etat, contenu) {
   const jeu = t[m.id];
   const d = m.disposition;
   const eau = m.id === 'repecher';
-  const nom = eau ? fiche(contenu, m.victime).nom : '';
+  const victime = eau ? fiche(contenu, m.victime) : null;
+  const nom = victime?.nom ?? '';
   const titre = jeu.titre.replace('{nom}', nom);
   const n = eau ? d.marins : comptes(etat, contenu)[jeu.groupe] ?? 0;
   const groupe = contenu.tablees.find((x) => x.id === jeu.groupe)?.nom ?? '';
-  const passer = eau ? jeu.passer[m.sur ? 0 : 1] : gainEcope(Math.min(d.perdues, REGLES.miniJeux.ecoper[MOYEN]));
+  const consigne = accorder(jeu.consigne, contenu, m.victime);
+  // Bons nageurs : le risque annoncé à qui passe le jeu baisse.
+  const nonSur = facteurNageurs(etat, contenu) < 1 ? jeu.passerNageur : jeu.passer?.[1];
+  const passer = eau ? accorder(m.sur ? jeu.passer[0] : nonSur, contenu, m.victime) : gainEcope(Math.min(d.perdues, REGLES.miniJeux.ecoper[MOYEN]));
   const consigneReduite = eau ? jeu.courant.replace('{sens}', d.courant) : jeu.consigneReduite.replace('{n}', d.reussi);
   return {
     titre,
-    textes: [jeu.consigne],
+    textes: [consigne],
     art: null,
     miniJeu: {
       id: m.id,
-      consigne: jeu.consigne,
+      consigne,
       consigneReduite,
       enjeu: eau ? risqueDe(etat, contenu, m.envoi) : jeu.enjeu,
       indice: '',
       aide: eau ? (n ? jeu.aide.replace('{n}', n) : '')
         : `${t.commun.aide.replace('{groupe}', groupe).replace('{n}', n).replace('{effet}', jeu.aide[d.niveau])}${d.pompe ? ` ${jeu.pompe}` : ''}`,
       passer: m.touches.length || m.issue !== null ? '' : t.commun.passer.replace('{gain}', passer),
-      commun: t.commun,
-      mots: { ...jeu, titre },
+      commun: motsCommuns(t.commun),
+      mots: { ...jeu, titre, ...(eau ? { consigne, zones: jeu.zones.map((z) => accorder(z, contenu, m.victime)) } : {}) },
       disposition: structuredClone(d),
       envoi: m.envoi ?? null,
       touches: [...m.touches],
@@ -717,7 +933,7 @@ function negociation(etat, contenu) {
   const bonus = (comptes(etat, contenu)[n.groupe] ?? 0) >= 2 ? n.bonus.effet : '';
   const resultats = ['accord', 'moitie', 'rate'].map((cle, i) => ({
     cle, cases: ['5', '3-4', '0-2'][i], nom: t.noms[cle],
-    effet: cle === 'accord' && bonus ? `${n.accord.effet} + ${bonus}` : n[cle].effet,
+    effet: cle === 'accord' && bonus ? `${n.accord.effet}, ${bonus}` : n[cle].effet,
     courant: issueDe(jauge) === cle,
   }));
   const qui = !g.orateur ? t.muet : avance ? t.avance.replace('{nom}', nom).replace('{groupe}', groupe) : t.orateur.replace('{nom}', nom);
@@ -746,6 +962,36 @@ function negociation(etat, contenu) {
     actions: g.phase === 'entree' ? [action({ type: 'PARLER' }, t.parler),
       ...(n.impose ? [] : [action({ type: 'PASSER_CHEMIN' }, t.passer)])] : [],
   };
+}
+
+/** « Il manque 1 Cuisine, 2 Marins. » : les zéros sont omis ; '' quand le combo est allumé. */
+function phraseManque(contenu, x) {
+  const t = contenu.textes.combos;
+  // Les groupes ont un nom au pluriel : « 1 Bricoleur », « 1 Rescapé » ; « Cuisine » ne change pas.
+  const nom = (i, n) => {
+    const pluriels = contenu.tablees.find((g) => g.id === x.combo.groupes[i])?.nom ?? '';
+    return n === 1 ? pluriels.replace(/s$/, '') : pluriels;
+  };
+  const parts = [x.manque.a ? `${x.manque.a} ${nom(0, x.manque.a)}` : '', x.manque.b ? `${x.manque.b} ${nom(1, x.manque.b)}` : '']
+    .filter(Boolean);
+  if (x.manque.reste) parts.push(parts.length ? `et ${x.manque.reste} ${t.ouAutre}` : `${x.manque.reste} ${t.ouAutre}`);
+  return parts.length ? t.manque.replace('{liste}', parts.join(', ').replace(', et ', ' et ')) : '';
+}
+
+/** Les combos tels qu'on les montre : les allumés, puis les plus proches, puis l'ordre de la table. */
+function vueCombos(etat, contenu) {
+  const t = contenu.textes.combos;
+  const groupe = (id) => contenu.tablees.find((g) => g.id === id)?.nom ?? '';
+  return avancee(etat, contenu)
+    .sort((a, b) => Number(b.actif) - Number(a.actif) || b.compte - a.compte)
+    .map((x) => ({
+      id: x.combo.id, nom: x.combo.nom, raison: x.combo.raison, texte: x.combo.texte, groupes: [...x.combo.groupes],
+      actif: x.actif, compte: x.compte, etat: x.actif ? t.etat : '',
+      avec: x.combo.groupes.map((g, i) => `${groupe(g)} ${x.comptes[i]}`).join(x.actif ? ' + ' : ' · '),
+      manque: phraseManque(contenu, x),
+      avancee: t.avancee.replace('{nom}', x.combo.nom).replace('{n}', x.compte),
+      allume: t.allume.replace('{nom}', x.combo.nom),
+    }));
 }
 
 /** Les quatre fanions : combien à bord, et la force du bonus. */
@@ -812,7 +1058,8 @@ function choixDuChef(etat, contenu) {
     });
   return {
     titre: 'Choisissez votre chef',
-    textes: ['Son bonus vaut tant qu\'il est à bord. S\'il meurt, il est perdu.'],
+    textes: [atout(etat, contenu, 'releve') ? 'Son bonus reste, même après sa mort : La relève.'
+      : 'Son bonus vaut tant qu\'il est à bord. S\'il meurt, il est perdu.'],
     cases,
     actions: cases.filter((c) => !c.bloque).map((c) => action({ type: 'CHEF', id: c.id }, `Choisir ${c.nom}`)),
   };
@@ -848,32 +1095,57 @@ function quai(etat, contenu) {
   };
 }
 
-/** Savoirs d'un profil, groupés par rang (menu et partie). */
-export function vueSavoirs(profil, contenu) {
-  const rangs = [...new Set(contenu.competences.map((c) => c.rang))];
+/** Tant qu'aucune épreuve n'a été vécue, les compétences qui parlent de missions restent secrètes. */
+const cachee = (profil, n) => n.secret && !profil.mesures?.epreuvesVecues && !profil.mesures?.tempetesAtteintes;
+const nomVu = (profil, n) => (cachee(profil, n) ? '???' : n.nom);
+
+/** Une compétence telle qu'on la montre : son état, son prix, ce qu'il manque et ce qu'elle demande. */
+function noeudVu(profil, contenu, n) {
+  const acquis = profil.arbre.includes(n.id);
+  const manque = Math.max(0, n.prix - profil.xpDisponible);
+  let etat = 'payable';
+  if (acquis) etat = 'acquis';
+  else if (n.bientot) etat = 'bientot';
+  else if (!ouverte(profil, n)) etat = 'ferme';
+  else if (manque) etat = 'manque';
   return {
-    ouvert: profil.arbreOuvert,
-    xpTotal: profil.xpTotal,
+    id: n.id, rang: n.rang, nom: nomVu(profil, n), effet: cachee(profil, n) ? '???' : n.effet,
+    image: `competences/${n.logo}`, imageFerme: `competences/${n.logo}_ferme`,
+    prix: n.prix, etat, manque: etat === 'manque' ? manque : 0,
+    demande: etat === 'ferme' ? n.apres.map((id) => nomVu(profil, noeudParId(contenu, id))).join(' ou ') : '',
+  };
+}
+
+/** La compétence la plus proche, ou null quand tout est acquis. */
+function procheVue(profil, contenu) {
+  const p = prochaine(profil, contenu);
+  if (!p) return null;
+  const { noeud: n, arbre } = p;
+  return {
+    id: n.id, arbre: arbre.id, arbreNom: arbre.nom, nom: nomVu(profil, n), image: `competences/${n.logo}`,
+    prix: n.prix, payable: profil.xpDisponible >= n.prix, manque: Math.max(0, n.prix - profil.xpDisponible),
+  };
+}
+
+/** Les cinq arbres d'un profil (menu et partie). L'interface ne calcule ni prix ni état. */
+export function vueArbres(profil, contenu) {
+  return {
     xpDisponible: profil.xpDisponible,
-    seuil: REGLES.xpOuverture,
-    rangs: rangs.map((rang) => ({
-      rang,
-      savoirs: contenu.competences.filter((c) => c.rang === rang).map((c) => {
-        const acquis = profil.competences[c.id];
-        const niveau = acquis?.niveau ?? 0;
-        const refus = refusApprentissage(profil, c);
-        return {
-          id: c.id, nom: c.nom, connu: Boolean(acquis?.decouverte), niveau, max: c.niveauMax,
-          description: c.description, cout: niveau < c.niveauMax ? c.seuils[niveau] : null, refus,
-        };
-      }),
+    xpTotal: profil.xpTotal,
+    prochaine: procheVue(profil, contenu),
+    arbres: contenu.arbres.map((a) => ({
+      id: a.id, nom: a.nom, image: `arbres/${a.id}`,
+      acquises: a.noeuds.filter((n) => profil.arbre.includes(n.id)).length, total: a.noeuds.length,
+      noeuds: a.noeuds.map((n) => noeudVu(profil, contenu, n)),
     })),
   };
 }
 
 /** Un conseil qui répond à la cause réelle de la défaite. */
-function conseilDefaite(etat) {
+function conseilDefaite(etat, contenu) {
   const c = etat.compteurs;
+  // Un naufrage a sa propre réponse, avant tout conseil sur la tempête.
+  if (etat.fin.motif === 'naufrage') return contenu.textes.naufrage.conseil;
   if (etat.epreuves.tempete !== null && etat.epreuves.tempete < 2) return 'Prenez au moins 3 groupes différents.';
   if (etat.fin.motif === 'submersion') {
     return c.explorations >= 2 * Math.max(1, etat.ilesAtteintes)
@@ -888,6 +1160,7 @@ function conseilDefaite(etat) {
 /** Une raison principale et un seul conseil. */
 function fin(etat, contenu) {
   const c = etat.compteurs;
+  const arbresVus = procheVue(etat.profil, contenu);
   const { victoire, motif } = etat.fin;
   const reste = etat.ilesTotal - etat.ilesAtteintes;
   const survivants = etat.equipage.length;
@@ -898,23 +1171,25 @@ function fin(etat, contenu) {
     const restants = etat.joursTotal - etat.jour + 1;
     titre = 'Le refuge !';
     cause = `Vous sauvez ${pluriel(survivants, 'personne')}, ${restants > 1 ? `avec ${pluriel(restants, 'jour')} d'avance` : 'le tout dernier jour'}.`;
+  } else if (motif === 'naufrage') {
+    ({ titre, cause } = contenu.textes.naufrage);
   } else if (motif === 'population') {
     titre = 'Plus personne à bord';
     const morts = [['La faim a', c.famine], ['La maladie a', c.maladie], ['Les accidents et les noyades ont', c.accident]]
       .sort((a, b) => b[1] - a[1])[0];
     cause = `${morts[0]} emporté ${pluriel(morts[1], 'personne')}.`;
   }
-  const conseil = victoire ? '' : conseilDefaite(etat);
+  const conseil = victoire ? '' : conseilDefaite(etat, contenu);
 
   const chiffre = (nom, valeur) => ({ nom, valeur: String(valeur) });
   return {
     titre,
     fin: {
-      victoire, cause, conseil, xp: etat.xpGagnee,
+      victoire, motif, cause, conseil, xp: etat.xpGagnee, points: etat.profil.xpDisponible, prochaine: arbresVus,
       debloques: etat.debloquesPartie.map((id) => `Débloqué : ${fiche(contenu, id).nom} !`),
       presentation: etat.debloquesPartie.length ? 'À votre prochaine attente au quai, cette personne se présente.' : '',
       // Emma à bord : la défaite se dit sobrement, sans réplique.
-      sobre: !victoire && etat.equipage.some((m) => m.id === 'emma'), apprendre: etat.profil.arbreOuvert,
+      sobre: !victoire && etat.equipage.some((m) => m.id === 'emma'),
       chiffres: [
         chiffre('Survivants', survivants),
         chiffre('Étapes', `${etat.ilesAtteintes} sur ${etat.ilesTotal}`),
@@ -924,7 +1199,7 @@ function fin(etat, contenu) {
         chiffre('Rations restantes', etat.vivres), chiffre('Morts de faim', c.famine),
         chiffre('Morts de maladie', c.maladie), chiffre('Morts par noyade ou accident', c.accident), chiffre('Enlèvements', c.enlevement),
         chiffre('Sacrifiés', c.sacrifies), chiffre('Recrues', c.recrues),
-        chiffre('Décisions en mer', c.dilemmes), chiffre('Expérience gagnée', `+${etat.xpGagnee}`),
+        chiffre('Décisions en mer', c.dilemmes), chiffre('Points gagnés', `+${etat.xpGagnee}`),
       ],
     },
     actions: [],
@@ -951,6 +1226,7 @@ function resultats(etat, contenu) {
       ...cas('vivres', etat.vivres), ...cas('equipage', etat.equipage.length),
       ...(etat.equipage.length ? cas('moral', moralEquipe(etat)) : []),
       ...cas('inaptes', inaptes(etat), false), ...cas('outils', etat.inventaire.outils, false),
+      ...cas('radeau', etat.radeau, false),
     ],
     morts: noms(b.morts),
     arrivants: noms(b.arrivants),
@@ -978,6 +1254,10 @@ function contenuEcran(etat, contenu) {
       return planification(etat, contenu);
     case 'soins':
       return soins(etat, contenu);
+    case 'soiree':
+      return soiree(etat, contenu);
+    case 'fuite':
+      return fuite(etat, contenu);
     case 'recrutement':
       return recrutement(etat, contenu);
     case 'miniJeu':
@@ -1005,7 +1285,7 @@ function contenuEcran(etat, contenu) {
         textes: [phrase],
         replique: mouette(contenu, 'apparition', decalage(etat) + etat.compteurs.apparitions),
         actions: [
-          action({ type: 'APPROCHER' }, 'Aller voir', { note: 'Coûte une demi-journée. Des rations ou des compagnons à gagner, davantage si vous en manquez. Parfois un risque. Vous verrez avant de choisir.' }),
+          action({ type: 'APPROCHER' }, 'Aller voir', { note: `${arretGratuit(etat, contenu) ? 'Virage court : aucun temps perdu cette fois.' : 'Coûte une demi-journée.'} Des rations ou des compagnons à gagner, davantage si vous en manquez. Parfois un risque. Vous verrez avant de choisir.` }),
           action({ type: 'IGNORER' }, 'Garder le cap', { note: 'La route continue.' }),
         ],
       };
@@ -1014,7 +1294,9 @@ function contenuEcran(etat, contenu) {
       const d = dilemmeParId(contenu, ecran.id);
       const poses = choixDe(contenu, ecran);
       // « Parler » n'a pas de chiffres à découvrir : les résultats sont écrits avant de commencer.
-      const su = poses.map((c, i) => Boolean(c.parler) || connue(etat.profil, d.id, i));
+      // Le choix qui se joue à la gaffe (noté à l'approche) n'a pas non plus de chiffres à découvrir.
+      const joue = (i) => Boolean(ecran.gaffe) && i === d.gaffe?.choix;
+      const su = poses.map((c, i) => Boolean(c.parler) || joue(i) || connue(etat.profil, d.id, i));
       const choix = poses.map((c) => selonBesoin(etat, contenu, c));
       // Dit pourquoi les gains sont plus gros, seulement s'ils le sont ; dans le surtitre pour rester court.
       const grossi = JSON.stringify(choix) !== JSON.stringify(poses);
@@ -1025,18 +1307,28 @@ function contenuEcran(etat, contenu) {
         replique: d.replique ?? '',
         art: d.id,
         actions: choix.map((c, i) => action({ type: 'CHOISIR', choix: i }, c.libelle, {
-          ...(c.parler ? { sur: [effet('ok', ecran.impose ? 'à négocier' : 'à négocier (demi-journée)')] } : apercu(c, su[i])),
-          court: c.parler ? c.libelle : d.courts?.[i] ?? c.libelle, prevu: c.parler ? {} : variations(c, su[i]),
+          ...(c.parler ? { sur: [effet('ok', ecran.impose || arretGratuit(etat, contenu) ? 'à négocier' : 'à négocier · demi-journée')] }
+            : joue(i) ? { sur: [effet('ok', 'à la gaffe : rations et outil')] } : apercu(c, su[i])),
+          court: c.parler ? c.libelle : d.courts?.[i] ?? c.libelle, prevu: c.parler || joue(i) ? {} : variations(c, su[i]),
           // « Parler » ne se « découvre » pas : ni marque « déjà essayé », ni compte dans le carnet.
-          indisponible: indisponible(etat, c), connu: c.parler ? false : su[i], parler: Boolean(c.parler),
+          indisponible: indisponible(etat, c), connu: c.parler || joue(i) ? false : su[i], parler: Boolean(c.parler),
         })),
       };
     }
     case 'rapport': {
       const enMer = etat.lieu === 'mer';
+      if (ecran.eclair) {
+        return {
+          surtitre: `Jour ${etat.jour} · fouille éclair`,
+          titre: 'La fouille est finie',
+          textes: [],
+          ...resultats(etat, contenu),
+          actions: [action({ type: 'CONTINUER' }, 'Continuer')],
+        };
+      }
       return {
         surtitre: `Jour ${etat.jour} · soir`,
-        titre: enMer ? 'Le soir en mer' : 'La fouille est finie',
+        titre: ecran.reparation ? 'Radeau réparé' : enMer ? 'Le soir en mer' : 'La fouille est finie',
         textes: [],
         ...resultats(etat, contenu),
         actions: [action({ type: 'CONTINUER' }, 'Passer la nuit', { note: repas })],
@@ -1066,6 +1358,18 @@ function contenuEcran(etat, contenu) {
   }
 }
 
+const planches = (n) => `${n} planche${n > 1 ? 's' : ''}`;
+
+/** Le radeau : planches restantes, ce que dit son panneau et ce que lit un lecteur d'écran. */
+function vueRadeau(etat, contenu) {
+  const t = contenu.textes.radeau;
+  const dire = (texte) => texte.replace('{planches}', planches(etat.radeau)).replace('{max}', REGLES.radeau.planches);
+  return {
+    planches: etat.radeau, max: REGLES.radeau.planches, manquantes: manquantes(etat),
+    titre: dire(t.panneau.titre), phrases: [...t.panneau.phrases], repere: dire(t.repere),
+  };
+}
+
 /** Vue complète de la partie. */
 /**
  * Jour où l'on a accosté l'île actuelle : la scène l'y ancre tant qu'on y reste.
@@ -1078,7 +1382,9 @@ function jourArrivee(etat) {
 
 export function construireVue(etat, contenu) {
   const moral = moralEquipe(etat);
-  const moment = ['rapport', 'arrivee', 'soins', 'corps', 'sacrifices'].includes(etat.ecran.type) ? 'nuit' : 'jour';
+  // Après une fouille éclair, il fait toujours jour.
+  const moment = ['rapport', 'arrivee', 'fuite', 'soiree', 'soins', 'corps', 'sacrifices'].includes(etat.ecran.type) && !etat.ecran.eclair
+    ? 'nuit' : 'jour';
   const niveauEau = Math.min(1, (etat.jour - 1) / etat.joursTotal);
   const destination = etat.destination ? ileParId(contenu, etat.destination) : null;
   const e = etats(etat, contenu);
@@ -1109,16 +1415,24 @@ export function construireVue(etat, contenu) {
       moral,
       moralLibelle: libelleMoral(moral),
       etats: e,
+      radeau: etat.radeau,
+      planchesMax: REGLES.radeau.planches,
+      // En mer, le compte des soirs s'écrit à côté des planches ; à terre il est arrêté.
+      fuite: etat.lieu === 'mer' && !etat.fin ? etat.fuite : null,
     },
     route: {
       destination: destination?.nom ?? '',
-      traversee: destination && !etat.fin ? estimation(etat, contenu, etat.milesRestants) : 0,
+      // Les durées s'achètent : Carte marine pour la traversée, Grande carte pour le refuge.
+      traversee: destination && !etat.fin && atout(etat, contenu, 'carteMarine') ? estimation(etat, contenu, etat.milesRestants) : 0,
       faites: etat.ilesAtteintes, restantes: etat.ilesTotal - etat.ilesAtteintes, total: etat.ilesTotal,
-      voyage: voyageAffiche(etat, contenu),
+      voyage: voyageConnu(etat, contenu),
       jours: Math.max(0, etat.joursTotal - etat.jour + 1),
+      radeau: vueRadeau(etat, contenu),
     },
-    jauges: fichesDesJauges(etat, contenu, { voyage: voyageAffiche(etat, contenu), libelleMoral: libelleMoral(moral) }),
+    jauges: fichesDesJauges(etat, contenu, { voyage: voyageConnu(etat, contenu), libelleMoral: libelleMoral(moral) }),
     tablees: vueTablees(etat, contenu),
+    combos: vueCombos(etat, contenu),
+    regleCombos: contenu.textes.combos.regle,
     lieu: etat.lieu,
     moment,
     niveauEau,
@@ -1134,6 +1448,13 @@ export function construireVue(etat, contenu) {
       ileNom: etat.lieu === 'ile' ? ileParId(contenu, etat.ileActuelle)?.nom ?? '' : '',
       destination: destination ? { id: destination.id, nom: destination.nom, decor: destination.decor ?? 'rocher' } : null,
       passagers: etat.equipage.map((m) => m.id),
+      // Le radeau à l'image : ajouts selon les personnes de chaque groupe, dégâts selon les planches.
+      comptes: comptes(etat, contenu),
+      planches: etat.radeau,
+      // Le rapport d'une fouille éclair se lit de jour, devant l'île.
+      eclair: Boolean(etat.ecran.eclair),
+      // Le rapport revenu après les décombres : la nuit n'est pas encore tombée.
+      apresJeu: Boolean(etat.ecran.apresJeu),
       // La carte qui annonce une tempête montre son ciel ; la marque part avec ses lignes.
       meteo: (etat.ecran.type === 'epreuve' && etat.epreuves.courante.id === 'tempete')
         || (etat.ecran.lignes ?? []).some((l) => l.meteo === 'tempete') ? 'tempete' : null,
@@ -1144,6 +1465,8 @@ export function construireVue(etat, contenu) {
       changements: [], morts: [], arrivants: [], fin: null,
       lignes,
       deuils: [], soins: null, sacrifices: null, aSoigner: aSoigner(etat),
+      // L'atelier : les objets proposés un soir ; liste vide le reste du temps.
+      fabriquer: fabricables(etat, contenu).map((o) => ({ id: o.id, nom: o.nom })),
       grave: false, replique: '', art: null, victimes: [], pertes: 0, alerte: alerteVivres(etat, contenu),
       aides: (etat.ecran.nouveautes ?? []).map((cle) => contenu.textes.aides[cle]).filter(Boolean),
       ...contenuEcran(etat, contenu),
@@ -1151,7 +1474,7 @@ export function construireVue(etat, contenu) {
     equipe: equipe(etat, contenu),
     objets: vueObjets(etat, contenu),
     tombes: tombes(etat, contenu),
-    savoirs: vueSavoirs(etat.profil, contenu),
+    savoirs: vueArbres(etat.profil, contenu),
     journal: etat.journal.map(reformuler),
     phrases: contenu.textes.joursQuiPassent ?? [],
   };

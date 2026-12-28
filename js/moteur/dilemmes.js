@@ -74,22 +74,27 @@ export function piocherDilemme(ctx) {
   return etat.paquets.dilemmes.shift();
 }
 
+/** Ce que tout choix de rencontre compte, qu'il soit tiré ou joué à la gaffe. */
+export function noterDilemme(ctx, id, index) {
+  ctx.etat.compteurs.dilemmes += 1;
+  ctx.ligne(`Vous avez choisi : ${dilemmeParId(ctx.contenu, id).choix[index].libelle.toLowerCase()}.`);
+  gagnerXp(ctx, REGLES.xp.dilemme);
+}
+
 /** Effets fixes, puis chaque risque tiré séparément, puis la part inhumaine. */
 export function resoudreDilemme(ctx, id, index) {
   // Le besoin se lit avant tout effet : c'est celui que la carte montrait.
   const choix = selonBesoin(ctx.etat, ctx.contenu, dilemmeParId(ctx.contenu, id).choix[index]);
-  ctx.etat.compteurs.dilemmes += 1;
   // Le carnet retient l'option : la prochaine fois, ses chiffres seront visibles.
   ctx.etat.profil.carnet ??= {};
   ctx.etat.profil.carnet[cleCarnet(id, index)] = true;
-  ctx.ligne(`Vous avez choisi : ${choix.libelle.toLowerCase()}.`);
+  noterDilemme(ctx, id, index);
   appliquerEffets(ctx, choix.effets);
   for (const r of choix.risques) {
     if (!chance(ctx.rng, r.p)) continue;
     ctx.ligne(r.texte);
     appliquerEffets(ctx, r.effets);
   }
-  gagnerXp(ctx, REGLES.xp.dilemme);
   if (choix.inhumain) {
     ctx.etat.risque = Math.min(ctx.etat.risqueMax, ctx.etat.risque + REGLES.risqueCannibalisme);
     changerMoral(ctx, REGLES.moralInhumain);

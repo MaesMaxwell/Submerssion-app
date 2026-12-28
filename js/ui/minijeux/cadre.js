@@ -9,15 +9,22 @@ import { filet } from './filet.js';
 import { poisson } from './poisson.js';
 import { repecher } from './sauvetage.js';
 import { ecoper } from './ecoper.js';
+import { voile } from './voile.js';
+import { chanson } from './chanson.js';
+import { gaffe } from './gaffe.js';
+import { mouette } from './mouette.js';
+import { decombres } from './decombres.js';
+import { toits } from './toits.js';
 
-const JEUX = { filet, poisson, repecher, ecoper };
+const JEUX = { filet, filetNuit: filet, poisson, repecher, ecoper, voile, chanson, gaffe, mouette, decombres, toits };
 const FIN_MS = 900; // le dernier mot reste lisible avant la carte de résultat
 
 /**
  * Pose le cadre dans `hote`. `envoyer(action)` rend la vue suivante (ou null si refusé) ;
- * `toujoursPasser()` enregistre le réglage. Rend { fermer() }. Un jeu inconnu rend null.
+ * `toujoursPasser()` enregistre le réglage ; `quitter()` revient au menu si le jeu ne peut pas continuer.
+ * Rend { fermer() }. Un jeu inconnu rend null.
  */
-export function ouvrirCadre(hote, vueInitiale, { envoyer, toujoursPasser }) {
+export function ouvrirCadre(hote, vueInitiale, { envoyer, toujoursPasser, quitter }) {
   let m = vueInitiale;
   let jeu = null;
   let minuteurs = new Set();
@@ -51,8 +58,13 @@ export function ouvrirCadre(hote, vueInitiale, { envoyer, toujoursPasser }) {
     consigne.textContent = calmeIci ? m.consigneReduite : m.consigne;
     enjeu.textContent = m.enjeu;
     aide.textContent = m.aide;
-    // Repêcher sans mouvement : un seul choix, aucun essai à compter.
-    marques.textContent = jeu && m.essais && !(calmeIci && m.id === 'repecher')
+    // Repêcher et la gaffe sans mouvement : un seul choix, aucun essai à compter.
+    // Entre les toits en mouvement : on compte les chocs, pas les obstacles.
+    if (m.id === 'toits' && !m.disposition.calme) {
+      marques.textContent = jeu ? m.mots.chocs.replace('{n}', m.chocs) : '';
+      return;
+    }
+    marques.textContent = jeu && m.essais && !(calmeIci && (m.id === 'repecher' || m.id === 'gaffe'))
       ? `Essai ${Math.min(m.essais, m.touches.length + 1)} sur ${m.essais}  `
         + Array.from({ length: m.essais }, (_, i) => (i >= m.marques.length ? '○' : m.marques[i] ? '●' : '✗')).join(' ')
       : '';
@@ -71,6 +83,24 @@ export function ouvrirCadre(hote, vueInitiale, { envoyer, toujoursPasser }) {
     return suite;
   }
 
+  /** Sortie de dernier recours : le jeu reste enregistré, on le retrouvera en reprenant la partie. */
+  const versLeMenu = () => el('button', { type: 'button', class: 'lien', clic: () => quitter() }, m.commun.menu);
+
+  /**
+   * Fin du jeu refusée ou en échec : plus rien ne se joue, mais l'écran garde un bouton pour réessayer
+   * et un lien vers le menu.
+   */
+  function secours(reessayer) {
+    annuler();
+    jeu?.arreter();
+    jeu = null;
+    mot.textContent = m.commun.panne;
+    mot.className = 'jeu-mot mauvais';
+    const encore = bouton(m.commun.reessayer, reessayer, '', 'principal jeu-commencer');
+    zone.replaceChildren(el('div', { class: 'jeu-depart' }, encore, versLeMenu()));
+    encore.focus({ preventScroll: true });
+  }
+
   const outils = {
     calme: calmeIci,
     attendre,
@@ -79,22 +109,42 @@ export function ouvrirCadre(hote, vueInitiale, { envoyer, toujoursPasser }) {
       mot.textContent = texte;
       mot.className = `jeu-mot ${classe ?? ''}`;
       const suite = agir({ type: 'MINI_ESSAI', choix });
-      if (!suite) return;
+      if (!suite) {
+        // Essai non compté : le mot est retiré, le jeu se rouvre ; sans « Passer », le menu reste la sortie.
+        if (!ferme) {
+          mot.textContent = m.commun.panne;
+          mot.className = 'jeu-mot mauvais';
+          if (!m.passer) pied.replaceChildren(versLeMenu());
+        }
+        return false;
+      }
       jeu.maj(suite);
       if (suite.fini) attendre(FIN_MS, conclure);
+      return true;
     },
     /** Repêcher sans mouvement : l'endroit choisi donne le résultat. */
     choisir(choix) {
       const suite = agir({ type: 'MINI_ZONE', choix });
       if (suite?.fini) attendre(FIN_MS, conclure);
+      else if (!suite && !ferme) mot.textContent = m.commun.panne;
+      return Boolean(suite);
     },
-    fin() { const suite = agir({ type: 'MINI_FIN' }); if (suite?.fini) attendre(FIN_MS, conclure); },
+    /** Temps écoulé (écoper) : le moteur note ce qui a été fait. */
+    fin() {
+      const suite = agir({ type: 'MINI_FIN' });
+      if (suite?.fini) {
+        zone.replaceChildren(); // après un « Réessayer » réussi, le bouton ne doit pas rester
+        attendre(FIN_MS, conclure);
+      } else if (!suite && !ferme) secours(outils.fin);
+    },
   };
 
   function conclure() {
     annuler();
     mot.textContent = m.resultat;
-    agir({ type: 'MINI_CONCLURE' });
+    mot.className = 'jeu-mot';
+    // Réussie, l'action ferme le cadre ; sinon il faut laisser un geste au joueur.
+    if (!agir({ type: 'MINI_CONCLURE' }) && !ferme) secours(conclure);
   }
 
   function lancer() {
@@ -160,8 +210,9 @@ export function ouvrirCadre(hote, vueInitiale, { envoyer, toujoursPasser }) {
       return null;
     }
     hote.append(racine);
-    // Mouvement réduit : le poisson laisse sa place au filet, avant tout essai.
-    if (calmeIci && m.id === 'poisson' && !m.touches.length) {
+    // Mouvement réduit, avant tout essai : le poisson laisse sa place au filet, les mouettes se posent,
+    // les toits deviennent des carrefours.
+    if (calmeIci && (m.id === 'poisson' || ((m.id === 'mouette' || m.id === 'toits') && !m.disposition.calme)) && !m.touches.length) {
       const suite = envoyer({ type: 'MINI_CALME' });
       if (suite) m = suite;
     }

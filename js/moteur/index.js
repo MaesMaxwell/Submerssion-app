@@ -13,9 +13,9 @@ import { verifierPopulation } from './fin.js';
 import { ACTIONS, LIBRES } from './actions.js';
 import { ciblesSoins } from './maladie.js';
 import { photo } from './nuit.js';
-import { gagnerXp, refusApprentissage, assainirProfil, monter } from './competences.js';
-import { construireVue, vueSavoirs } from './vue.js';
-import { champFautif } from './sauvegarde.js';
+import { gagnerXp, assainirProfil, refusAchat, acheter, noeuds, noeudParId } from './competences.js';
+import { construireVue, vueArbres } from './vue.js';
+import { champFautif, completerRadeau } from './sauvegarde.js';
 import { prochainRecrutement } from './recrutement.js';
 import { indisponibilite, envoiObjet, missionParId } from './epreuves.js';
 import { chefsPossibles, refusAttente } from './quai.js';
@@ -23,7 +23,9 @@ import { peutRelancer } from './recrutement.js';
 import { mesurer, debloquer } from './deblocages.js';
 import { envois } from './sauvetage.js';
 import { actionsDuJeu } from './minijeux.js';
+import { refusColmatage } from './radeau.js';
 import { actionsDeNegociation } from './negociations.js';
+import { fabricables } from './objets.js';
 import { consequences, resultatLisible, INFORMATIFS } from './consequences.js';
 
 import { choixDe, indisponible } from './dilemmes.js';
@@ -35,10 +37,16 @@ const PAR_ECRAN = {
   bilanNuit: () => [{ type: 'CONTINUER' }],
   chef: (etat, contenu) => (contenu ? chefsPossibles(etat, contenu).map((id) => ({ type: 'CHEF', id })) : []),
   quai: (etat, contenu) => [...(contenu && !refusAttente(etat, contenu) ? [{ type: 'ATTENDRE' }] : []), { type: 'PARTIR' }],
-  planification: () => [{ type: 'EXPLORER' }, { type: 'TRAVERSER' }],
+  planification: (etat) => [{ type: 'EXPLORER' }, { type: 'TRAVERSER' },
+    ...(etat.radeau < REGLES.radeau.planches ? [{ type: 'REPARER' }] : [])],
   apparition: () => [{ type: 'APPROCHER' }, { type: 'IGNORER' }],
   dilemme: () => [{ type: 'CHOISIR', choix: 0 }, { type: 'CHOISIR', choix: 1 }],
   soins: () => [{ type: 'PASSER' }],
+  soiree: (etat) => [...etat.ecran.choix, null].map((id) => ({ type: 'SOIR', id })),
+  // Sans le contenu, aucun Bricoleur ne peut être reconnu : l'outil et « ne rien faire » restent justes.
+  fuite: (etat, contenu) => ['outil', 'bricoleur', null]
+    .filter((id) => (contenu || id !== 'bricoleur') && !refusColmatage(etat, contenu, id))
+    .map((id) => ({ type: 'COLMATER', id })),
   corps: () => [{ type: 'CORPS', accepter: false }, { type: 'CORPS', accepter: true }],
   sacrifices: (etat) => Array.from({ length: etat.ecran.max + 1 }, (_, nombre) => ({ type: 'SACRIFIER', nombre })),
   recrutement: (etat, contenu) => [...etat.ecran.candidats.map((id) => ({ type: 'RECRUTER', id })),
@@ -62,7 +70,7 @@ const PAR_ECRAN = {
 };
 
 /** Questions posées au milieu d'une nuit : les choix dus attendent le matin. */
-const EN_PLEINE_NUIT = ['soins', 'corps', 'sacrifices'];
+const EN_PLEINE_NUIT = ['fuite', 'soiree', 'soins', 'corps', 'sacrifices'];
 
 /** Actions autorisées : celles de l'écran, puis les actions libres (hors fin). */
 function permises(etat, contenu) {
@@ -81,8 +89,9 @@ function permises(etat, contenu) {
     liste.push(...etat.equipage.filter((m) => m.moral < REGLES.seuilEncouragement)
       .map((m) => ({ type: 'ENCOURAGER', id: m.id })));
   }
-  liste.push(...(contenu?.competences ?? []).filter((c) => !refusApprentissage(etat.profil, c))
-    .map((c) => ({ type: 'AMELIORER', id: c.id })));
+  if (contenu) liste.push(...fabricables(etat, contenu).map((o) => ({ type: 'FABRIQUER', id: o.id })));
+  liste.push(...noeuds(contenu).filter((n) => !refusAchat(etat.profil, n))
+    .map((n) => ({ type: 'AMELIORER', id: n.id })));
   return liste;
 }
 
@@ -122,9 +131,10 @@ export function creerPartie(options) {
 export function verifierSauvegarde(etat, contenu) {
   return proteger('moteur.verifierSauvegarde', null, () => {
     if (!contenu) return refuser('moteur.verifierSauvegarde', 'contenu absent', null);
-    const champ = champFautif(etat, contenu, Object.keys(PAR_ECRAN));
+    const relu = completerRadeau(etat);
+    const champ = champFautif(relu, contenu, Object.keys(PAR_ECRAN));
     if (champ) return refuser('moteur.verifierSauvegarde', `partie incomplète (${champ})`, champ);
-    const saine = { ...etat, profil: assainirProfil(etat.profil) };
+    const saine = { ...relu, profil: assainirProfil(relu.profil) };
     // Elle doit aussi pouvoir s'afficher en entier.
     const vue = lire(saine, contenu);
     return vue.ok ? ok({ etat: saine }) : vue;
@@ -146,7 +156,7 @@ function contexte(etat, contenu, tirage, lignes, nouveautes) {
     /** Fin de la part du choix : ce qui suit vient de la mer et de la route. */
     marquer() {
       const photoEtat = structuredClone(etat);
-      appliquerDeuil(photoEtat, this.deuil);
+      appliquerDeuil(photoEtat, this.deuil, contenu);
       this.jalon = { etat: photoEtat, lignes: lignes.length };
     },
     rng: tirage ?? (() => suivant(etat)),
@@ -185,7 +195,7 @@ export function appliquer(etat, action, contenu, options) {
     const ctx = contexte(copie, contenu, tirage, lignes, nouveautes);
     const libre = Object.hasOwn(LIBRES, action.type);
     let suite = libre ? LIBRES[action.type](ctx, action) : ACTIONS[action.type](ctx, action);
-    appliquerDeuil(copie, ctx.deuil);
+    appliquerDeuil(copie, ctx.deuil, contenu);
     verifierPopulation(copie);
     if (copie.fin) {
       recompenserFin(ctx);
@@ -200,7 +210,8 @@ export function appliquer(etat, action, contenu, options) {
     const reprise = !libre && action.type === 'RECRUTER';
     let attente = null;
     if (reprise) attente = suite;
-    else if (!libre && !copie.fin && !EN_PLEINE_NUIT.includes(suite.type)) attente = prochainRecrutement(ctx);
+    // Un jeu du soir se joue lui aussi en pleine nuit.
+    else if (!libre && !copie.fin && !EN_PLEINE_NUIT.includes(suite.type) && !(suite.type === 'miniJeu' && copie.nuit)) attente = prochainRecrutement(ctx);
     copie.journal = copie.journal.slice(-REGLES.journalMax);
 
     if (libre) {
@@ -236,6 +247,7 @@ function reprendre(avant, copie, attente, lignes, nouveautes) {
     vivres: suite.bilan.vivres + b.vivres,
     equipage: suite.bilan.equipage + b.equipage,
     moral: suite.bilan.moral + b.moral,
+    radeau: (suite.bilan.radeau ?? 0) + b.radeau,
     morts: [...suite.bilan.morts, ...b.morts],
     arrivants: [...suite.bilan.arrivants, ...b.arrivants],
   } : b;
@@ -249,14 +261,21 @@ function reprendre(avant, copie, attente, lignes, nouveautes) {
 /** Installe l'écran suivant, avec le récit et le bilan de toute la phase. */
 function conclure(avant, copie, suite, lignes, nouveautes) {
   const nuit = copie.nuit;
-  const recit = nuit ? [...nuit.lignes, ...lignes] : lignes;
-  const debut = nuit ? nuit.avant : photo(avant);
+  // Après les décombres, le rapport reprend le récit et le bilan de la fouille, gardés sur l'écran du jeu.
+  const { debut: avantFouille, ...ecran } = suite;
+  // Le temps des décombres (essais compris, qui passent aussi par ici), l'écran du jeu garde le récit de la fouille.
+  const fouille = avantFouille || (suite.type === 'miniJeu' && copie.miniJeu?.suite?.type === 'rapport');
+  const recit = nuit ? [...nuit.lignes, ...lignes] : fouille ? [...(avant.ecran.lignes ?? []), ...lignes] : lignes;
+  const debut = nuit ? nuit.avant : avantFouille ?? photo(avant);
   if (nuit) nuit.lignes = [...recit];
   // La nuit est finie (ou la partie) : on oublie où l'on en était.
   if (nuit?.close || copie.fin) copie.nuit = null;
   // L'écran final garde les lignes qui expliquent la fin.
   copie.ecran = copie.fin ? { type: 'fin', lignes: recit }
-    : { ...suite, lignes: recit, bilan: bilan(debut, copie), nouveautes };
+    : {
+      ...ecran, lignes: recit, bilan: bilan(debut, copie),
+      nouveautes: fouille ? [...(avant.ecran.nouveautes ?? []), ...nouveautes] : nouveautes,
+    };
 }
 
 /** Expérience de fin : victoire et artefacts à bord. Aucune action ne suit la fin : une seule fois. */
@@ -277,6 +296,8 @@ function bilan(debut, apres) {
     vivres: fin.vivres - debut.vivres,
     equipage: fin.ids.length - debut.ids.length,
     moral: fin.moral - debut.moral,
+    // Photo d'une nuit commencée avant le radeau : aucun changement.
+    radeau: fin.radeau - (debut.radeau ?? fin.radeau),
   };
 }
 
@@ -296,6 +317,13 @@ export function resumer(avant, apres, action, lignes, contenu, options) {
     if (apres.ecran.type === 'epreuve' || avant.ecran.type === 'epreuve') return ok(null);
     // Un toucher d'un mini-jeu : le résultat ne se montre qu'à la fin.
     if (apres.ecran.type === 'miniJeu' || apres.ecran.type === 'negociation') return ok(null);
+    // Après les décombres, le rapport de la fouille revient entier (récit et bilan) : une carte de résultat le
+    // masquerait et ne dirait que le gain du jeu.
+    if (avant.ecran.type === 'miniJeu' && avant.miniJeu?.suite?.type === 'rapport') return ok(null);
+    // La carte du soir vient d'elle-même : la nuit n'a pas encore eu lieu.
+    if (apres.ecran.type === 'soiree' || apres.ecran.type === 'fuite') return ok(null);
+    // Après la réparation en mer, le repère et le journal suffisent : les soins suivent sans carte de résultat.
+    if (action.type === 'COLMATER' && apres.ecran.type === 'soins') return ok(null);
     const r = consequences(avant, apres, action, lignes, contenu, options?.jalon);
     const raconte = INFORMATIFS.includes(apres.ecran.type);
     // Avant une carte à décider, une simple réplique ne vaut pas un appui de plus.
@@ -323,23 +351,23 @@ export function lire(etat, contenu) {
   });
 }
 
-/** Apprend un savoir hors partie (menu). data : { profil }. */
+/** Achète une compétence hors partie (menu). data : { profil }. */
 export function ameliorerProfil(profil, idCompetence, contenu) {
   return proteger('moteur.ameliorerProfil', idCompetence, () => {
-    const c = contenu?.competences?.find((x) => x.id === idCompetence);
-    if (!c || profil?.version !== 1) return refuser('moteur.ameliorerProfil', 'savoir ou profil invalide', idCompetence);
+    const n = noeudParId(contenu, idCompetence);
+    if (!n || profil?.version !== 1) return refuser('moteur.ameliorerProfil', 'compétence ou profil invalide', idCompetence);
     const copie = assainirProfil(profil);
-    const refus = refusApprentissage(copie, c);
+    const refus = refusAchat(copie, n);
     if (refus) return refuser('moteur.ameliorerProfil', refus, idCompetence);
-    monter(copie, c);
+    acheter(copie, n);
     return ok({ profil: copie });
   });
 }
 
-/** Vue des savoirs d'un profil (menu et partie). data : Savoirs. */
+/** Vue des arbres d'un profil (menu et partie). data : Arbres. */
 export function lireSavoirs(profil, contenu) {
   return proteger('moteur.lireSavoirs', null, () => {
-    if (!contenu?.competences) return refuser('moteur.lireSavoirs', 'contenu absent', null);
-    return ok(vueSavoirs(assainirProfil(profil), contenu));
+    if (!contenu?.arbres) return refuser('moteur.lireSavoirs', 'contenu absent', null);
+    return ok(vueArbres(assainirProfil(profil), contenu));
   });
 }

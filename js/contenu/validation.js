@@ -5,12 +5,11 @@
 import { ok, echec } from '../commun/resultat.js';
 import { logErreur } from '../commun/journal.js';
 import { DEPART, REGLES } from '../moteur/constantes.js';
-import { PAS } from '../moteur/competences.js';
 
 export const CLES_EFFETS = ['recrues', 'morts', 'blesses', 'malades', 'vivres', 'moral', 'risque',
   'medicaments', 'outils', 'armes', 'artefacts'];
 const MINIMUMS = {
-  equipiers: 19, iles: 14, refuges: 2, dilemmes: 24, evenementsEquipe: 16, competences: 12,
+  equipiers: 19, iles: 14, refuges: 2, dilemmes: 24, evenementsEquipe: 16, arbres: 5,
 };
 const MAX_DESCRIPTION = 220;
 const MAX_BOUTON = 45;
@@ -21,14 +20,27 @@ const RANGS = ['D', 'C', 'B', 'A', 'S', 'SS'];
 const TALENTS = ['Marin', 'Navigateur', 'Medecin', 'Explorateur', 'Cuisinier', 'Pecheur', 'Ingenieur',
   'Survivant', 'Diplomate'];
 // Les types sans pas de calcul sont traités à part par le moteur.
-const TYPES_SAVOIR = [...Object.keys(PAS), 'Useless', 'SpecialSkill'];
 const TONS = ['bon', 'mauvais', 'neutre'];
 export const DECORS = ['douane', 'banc', 'clocher', 'vergers', 'port', 'rocher', 'serres', 'refuge', 'phare', 'moulin', 'viaduc',
   'eoliennes', 'carriere', 'chateau', 'stade', 'observatoire', 'cretes'];
 export const IMAGES = ['personne', 'epave', 'barque', 'canot', 'troc', 'poissons', 'radeau', 'fumee', 'tonneau', 'bord', 'oiseaux',
   'voile', 'maison', 'animal', 'statue'];
 // Clés que le moteur lit : une clé absente afficherait « undefined » en pleine partie.
-const TEXTES_REQUIS = { meteo: ['tempete', 'vents', 'brouillard', 'calme'], fins: ['victoire', 'population', 'submersion'] };
+const TEXTES_REQUIS = { meteo: ['tempete', 'vents', 'brouillard', 'calme'], fins: ['victoire', 'population', 'submersion', 'naufrage'],
+  soir: ['titre', 'question', 'dormir'],
+  combos: ['allume', 'eteint', 'titre', 'regle', 'avancee', 'manque', 'ouAutre', 'etat'] };
+// Textes du radeau, de l'alerte en mer et du naufrage (chemins dans `textes`) : le moteur les lit en pleine partie.
+const CHEMINS_REQUIS = [
+  ...['mission', 'tempete', 'usure'].map((c) => `radeau.perte.${c}`),
+  'radeau.repere', 'radeau.atelier.choix', 'radeau.atelier.fait', 'radeau.reparer.bouton', 'radeau.reparer.fait',
+  'radeau.panneau.titre',
+  ...['1', '2'].flatMap((n) => [`fuite.surtitre.${n}`, `fuite.soirs.${n}`]),
+  'fuite.titre', 'fuite.outil.bouton', 'fuite.outil.precision', 'fuite.outil.fait', 'fuite.bricoleur.bouton',
+  'fuite.bricoleur.precision', 'fuite.bricoleur.fait', 'fuite.bricoleur.rate', 'fuite.rien', 'fuite.continuer',
+  'fuite.impossible', 'fuite.rester',
+  'naufrage.titre', 'naufrage.cause', 'naufrage.conseil',
+  'majArbres',
+];
 const LISTES_REQUISES = {
   morts: ['famine', 'maladie', 'noyade', 'enlevement', 'accident', 'cannibalisme'],
   repliques: ['recrue', 'ileDure', 'ileDouce', 'penurie'],
@@ -132,14 +144,19 @@ function verifierEvenementEquipe(ev, signaler) {
   effets(ev.effets, signaler);
 }
 
-function verifierCompetence(c, signaler) {
-  textesRequis(c, ['nom', 'description'], signaler);
-  if (!RANGS.includes(c.rang)) signaler('rang inconnu');
-  if (!Array.isArray(c.types) || !c.types.length) signaler('types absents');
-  else if (!c.types.every((t) => TYPES_SAVOIR.includes(t))) signaler('type de savoir inconnu');
-  if (!Array.isArray(c.seuils) || c.seuils.length !== c.niveauMax || !c.seuils.every(estNombre)) {
-    signaler('seuils incohérents avec le niveau maximum');
+/** Un arbre : 8 nœuds, chacun avec son effet, son prix et des prérequis pris dans le même arbre. */
+function verifierArbre(a, signaler) {
+  textesRequis(a, ['nom'], signaler);
+  if (!Array.isArray(a.noeuds) || a.noeuds.length !== 8) return signaler('il faut 8 compétences');
+  const ids = new Set(a.noeuds.map((n) => n?.id));
+  if (ids.size !== a.noeuds.length) signaler('compétence en double');
+  for (const n of a.noeuds) {
+    if (!estObjet(n)) { signaler('compétence invalide'); continue; }
+    textesRequis(n, ['id', 'nom', 'effet', 'cle', 'logo'], (m) => signaler(`${n.id} : ${m}`));
+    if (!estNombre(n.prix) || n.prix <= 0) signaler(`${n.id} : prix invalide`);
+    if (!Array.isArray(n.apres) || !n.apres.every((x) => ids.has(x) && x !== n.id)) signaler(`${n.id} : prérequis inconnu`);
   }
+  return undefined;
 }
 
 /** Contrôle les réglages du jeu ; renvoie la liste des fautes. */
@@ -175,6 +192,43 @@ function verifierTablees(tablees, equipiers, erreurs) {
   }
   const ids = new Set((Array.isArray(equipiers) ? equipiers : []).map((e) => e?.id));
   for (const id of places) if (!ids.has(id)) signaler(`membre inconnu « ${id} »`);
+  return undefined;
+}
+
+/** Les combos : deux groupes différents et connus, textes, effet d'une liste fermée. */
+function verifierCombos(combos, tablees, erreurs) {
+  const signaler = (m) => erreurs.push(`combos.js : ${m}`);
+  if (!Array.isArray(combos) || !combos.length) return signaler('aucun combo');
+  const groupes = new Set((Array.isArray(tablees) ? tablees : []).map((t) => t?.id));
+  for (const c of combos) {
+    const s = (m) => signaler(`« ${c?.id} » : ${m}`);
+    if (!estObjet(c)) { s('invalide'); continue; }
+    textesRequis(c, ['id', 'nom', 'raison', 'texte'], s);
+    if (!Array.isArray(c.groupes) || c.groupes.length !== 2 || c.groupes[0] === c.groupes[1]
+      || !c.groupes.every((g) => groupes.has(g))) s('deux groupes connus et différents attendus');
+    if (!['peche', 'vitesse', 'fouille', 'eclair', 'recrue', 'soins'].includes(c.cle)) s('effet inconnu');
+    if (!(Number.isFinite(c.valeur) && c.valeur > 0)) s('valeur invalide');
+  }
+  return undefined;
+}
+
+/** Les activités du soir : groupes connus, textes, chance entre 0 et 1, un texte d'échec si elle peut rater. */
+function verifierActivites(activites, tablees, objets, erreurs) {
+  const signaler = (m) => erreurs.push(`activites.js : ${m}`);
+  if (!Array.isArray(activites) || !activites.length) return signaler('aucune activité');
+  const groupes = new Set((Array.isArray(tablees) ? tablees : []).map((t) => t?.id));
+  const connus = new Set((Array.isArray(objets) ? objets : []).map((o) => o?.id));
+  for (const a of activites) {
+    const s = (m) => signaler(`« ${a?.id} » : ${m}`);
+    if (!estObjet(a)) { s('invalide'); continue; }
+    textesRequis(a, ['id', 'titre', 'texte', 'reussi'], s);
+    if (!Array.isArray(a.groupes) || !a.groupes.length || !a.groupes.every((g) => groupes.has(g))) s('groupes inconnus');
+    if (!(estProba(a.p) && a.p > 0)) s('chance invalide');
+    else if (a.p < 1 && !estTexte(a.echec)) s('texte d\'échec manquant');
+    if (!estObjet(a.gain)) s('gain absent');
+    if (a.blessure !== undefined && !(estProba(a.blessure) && estTexte(a.blesse))) s('blessure invalide');
+    for (const o of [a.sansObjet, a.gain?.objet]) if (o !== undefined && !connus.has(o)) s('objet inconnu');
+  }
   return undefined;
 }
 
@@ -258,13 +312,58 @@ function verifierChefs(donnees, erreurs) {
   for (const e of equipiers) if (e?.age !== 'enfant' && !chefs.has(e?.id)) erreurs.push(`chefs.js : « ${e?.id} » n'a pas de bonus de chef`);
 }
 
+/** Clés de texte lues par le moteur et l'écran de chaque mini-jeu. */
+const TEXTES_MINIJEUX = {
+  commun: ['commencer', 'passer', 'reprendre', 'pause', 'aide', 'recharge', 'toujoursPasser', 'panne', 'reessayer', 'menu'],
+  poisson: ['titre', 'consigne', 'enjeu', 'groupe', 'pris', 'tot', 'tard', 'rate', 'moyen', 'reussi'],
+  filet: ['titre', 'consigne', 'consigneReduite', 'enjeu', 'indice', 'groupe', 'barree', 'plein', 'vide', 'rate', 'moyen', 'reussi'],
+  filetNuit: ['titre', 'consigne', 'consigneReduite', 'enjeu', 'indice', 'groupe', 'barree', 'plein', 'vide', 'rate', 'moyen', 'reussi'],
+  voile: ['titre', 'consigne', 'consigneReduite', 'enjeu', 'groupe', 'passer', 'rate', 'moyenOui', 'moyenNon', 'reussi'],
+  chanson: ['titre', 'consigne', 'groupe', 'regarder', 'pret', 'revoir', 'pardonne', 'enjeu', 'passer', 'rate', 'moyen', 'reussi'],
+  gaffe: ['titre', 'consigne', 'consigneReduite', 'courant', 'groupe', 'enjeu', 'enjeuBois', 'pris', 'manque', 'passer', 'passerBois',
+    'rate', 'moyen', 'reussi', 'boisRate', 'boisMoyenOui', 'boisMoyenNon', 'boisReussi'],
+  mouette: ['titre', 'consigne', 'consigneReduite', 'enjeu', 'groupe', 'pris', 'manque', 'voleuse', 'ailleurs', 'passer',
+    'rate', 'moyen', 'reussi'],
+  decombres: ['titre', 'consigne', 'consigne4', 'enjeu', 'indice', 'groupe', 'reflet', 'goutte', 'trouve', 'vide', 'passer',
+    'rate', 'moyen', 'reussi'],
+  repecher: ['titre', 'consigne', 'groupe', 'courant', 'aide', 'retenu', 'attrape', 'tot', 'tard', 'rate', 'moyen', 'reussi'],
+  toits: ['titre', 'consigne', 'consigneReduite', 'enjeu', 'groupe', 'gauche', 'droite', 'remous', 'chocs', 'choc',
+    'rate', 'moyen', 'reussi'],
+  ecoper: ['titre', 'consigne', 'consigneReduite', 'enjeu', 'groupe', 'pompe', 'plus', 'rate', 'moyen', 'reussi'],
+};
+/** Listes de texte, avec leur longueur : une par niveau d'aide, une par zone. */
+const LISTES_MINIJEUX = [['poisson', 'aide', 4], ['filet', 'aide', 4], ['filet', 'zones', 3], ['ecoper', 'aide', 4],
+  ['filetNuit', 'aide', 4], ['filetNuit', 'zones', 3],
+  ['repecher', 'zones', 3], ['repecher', 'passer', 2], ['chanson', 'objets', 3], ['gaffe', 'zones', 3], ['decombres', 'cachettes', 6]];
+/** Aides des jeux du soir : 4 niveaux, le premier pouvant être vide (rien à annoncer). */
+const AIDES_DU_SOIR = ['voile', 'chanson', 'gaffe', 'mouette', 'decombres', 'toits'];
+
+const listeDeTextes = (v, n) => Array.isArray(v) && v.length === n && v.every(estTexte);
+
 /** Mini-jeux : chaque jeu a ses textes ; sans eux l'écran serait vide en pleine partie. */
 function verifierMinijeux(minijeux, erreurs) {
-  const requis = { commun: ['commencer', 'passer', 'reprendre', 'pause', 'aide', 'recharge'], poisson: ['titre', 'consigne', 'enjeu', 'groupe', 'rate', 'moyen', 'reussi'], filet: ['titre', 'consigne', 'enjeu', 'groupe', 'rate', 'moyen', 'reussi'],
-    repecher: ['titre', 'consigne', 'groupe', 'courant', 'aide', 'retenu', 'rate', 'moyen', 'reussi'], ecoper: ['titre', 'consigne', 'enjeu', 'groupe', 'pompe', 'rate', 'moyen', 'reussi'] };
-  for (const [jeu, cles] of Object.entries(requis)) {
-    for (const cle of cles) if (!estTexte(minijeux?.[jeu]?.[cle])) erreurs.push(`minijeux.js : « ${jeu}.${cle} » manquant`);
+  const manque = (cle) => erreurs.push(`minijeux.js : « ${cle} » manquant`);
+  for (const [jeu, cles] of Object.entries(TEXTES_MINIJEUX)) {
+    for (const cle of cles) if (!estTexte(minijeux?.[jeu]?.[cle])) manque(`${jeu}.${cle}`);
   }
+  for (const [jeu, cle, n] of LISTES_MINIJEUX) if (!listeDeTextes(minijeux?.[jeu]?.[cle], n)) manque(`${jeu}.${cle}`);
+  for (const jeu of AIDES_DU_SOIR) {
+    const aide = minijeux?.[jeu]?.aide;
+    if (!Array.isArray(aide) || aide.length !== 4 || !aide.every((x) => typeof x === 'string')) manque(`${jeu}.aide`);
+  }
+  for (const cle of ['sur', 'autre', 'protege']) if (!estTexte(minijeux?.repecher?.risque?.[cle])) manque(`repecher.risque.${cle}`);
+}
+
+/** Textes communs de l'écran de négociation et de sa carte d'entrée. */
+function verifierNegociationsCommun(commun, erreurs) {
+  const manque = (cle) => erreurs.push(`negociations.js : « negociationsCommun${cle} » manquant`);
+  if (!estObjet(commun)) { manque(''); return; }
+  for (const cle of ['parler', 'passer', 'muet', 'orateur', 'avance', 'tour', 'regle', 'prend', 'rate', 'versAccord']) {
+    if (!estTexte(commun[cle])) manque(`.${cle}`);
+  }
+  for (const cle of ['accord', 'moitie', 'rate']) if (!estTexte(commun.noms?.[cle])) manque(`.noms.${cle}`);
+  if (!Array.isArray(commun.repliques) || commun.repliques.length !== 3
+    || !commun.repliques.every((r) => estTexte(r?.nom) && estTexte(r.gain) && Number.isInteger(r.carres) && r.carres > 0)) manque('.repliques');
 }
 
 /** Négociations : trois tours de trois répliques et les trois résultats écrits, pour un groupe connu. */
@@ -281,6 +380,7 @@ function verifierNegociations(negociations, tablees, dilemmes, erreurs) {
     for (const r of ['accord', 'moitie', 'rate']) if (!estTexte(n[r]?.texte) || !estTexte(n[r]?.effet) || !estObjet(n[r]?.effets)) s(`résultat « ${r} » incomplet`);
     if (!Array.isArray(n.tours) || n.tours.length !== 3 || !n.tours.every((t) => estTexte(t?.autre) && estTexte(t.prend) && estTexte(t.rate)
       && Array.isArray(t.repliques) && t.repliques.length === 3 && t.repliques.every(estTexte))) s('3 tours de 3 répliques attendus');
+    if (!estTexte(n.bonus?.effet) || !estObjet(n.bonus?.effets)) s('bonus incomplet');
   }
   for (const d of Array.isArray(dilemmes) ? dilemmes : []) {
     if (d?.negociation && !(ids.has(d.negociation.id) && [0, 1].includes(d.negociation.choix))) erreurs.push(`dilemmes.js : « ${d.id} » : négociation inconnue`);
@@ -300,7 +400,7 @@ export function validerContenu(donnees) {
       ['refuges', 'iles.js', verifierIle, idsIles],
       ['dilemmes', 'dilemmes.js', verifierDilemme, new Set()],
       ['evenementsEquipe', 'evenements-equipe.js', verifierEvenementEquipe, idsEvenements],
-      ['competences', 'competences.js', verifierCompetence, new Set()],
+      ['arbres', 'arbres.js', verifierArbre, new Set()],
     ];
     for (const [nom, fichier, verifier, ids] of familles) {
       const liste = donnees[nom];
@@ -357,17 +457,38 @@ export function validerContenu(donnees) {
           if (!estTexte(t[famille]?.[e?.id])) erreurs.push(`textes.js : « ${famille}.${e?.id} » manquant`);
         }
       }
+      for (const chemin of CHEMINS_REQUIS) {
+        if (!estTexte(chemin.split('.').reduce((v, cle) => v?.[cle], t))) erreurs.push(`textes.js : « ${chemin} » manquant`);
+      }
+      const phrasesRadeau = t.radeau?.panneau?.phrases;
+      if (!Array.isArray(phrasesRadeau) || !phrasesRadeau.length || !phrasesRadeau.every(estTexte)) {
+        erreurs.push('textes.js : « radeau.panneau.phrases » doit être une liste de phrases');
+      }
       for (const [famille, cles] of Object.entries(TEXTES_REQUIS)) {
         for (const cle of cles) {
-          if (!estTexte(t[famille][cle])) erreurs.push(`textes.js : « ${famille}.${cle} » manquant`);
+          if (!estTexte(t[famille]?.[cle])) erreurs.push(`textes.js : « ${famille}.${cle} » manquant`);
         }
       }
     }
+    const connus = new Set((Array.isArray(donnees.equipiers) ? donnees.equipiers : []).map((e) => e?.id));
+    if (!Array.isArray(donnees.femmes) || !donnees.femmes.every((id) => connus.has(id))) {
+      erreurs.push('equipiers.js : « femmes » doit lister des équipiers connus');
+    }
     verifierTablees(donnees.tablees, donnees.equipiers, erreurs);
+    verifierCombos(donnees.combos, donnees.tablees, erreurs);
+    verifierActivites(donnees.activites, donnees.tablees, donnees.objets, erreurs);
     verifierEpreuves(donnees.epreuves, donnees.tablees, donnees.objets, erreurs);
     verifierDeblocages(donnees.deblocages, donnees.equipiers, erreurs);
     verifierChefs(donnees, erreurs);
     verifierMinijeux(donnees.minijeux, erreurs);
+    // Une activité ou une rencontre qui se joue doit nommer un jeu connu, sinon le soir planterait.
+    for (const a of Array.isArray(donnees.activites) ? donnees.activites : []) {
+      if (a?.jeu !== undefined && !estObjet(donnees.minijeux?.[a.jeu])) erreurs.push(`activites.js : « ${a.id} » : jeu inconnu`);
+    }
+    for (const d of Array.isArray(donnees.dilemmes) ? donnees.dilemmes : []) {
+      if (d?.gaffe !== undefined && !(Number.isInteger(d.gaffe?.choix) && d.choix?.[d.gaffe.choix])) erreurs.push(`dilemmes.js : « ${d.id} » : choix de gaffe inconnu`);
+    }
+    verifierNegociationsCommun(donnees.negociationsCommun, erreurs);
     verifierNegociations(donnees.negociations, donnees.tablees, donnees.dilemmes, erreurs);
     const images = donnees.images ?? {};
     const imageLisible = (i) => estObjet(i) && estTexte(i.src) && [i.l, i.h, i.n].every((v) => Number.isInteger(v) && v > 0)

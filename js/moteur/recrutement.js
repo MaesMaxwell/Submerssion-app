@@ -5,11 +5,11 @@
  */
 import { REGLES } from './constantes.js';
 import { pondere } from './hasard.js';
-import { mod } from './competences.js';
 import { fiche, creerMembre, souvenir } from './equipage.js';
 import { tableeDe } from './combos.js';
 import { finirAttente } from './quai.js';
 import { bonusChef } from './bonus.js';
+import { atout } from './competences.js';
 
 /**
  * Deux candidats au plus, de groupes différents si possible. Les 11 de départ et les rares (une fois débloqués)
@@ -18,7 +18,7 @@ import { bonusChef } from './bonus.js';
 export function tirerCandidats(ctx, quai = false, exclus = []) {
   const { etat, contenu, rng } = ctx;
   const rares = new Set(contenu.deblocages.map((d) => d.id));
-  const poids = (id) => (rares.has(id) ? REGLES.quai.poidsRare * mod(etat, contenu, 'RecruitChance') : 1);
+  const poids = (id) => (rares.has(id) ? REGLES.quai.poidsRare : 1);
   const ecartes = new Set([...(quai ? etat.quai.refuses : []), ...exclus]);
   const base = etat.pioche.filter((id) => !ecartes.has(id));
   if (!base.length) return [];
@@ -32,21 +32,30 @@ export function tirerCandidats(ctx, quai = false, exclus = []) {
   return [a, pondere(rng, autres.length ? autres : reste, poids)];
 }
 
-/** Chef Merlin : une fois par jour d'attente, s'il reste au moins deux autres personnes à proposer. */
+/** Chef Merlin : une fois par jour d'attente, au quai. */
+const relanceDuChef = (etat, contenu) => etat.enAttente[0]?.genre === 'quai' && !etat.quai.relance
+  && bonusChef(etat, contenu, 'relance') > 0;
+/** Deuxième regard : une fois par partie, à n'importe quel choix. */
+const deuxiemeRegard = (etat, contenu) => !etat.usages?.regard && atout(etat, contenu, 'deuxiemeRegard');
+
+/** Vrai si l'on peut changer les deux personnes : un droit restant et au moins deux autres à proposer. */
 export function peutRelancer(etat, contenu) {
-  if (etat.enAttente[0]?.genre !== 'quai' || etat.quai.relance || !bonusChef(etat, contenu, 'relance')) return false;
-  const ecartes = new Set([...etat.quai.refuses, ...(etat.ecran.candidats ?? [])]);
+  if (!etat.enAttente.length || !(relanceDuChef(etat, contenu) || deuxiemeRegard(etat, contenu))) return false;
+  const quai = etat.enAttente[0].genre === 'quai';
+  const ecartes = new Set([...(quai ? etat.quai.refuses : []), ...(etat.ecran.candidats ?? [])]);
   return etat.pioche.filter((id) => !ecartes.has(id)).length >= 2;
 }
 
-/** Remplace les deux personnes proposées. */
+/** Remplace les deux personnes proposées ; le droit du chef, qui revient, est utilisé d'abord. */
 export function relancer(ctx) {
-  ctx.etat.quai.relance = true;
-  return { ...ctx.etat.ecran, candidats: tirerCandidats(ctx, true, ctx.etat.ecran.candidats) };
+  const { etat, contenu } = ctx;
+  if (relanceDuChef(etat, contenu)) etat.quai.relance = true;
+  else etat.usages = { ...etat.usages, regard: true };
+  return { ...etat.ecran, candidats: tirerCandidats(ctx, etat.enAttente[0].genre === 'quai', etat.ecran.candidats) };
 }
 
 /** Fait monter `id` : il quitte la pioche ; en route, il apporte des rations. */
-export function embarquer(ctx, id, genre) {
+export function embarquer(ctx, id, genre, medicament = false) {
   const { etat, contenu, rng } = ctx;
   etat.pioche = etat.pioche.filter((p) => p !== id);
   const membre = creerMembre(rng, id, etat.jour);
@@ -55,9 +64,14 @@ export function embarquer(ctx, id, genre) {
   const mots = contenu.textes.repliques.recrue;
   ctx.ligne(`${fiche(contenu, id).nom} rejoint l'équipage : « ${mots[etat.compteurs.recrues % mots.length]} »`, 'bon');
   etat.compteurs.recrues += 1;
+  if (medicament) {
+    etat.inventaire.medicaments += REGLES.atouts.mainTendue;
+    ctx.ligne('Dans sa poche : 1 médicament.', 'bon');
+  }
   if (genre === 'quai') return;
-  etat.vivres += REGLES.vivresParRecrue;
-  ctx.ligne(`Dans son sac : ${REGLES.vivresParRecrue} rations.`, 'bon');
+  const rations = REGLES.vivresParRecrue + (atout(etat, contenu, 'fondsDeSac') ? REGLES.atouts.fondsDeSac : 0);
+  etat.vivres += rations;
+  ctx.ligne(`Dans son sac : ${rations} rations.`, 'bon');
 }
 
 /**
@@ -73,7 +87,7 @@ export function prochainRecrutement(ctx) {
     const candidats = plein ? [] : tirerCandidats(ctx, quai);
     if (candidats.length === 2) return { type: 'recrutement', candidats };
     etat.enAttente.shift();
-    if (candidats.length) embarquer(ctx, candidats[0], du.genre);
+    if (candidats.length) embarquer(ctx, candidats[0], du.genre, du.medicament);
     else if (!quai) {
       etat.vivres += REGLES.vivresParRecrueImpossible;
       ctx.ligne('Personne d\'autre ne peut monter à bord. Le radeau récupère quelques rations.', 'neutre');

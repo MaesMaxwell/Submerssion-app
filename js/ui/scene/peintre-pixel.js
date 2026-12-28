@@ -4,7 +4,7 @@
  * Tout est posé en pixels d'art entiers, dans un groupe agrandi d'un facteur entier.
  */
 import { image, pretes, unite } from './pixels.js';
-import { approche } from './monde.js';
+import { approche, calquesRadeau } from './monde.js';
 import { MONTEE_MAX, flottaison } from './niveau.js';
 import { calme } from '../anim.js';
 
@@ -12,6 +12,7 @@ const LUMIERES = { matin: 'petit_matin', apresMidi: 'fin_apres_midi', tempete: '
 const COUCHES = ['ciel', 'nuages', 'lointain', 'mer', 'toits', 'pieu', 'houle1', 'houle2', 'houle3'];
 const RADEAU = ['jour', 'nuit', 'sillage', 'tonneau', 'caisse', 'lanterne'];
 const PLACES_MAX = 14;
+const LANTERNE_ABRI = [124, 34]; // lanterne du bord quand l'abri de la cuisine prend sa place
 const LARGEUR_TOITS = 480;
 const TOITS_A_QUAI = 200; // tranche de la bande sans clocher : l'île ne le recouvre pas
 const TOITS_EN_MER = 110; // clocher à gauche, loin de la destination
@@ -139,13 +140,26 @@ export function creerPeintre(racine, svg, s, V) {
       const i = image(`scene/radeau/${nom}`);
       return i && place ? case_(`scene/radeau/${nom}`, place[0] - i.ax, place[1] - i.ay) : '';
     };
-    const lampes = s.lumiere === 'nuit' ? ['lanterne_mat', 'lanterne_bord'].map((nom, n) => {
-      const place = bord[nom];
+    const nuit = s.lumiere === 'nuit';
+    const { ajouts, degats, cuisine } = calquesRadeau(s.comptes, s.planches);
+    // Un calque partage l'ancrage du radeau (64, 70). Sans image, il est omis : la scène reste en pixel art.
+    // Voiles et dégâts bougent avec le radeau (en route) pour rester en phase avec sa voile ; le reste vit à quai.
+    const calque = (nom, anim) => {
+      const cle = `scene/radeau/${nom}${nuit ? '_nuit' : ''}`;
+      const i = image(cle);
+      return i ? case_(cle, jour.ax - i.ax, jour.ay - i.ay, { anim: i.n > 1 ? anim : '' }) : '';
+    };
+    const dessous = ajouts.map((nom) => calque(nom, nom.startsWith('marins') ? 'px-voile' : 'px-calque')).join('')
+      + (degats ? calque(degats, 'px-voile') : '');
+    const devant = degats ? calque(`${degats}_devant`, 'px-voile') : '';
+    // La cuisine occupe la place de la caisse, et son abri (palier 2) celle de la lanterne du bord.
+    const charge = tous.length <= 8 ? pose('tonneau', bord.tonneau) + (cuisine ? '' : pose('caisse', bord.caisse)) : '';
+    const lampes = nuit ? [bord.lanterne_mat, cuisine >= 2 ? LANTERNE_ABRI : bord.lanterne_bord].map((place, n) => {
       const i = image('scene/radeau/lanterne');
       return i && place ? case_('scene/radeau/lanterne', place[0] - i.ax, place[1] - i.ay, { anim: 'px-boucle4', retard: n * 0.3 }) : '';
     }).join('') : '';
-    hote.innerHTML = case_(s.lumiere === 'nuit' ? 'scene/radeau/nuit' : 'scene/radeau/jour', 0, 0, { anim: 'px-voile' })
-      + (tous.length <= 8 ? pose('tonneau', bord.tonneau) + pose('caisse', bord.caisse) : '') + gens + lampes;
+    hote.innerHTML = case_(nuit ? 'scene/radeau/nuit' : 'scene/radeau/jour', 0, 0, { anim: 'px-voile' })
+      + dessous + charge + gens + devant + lampes;
   }
 
   /**

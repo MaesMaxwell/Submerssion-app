@@ -10,6 +10,7 @@ import { changerMoralDe } from './moral.js';
 import { groupesDe, mortEvitable } from './combos.js';
 import { bonusChef } from './bonus.js';
 import { aObjet } from './objets.js';
+import { atout } from './competences.js';
 
 const OBJETS = ['corde', 'bouee'];
 const enfant = (contenu, id) => fiche(contenu, id)?.age === 'enfant';
@@ -49,6 +50,9 @@ export function protection(etat, contenu) {
 export const envoiSur = (etat, contenu, id) => leclerc(etat, contenu) || OBJETS.includes(id)
   || (id !== null && marin(etat, contenu, id));
 
+/** Bons nageurs : ce qui multiplie le risque de perdre les deux (1 sans la compétence). */
+export const facteurNageurs = (etat, contenu) => (atout(etat, contenu, 'bonsNageurs') ? REGLES.atouts.bonsNageurs : 1);
+
 /**
  * Applique l'envoi `id` (objet, personne ou null). `jeu` : { issue (0 raté, 1 moyen, 2 réussi), tirage } quand
  * le mini-jeu a été joué ; sans lui, la règle d'avant (celle du résultat moyen). Rend { arret }.
@@ -66,7 +70,9 @@ export function sauver(ctx, id, jeu = null) {
   const sur = envoiSur(etat, contenu, id);
   etat.aLEau = null;
   // Joué : le tirage a été fait avant le premier geste, le geste ne change que le seuil.
-  const perdus = () => (jeu ? jeu.tirage < REGLES.miniJeux.sauvetage.risque[jeu.issue] : chance(rng, REGLES.aLEau.echec));
+  const nageurs = facteurNageurs(etat, contenu);
+  const perdus = () => (jeu ? jeu.tirage < REGLES.miniJeux.sauvetage.risque[jeu.issue] * nageurs
+    : chance(rng, REGLES.aLEau.echec * nageurs));
   if (sur && jeu) repeche(ctx, { id, v, nom, sauveteur, issue: jeu.issue, dire });
   else if (sur || (sauveteur && !perdus())) {
     ctx.ligne(dire(sauveteur ? t.sauvePar : t.sauve), 'bon');

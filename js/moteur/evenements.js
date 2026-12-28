@@ -4,7 +4,6 @@ import { chance, entier, pondere, choisir } from './hasard.js';
 import { appliquerEffets } from './effets.js';
 import { moralEquipe, changerMoralDe } from './moral.js';
 import { souvenir } from './equipage.js';
-import { mod } from './competences.js';
 
 function jouer(ctx, ev) {
   ctx.etat.paquets.evenements.push(ev.id);
@@ -12,16 +11,13 @@ function jouer(ctx, ev) {
   appliquerEffets(ctx, ev.effets);
 }
 
-/** Les événements heureux sont favorisés par les savoirs de chance. */
-const poids = (ctx) => (e) => e.poids
-  * (e.ton === 'bon' ? mod(ctx.etat, ctx.contenu, 'LuckyEvent') * mod(ctx.etat, ctx.contenu, 'UnluckyEvent') : 1);
+const poids = (e) => e.poids;
 
 /** Au plus un événement non encore vu par fouille. */
 export function evenementIle(ctx, ile) {
   const restants = ile.evenements.filter((e) => !ctx.etat.paquets.evenements.includes(e.id));
-  const p = Math.min(0.9, REGLES.pEvenementIle * mod(ctx.etat, ctx.contenu, 'ExplorationInsight'));
-  if (!restants.length || !chance(ctx.rng, p)) return;
-  jouer(ctx, pondere(ctx.rng, restants, poids(ctx)));
+  if (!restants.length || !chance(ctx.rng, REGLES.pEvenementIle)) return;
+  jouer(ctx, pondere(ctx.rng, restants, poids));
 }
 
 const remplit = (etat, si = {}) => (si.moralMin === undefined || moralEquipe(etat) >= si.moralMin)
@@ -40,7 +36,7 @@ export function evenementEquipe(ctx) {
     etat.paquets.evenements = etat.paquets.evenements.filter((id) => !rendus.has(id));
     restants = possibles;
   }
-  if (restants.length) jouer(ctx, pondere(rng, restants, poids(ctx)));
+  if (restants.length) jouer(ctx, pondere(rng, restants, poids));
 }
 
 /** Petit moment heureux d'une seule personne, au plus un par nuit [ORIG, TMG:447-496]. */
